@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Starts an isolated, visible Chrome solely for local UI QA. Never use a personal Chrome profile.
+set -eu
+PORT="${UI_QA_CDP_PORT:-9223}"
+PROFILE="${LOCALAPPDATA:-$HOME/AppData/Local}/hermes/ui-qa-chrome-profile"
+CHROME="${UI_QA_CHROME_EXE:-/c/Program Files/Google/Chrome/Application/chrome.exe}"
+if [ ! -x "$CHROME" ]; then
+  CHROME="/c/Program Files (x86)/Google/Chrome/Application/chrome.exe"
+fi
+if [ ! -x "$CHROME" ]; then
+  CHROME="/c/Program Files/Microsoft/Edge/Application/msedge.exe"
+fi
+if [ ! -x "$CHROME" ]; then
+  CHROME="/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+fi
+if [ ! -x "$CHROME" ]; then
+  printf 'Chromium browser executable not found. Set UI_QA_CHROME_EXE.\n' >&2
+  exit 1
+fi
+mkdir -p "$PROFILE"
+exec "$CHROME" --remote-debugging-address=127.0.0.1 --remote-debugging-port="$PORT" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check about:blank
