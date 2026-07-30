@@ -170,6 +170,8 @@ hermes profile use default
 
 ## 8. Memory và Obsidian
 
+Chi tiết cơ chế Hermes × Forge legacy × Obsidian và trạng thái automation hiện tại: [`memory/ARCHITECTURE.md`](memory/ARCHITECTURE.md).
+
 ### Memory trong harness
 
 Không tự động biến mọi chat thành memory.
