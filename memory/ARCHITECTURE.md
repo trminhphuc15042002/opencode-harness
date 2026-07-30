@@ -55,6 +55,17 @@ Approved ticket + real worktree evidence
 → concise Obsidian note only if it helps across projects
 ```
 
+PR/MR review feedback follows the same gates with dedicated tooling:
+
+```text
+Review pasted (untrusted) → sanitize/classify
+→ tools/capture-review-feedback.py → memory/candidates/review-feedback/
+→ tools/promote-review-lesson.py (named approver + fix verification)
+→ memory/accepted/ and optional Obsidian Forge/Lessons with --human-approved
+```
+
+Push alone never creates a lesson. Obsidian notes must stay concise and must not include raw review bodies. Skill: `pr-review-learning`.
+
 This is currently **assisted, not unattended**. An agent may draft a candidate, but it must not auto-promote a global rule.
 
 ### 4. Obsidian: optional final knowledge layer, not a runtime database

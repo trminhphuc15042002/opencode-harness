@@ -21,6 +21,10 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 
 Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes. For agent/skill/MCP/folder/Obsidian operating procedures, read [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md).
 
+## PR/MR review learning
+
+Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, and gated `tools/promote-review-lesson.py`. Global/Obsidian promotion requires explicit `--human-approved`. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
+
 ## UI/UX evidence gate
 
 UI work starts only after `templates/ui-evidence-matrix.md` identifies the approved reference, route/state, viewports and visual/interaction acceptance criteria. Use `workflows/ui-ux-evidence.md` for the gate.

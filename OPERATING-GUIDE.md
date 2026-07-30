@@ -26,7 +26,7 @@ Nguyên tắc: decision-first, evidence over assertion, boring is beautiful, tic
 | `rules/` | Quy tắc không thương lượng: security, evidence, decision-first | Lesson chưa được duyệt |
 | `templates/` | Mẫu brief, dispatch, verdict, handoff, lesson, UI evidence matrix | Artifact đã hoàn tất của một ticket |
 | `mcp/` | Manifest/policy/provenance cho capability integrations | Token hoặc connection string |
-| `tools/` | Script harness: validator, worktree creator, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
+| `tools/` | Script harness: validator, worktree creator, review-feedback capture/promote, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
 | `memory/candidates/` | Lesson có evidence, đang chờ reviewer/owner duyệt | Kết luận suy đoán hoặc raw transcript |
 | `memory/accepted/` | Lesson đã được duyệt, scoped và có owner/expiry | Global rule chưa có human approval |
 | `memory/sessions/` | Handoff hẹp theo project/ticket giữa session/agent | Full chat transcript |
@@ -71,6 +71,7 @@ Planner effort và worker effort **không map 1:1**. Forge có thể dùng reaso
 | `sentinel-risk` | Auth, permission, PII, payment, migration, external input, infrastructure |
 | `context-handoff` | Hard reset, pause dài, transfer agent/ticket |
 | `memory-governance` | Promote lesson có evidence |
+| `pr-review-learning` | Paste PR/MR review feedback → candidate có gate; promote có approver |
 | `luna-ops` | Low-risk operations/documentation/Git preparation |
 | `superpowers-adapter` | Discovery → executable plan → relevant TDD → fresh review |
 | `boring-guardrail` | Check anti-overengineering/YAGNI |
@@ -174,7 +175,7 @@ Chi tiết cơ chế Hermes × Forge legacy × Obsidian và trạng thái automa
 
 ### Memory trong harness
 
-Không tự động biến mọi chat thành memory.
+Không tự động biến mọi chat thành memory. **Push git không tạo lesson** — chỉ sau khi có review/fix evidence.
 
 ```text
 Verified correction
@@ -183,7 +184,16 @@ Verified correction
   → memory/accepted/<lesson>.md hoặc project-local rule/test/skill
 ```
 
-Lesson tốt phải có: ticket/evidence, scope, owner, expiry/review date, destination rõ ràng. Một test/rule/skill thường tốt hơn free-form memory.
+PR/MR review feedback (untrusted):
+
+```text
+Structured JSON intake → tools/capture-review-feedback.py
+  → memory/candidates/review-feedback/*.md (dedupe + reject secrets)
+  → tools/promote-review-lesson.py --approver … --fix-verification …
+  → memory/accepted/ ; Obsidian/global chỉ với --human-approved
+```
+
+Lesson tốt phải có: ticket/evidence, scope, owner, expiry/review date, destination rõ ràng. Một test/rule/skill thường tốt hơn free-form memory. Chi tiết: `workflows/pr-review-learning.md`, skill `pr-review-learning`.
 
 ### ObsidianMind
 
