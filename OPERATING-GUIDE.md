@@ -26,7 +26,7 @@ Nguyên tắc: decision-first, evidence over assertion, boring is beautiful, tic
 | `rules/` | Quy tắc không thương lượng: security, evidence, decision-first | Lesson chưa được duyệt |
 | `templates/` | Mẫu brief, dispatch, verdict, handoff, lesson, UI evidence matrix | Artifact đã hoàn tất của một ticket |
 | `mcp/` | Manifest/policy/provenance cho capability integrations | Token hoặc connection string |
-| `tools/` | Script harness: validator, worktree creator, review-feedback capture/promote, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
+| `tools/` | Script harness: validator, durable ticket worktree/session adapter, review-feedback capture/promote, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
 | `memory/candidates/` | Lesson có evidence, đang chờ reviewer/owner duyệt | Kết luận suy đoán hoặc raw transcript |
 | `memory/accepted/` | Lesson đã được duyệt, scoped và có owner/expiry | Global rule chưa có human approval |
 | `memory/sessions/` | Handoff hẹp theo project/ticket giữa session/agent | Full chat transcript |
@@ -93,25 +93,36 @@ MCP là capability có privilege, không phải marketplace cài tất cả. M�
 
 ## 6. Một ticket code: quy trình chuẩn
 
-### A. Intake và worktree
+### A. Intake và worktree (durable Hermes session CWD)
 
 1. Ghi ticket ID, title, URL, goal, acceptance criteria vào `templates/task-brief.md`.
 2. Kiểm tra base checkout sạch.
-3. Tạo worktree:
+3. Tạo **worktree ticket bền** (không dùng `hermes -w` cho lifecycle ticket):
 
 ```bash
 python E:/config_harmess/tools/new-ticket-worktree.py \
   --repo <PATH-REPO> --ticket APP-123 --title "Short ticket title"
+# Optional Hermes Project bind (activation only with --activate-project):
+#   ... --hermes-project <slug>
+#   ... --hermes-project <slug> --activate-project
+# Preview only (no git/Hermes mutation):
+#   ... --dry-run --hermes-project <slug>
 ```
 
-Nó tạo:
+Nó tạo / in metadata:
 
 ```text
-branch: ticket/app-123-short-ticket-title
-worktree: E:\worktrees\<repo>\APP-123-short-ticket-title
+branch:      ticket/app-123-short-ticket-title
+worktree:    E:\worktrees\<repo>\APP-123-short-ticket-title
+SESSION_CWD: same as worktree (mọi session Hermes của ticket dùng CWD này)
+PROJECT:     <slug> nếu có --hermes-project
 ```
 
-4. Chỉ code trong worktree in ra. Copy `templates/AGENTS.md` và task brief vào project/worktree khi cần.
+Mô hình: **một repo ≈ Hermes Project**; **một ticket/PR ≈ một worktree+branch bền**; **nhiều session chat** có thể share cùng worktree. `hermes -w` chỉ cho exploration tạm (path random dưới `<repo>/.worktrees/`, cleanup-oriented) — không thay ticket worktree.
+
+`.forge/task.md` chỉ được ghi **sau** khi tool đã local-ignore `.forge/` (`info/exclude`); metadata harness không được vào PR theo mặc định.
+
+4. Chỉ code trong `SESSION_CWD` in ra. Copy `templates/AGENTS.md` và task brief vào project/worktree khi cần. Xem `workflows/ticket-to-worktree.md`.
 
 ### B. Decision và approval
 

@@ -16,6 +16,8 @@ Turn reusable PR/MR review corrections pasted into a Hermes session into evidenc
 - [ ] Approved cross-project lessons can be written as concise notes under `C:\Users\trmin\ObsidianMind\Forge\Lessons` without storing raw reviews or secrets.
 - [ ] Tests cover capture, secret rejection, deduplication, gated promotion and Obsidian output.
 - [ ] Existing harness validation remains green.
+- [ ] Each technical lesson uses the required learning-card schema: Context, Problem, Root cause, Solution, Verification, Lesson and Prevention, plus typed/scoped provenance metadata.
+- [ ] Future ticket/session intake retrieves only relevant accepted lessons by project/domain/tags; this is context/policy evolution, not model-weight fine-tuning.
 - [ ] Ticket worktree is treated as a durable Hermes session workspace: the Hermes Project/session CWD points to the ticket worktree, review-feedback capture resolves project/ticket/branch from that workspace, and `.forge/` session metadata is locally ignored so it cannot be pushed accidentally.
 - [ ] Documentation distinguishes the durable ticket worktree from native `hermes -w`, which creates a random temporary session worktree under `<repo>/.worktrees/`.
 

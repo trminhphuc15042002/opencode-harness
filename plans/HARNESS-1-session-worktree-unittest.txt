@@ -1,0 +1,35 @@
+test_capture_dedupes_identical_feedback (test_review_feedback_memory.CaptureTests.test_capture_dedupes_identical_feedback) ... ok
+test_capture_from_json_file (test_review_feedback_memory.CaptureTests.test_capture_from_json_file) ... ok
+test_capture_rejects_missing_required_fields (test_review_feedback_memory.CaptureTests.test_capture_rejects_missing_required_fields) ... ok
+test_capture_rejects_non_reusable_classification (test_review_feedback_memory.CaptureTests.test_capture_rejects_non_reusable_classification) ... ok
+test_capture_rejects_secret_in_correction (test_review_feedback_memory.CaptureTests.test_capture_rejects_secret_in_correction) ... ok
+test_capture_writes_markdown_candidate_with_frontmatter (test_review_feedback_memory.CaptureTests.test_capture_writes_markdown_candidate_with_frontmatter) ... ok
+test_fingerprint_is_deterministic (test_review_feedback_memory.CaptureTests.test_fingerprint_is_deterministic) ... ok
+test_global_or_obsidian_requires_human_approved_flag (test_review_feedback_memory.PromoteTests.test_global_or_obsidian_requires_human_approved_flag) ... ok
+test_obsidian_note_is_concise_and_excludes_raw_review (test_review_feedback_memory.PromoteTests.test_obsidian_note_is_concise_and_excludes_raw_review) ... ok
+test_obsidian_refuses_path_outside_configured_root (test_review_feedback_memory.PromoteTests.test_obsidian_refuses_path_outside_configured_root) ... ok
+test_promote_requires_fix_verification (test_review_feedback_memory.PromoteTests.test_promote_requires_fix_verification) ... ok
+test_promote_requires_named_approver (test_review_feedback_memory.PromoteTests.test_promote_requires_named_approver) ... ok
+test_promote_to_accepted_writes_canonical_lesson (test_review_feedback_memory.PromoteTests.test_promote_to_accepted_writes_canonical_lesson) ... ok
+test_sanitize_allows_clean_text (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_allows_clean_text) ... ok
+test_sanitize_rejects_github_token (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_github_token) ... ok
+test_sanitize_rejects_openai_style_key (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_openai_style_key) ... ok
+test_sanitize_rejects_private_key_block (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_private_key_block) ... ok
+test_cli_dry_run_exit_zero (test_ticket_session_worktree.CliSmokeTests.test_cli_dry_run_exit_zero) ... ok
+test_activate_flag_calls_project_use_after_add (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_activate_flag_calls_project_use_after_add) ... ok
+test_create_registers_project_and_ignores_forge (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_create_registers_project_and_ignores_forge) ... ok
+test_dry_run_prints_metadata_and_does_not_mutate (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_dry_run_prints_metadata_and_does_not_mutate) ... ok
+test_duplicate_branch_rejected (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_duplicate_branch_rejected) ... ok
+test_one_worktree_backs_multiple_sessions_same_cwd (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_one_worktree_backs_multiple_sessions_same_cwd)
+Multiple Hermes sessions share the durable ticket worktree CWD. ... ok
+test_without_hermes_project_skips_registration (test_ticket_session_worktree.CreateTicketSessionWorktreeTests.test_without_hermes_project_skips_registration) ... ok
+test_ensure_local_forge_ignore_before_metadata_keeps_forge_untracked (test_ticket_session_worktree.EnsureForgeIgnoreTests.test_ensure_local_forge_ignore_before_metadata_keeps_forge_untracked) ... ok
+test_activate_only_with_explicit_flag (test_ticket_session_worktree.RegisterHermesProjectTests.test_activate_only_with_explicit_flag) ... ok
+test_dry_run_register_does_not_call_hermes (test_ticket_session_worktree.RegisterHermesProjectTests.test_dry_run_register_does_not_call_hermes) ... ok
+test_register_calls_add_folder_with_label (test_ticket_session_worktree.RegisterHermesProjectTests.test_register_calls_add_folder_with_label) ... ok
+test_without_activate_flag_does_not_call_use (test_ticket_session_worktree.RegisterHermesProjectTests.test_without_activate_flag_does_not_call_use) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 3.726s
+
+OK

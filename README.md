@@ -7,7 +7,7 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 2. **Decision-first:** write the decision/spec before production code.
 3. **Evidence over assertion:** tests, typecheck, lint and build outputs are truth.
 4. **Boring is beautiful:** minimize dependencies, layers and irreversible complexity.
-5. **Ticket-first isolation:** every code task gets a named ticket and an isolated Git worktree.
+5. **Ticket-first isolation:** every code task gets a named ticket and a durable isolated Git worktree used as Hermes `SESSION_CWD` (not disposable `hermes -w`).
 
 ## Source-of-truth boundary
 

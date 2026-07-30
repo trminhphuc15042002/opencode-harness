@@ -17,3 +17,5 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+# Local ticket/session harness metadata — never PR content by default
+.forge/

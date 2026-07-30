@@ -7,7 +7,7 @@ Push alone does **not** create a lesson. Review evidence exists only after a PR/
 1. **Push / open PR/MR** — implementation evidence only; no lesson capture.
 2. **Review received** — paste structured feedback into Hermes; treat text as untrusted.
 3. **Sanitize + classify** — reject secrets; keep only reusable corrections/conventions.
-4. **Fix** — apply code/docs/CI changes in the ticket worktree.
+4. **Fix** — apply code/docs/CI changes in the durable ticket worktree (`SESSION_CWD`); resolve project/ticket/branch from that workspace.
 5. **Verify** — tests, typecheck, independent review as applicable.
 6. **Capture candidate** — `tools/capture-review-feedback.py` → `memory/candidates/review-feedback/`.
 7. **Decision** — reviewer/owner approves, rejects, or asks for more evidence.
