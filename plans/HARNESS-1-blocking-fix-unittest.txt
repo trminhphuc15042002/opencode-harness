@@ -1,0 +1,40 @@
+test_capture_dedupes_identical_feedback (test_review_feedback_memory.CaptureTests.test_capture_dedupes_identical_feedback) ... ok
+test_capture_from_json_file (test_review_feedback_memory.CaptureTests.test_capture_from_json_file) ... ok
+test_capture_output_stays_under_candidate_root (test_review_feedback_memory.CaptureTests.test_capture_output_stays_under_candidate_root) ... ok
+test_capture_rejects_missing_required_fields (test_review_feedback_memory.CaptureTests.test_capture_rejects_missing_required_fields) ... ok
+test_capture_rejects_non_iso_date (test_review_feedback_memory.CaptureTests.test_capture_rejects_non_iso_date) ... ok
+test_capture_rejects_non_reusable_classification (test_review_feedback_memory.CaptureTests.test_capture_rejects_non_reusable_classification) ... ok
+test_capture_rejects_path_traversal_date (test_review_feedback_memory.CaptureTests.test_capture_rejects_path_traversal_date) ... ok
+test_capture_rejects_secret_in_correction (test_review_feedback_memory.CaptureTests.test_capture_rejects_secret_in_correction) ... ok
+test_capture_writes_markdown_candidate_with_frontmatter (test_review_feedback_memory.CaptureTests.test_capture_writes_markdown_candidate_with_frontmatter) ... ok
+test_fingerprint_is_deterministic (test_review_feedback_memory.CaptureTests.test_fingerprint_is_deterministic) ... ok
+test_candidate_must_live_under_memory_candidates (test_review_feedback_memory.PromoteTests.test_candidate_must_live_under_memory_candidates) ... ok
+test_failed_obsidian_promotion_leaves_no_accepted_artifact (test_review_feedback_memory.PromoteTests.test_failed_obsidian_promotion_leaves_no_accepted_artifact)
+Blocking: non-atomic write must not leave accepted on Obsidian failure. ... ok
+test_global_or_obsidian_requires_human_approved_flag (test_review_feedback_memory.PromoteTests.test_global_or_obsidian_requires_human_approved_flag) ... ok
+test_global_rule_target_requires_human_approved (test_review_feedback_memory.PromoteTests.test_global_rule_target_requires_human_approved) ... ok
+test_global_scope_candidate_requires_human_approved_even_for_accepted (test_review_feedback_memory.PromoteTests.test_global_scope_candidate_requires_human_approved_even_for_accepted)
+Blocking: scope/global_rule must not bypass via destination=accepted. ... ok
+test_obsidian_constrained_by_default_root_without_optional_flag (test_review_feedback_memory.PromoteTests.test_obsidian_constrained_by_default_root_without_optional_flag)
+Writes must stay under default vault root even when flag omitted. ... ok
+test_obsidian_note_is_concise_and_excludes_raw_review (test_review_feedback_memory.PromoteTests.test_obsidian_note_is_concise_and_excludes_raw_review) ... ok
+test_obsidian_refuses_path_outside_configured_root (test_review_feedback_memory.PromoteTests.test_obsidian_refuses_path_outside_configured_root) ... ok
+test_promote_refuses_overwrite_existing_accepted (test_review_feedback_memory.PromoteTests.test_promote_refuses_overwrite_existing_accepted) ... ok
+test_promote_requires_fix_verification (test_review_feedback_memory.PromoteTests.test_promote_requires_fix_verification) ... ok
+test_promote_requires_named_approver (test_review_feedback_memory.PromoteTests.test_promote_requires_named_approver) ... ok
+test_promote_to_accepted_writes_canonical_lesson (test_review_feedback_memory.PromoteTests.test_promote_to_accepted_writes_canonical_lesson) ... ok
+test_symlink_escape_candidate_rejected (test_review_feedback_memory.PromoteTests.test_symlink_escape_candidate_rejected) ... skipped 'symlink creation not permitted on this Windows host'
+test_retrieve_filters_by_project (test_review_feedback_memory.RetrieveTests.test_retrieve_filters_by_project) ... ok
+test_retrieve_ranks_by_query_similarity (test_review_feedback_memory.RetrieveTests.test_retrieve_ranks_by_query_similarity) ... ok
+test_retrieve_skips_expired_by_default (test_review_feedback_memory.RetrieveTests.test_retrieve_skips_expired_by_default) ... ok
+test_sanitize_allows_clean_text (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_allows_clean_text) ... ok
+test_sanitize_rejects_github_token (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_github_token) ... ok
+test_sanitize_rejects_gitlab_pat (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_gitlab_pat) ... ok
+test_sanitize_rejects_openai_style_key (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_openai_style_key) ... ok
+test_sanitize_rejects_private_key_block (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_private_key_block) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 0.287s
+
+OK (skipped=1)
+EXIT:0

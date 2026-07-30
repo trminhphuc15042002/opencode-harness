@@ -23,7 +23,7 @@ Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` afte
 
 ## PR/MR review learning
 
-Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, and gated `tools/promote-review-lesson.py`. Global/Obsidian promotion requires explicit `--human-approved`. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
+Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, gated `tools/promote-review-lesson.py`, and session intake `tools/retrieve-review-lessons.py`. Global scope/target or global/Obsidian promotion requires explicit `--human-approved`. Lessons use the learning-card schema. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
 
 ## UI/UX evidence gate
 

@@ -7,7 +7,12 @@
    optional: `--activate-project` only when you intentionally want `hermes project use`).
 4. Open one or more Hermes sessions with **CWD = printed `SESSION_CWD`** (the ticket worktree).
    Multiple sessions may share the same ticket worktree/branch.
-5. Work only in that path; add the task brief/spec before code.
+5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning):
+   ```bash
+   python tools/retrieve-review-lessons.py --project <repo-or-project> --query "<ticket title/goal>" --limit 10
+   ```
+   Prefer project rules/tests over prose. Skip expired unless intentionally reviewing history.
+6. Work only in that path; add the task brief/spec before code.
 
 ```text
 branch:   ticket/<TICKET-ID>-<slug>

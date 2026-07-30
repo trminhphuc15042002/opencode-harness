@@ -18,7 +18,8 @@ Promote only evidence-backed, scoped lessons with owner/expiry. Project-local ne
 
 When the evidence is pasted PR/MR review feedback, use skill `pr-review-learning` and:
 
-- `tools/capture-review-feedback.py` for candidates under `memory/candidates/review-feedback/`;
-- `tools/promote-review-lesson.py` for gated promotion (`--human-approved` for global/Obsidian).
+- `tools/capture-review-feedback.py` for learning-card candidates under `memory/candidates/review-feedback/`;
+- `tools/promote-review-lesson.py` for gated promotion (`--human-approved` for global/Obsidian **and** for `scope=global` / `proposed_target=global_rule`);
+- `tools/retrieve-review-lessons.py` at ticket/session intake (project/domain/tags/query; skip expired).
 
-Never store secrets or raw review dumps in accepted memory or Obsidian.
+Every accepted technical lesson is a learning card (Context → Prevention). Prefer regression tests/rules/skills over free-form prose. Never store secrets or raw review dumps in accepted memory or Obsidian.

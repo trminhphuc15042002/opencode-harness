@@ -1,0 +1,3 @@
+HARNESS_VALID
+skills=13
+EXIT:0

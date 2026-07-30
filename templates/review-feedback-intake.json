@@ -15,5 +15,16 @@
   ],
   "proposed_target": "test",
   "owner": "team-or-person",
-  "expiry": "2027-07-31"
+  "expiry": "2027-07-31",
+  "type": "review_feedback",
+  "context": "What ticket/project/PR/worktree and behavior were being changed?",
+  "problem": "What was wrong, including impact and reviewer/test evidence?",
+  "root_cause": "Why did it happen? Do not confuse symptom with cause.",
+  "solution": "What changed?",
+  "lesson": "Reusable insight with scope and counterexample.",
+  "prevention": "Which test, rule, skill, ignore, secret scan or CI gate prevents recurrence?",
+  "branch": "ticket/app-123-short-title",
+  "worktree": "E:/worktrees/example-repo/APP-123-short-title",
+  "domain": "example-domain",
+  "tags": ["review", "testing"]
 }

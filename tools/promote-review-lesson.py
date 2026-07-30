@@ -10,9 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from review_feedback import CaptureError, PromoteError, promote_review_lesson
+from review_feedback import (
+    DEFAULT_OBSIDIAN_ROOT,
+    CaptureError,
+    PromoteError,
+    promote_review_lesson,
+)
 
-DEFAULT_OBSIDIAN = r"C:\Users\trmin\ObsidianMind\Forge\Lessons"
+DEFAULT_OBSIDIAN = str(DEFAULT_OBSIDIAN_ROOT / "Forge" / "Lessons")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,7 +25,8 @@ def main(argv: list[str] | None = None) -> int:
         description=(
             "Promote a review-feedback candidate to accepted harness memory "
             "and optionally a concise Obsidian note. Requires named approver "
-            "and fix verification. Global/Obsidian require --human-approved."
+            "and fix verification. Global scope/target or global/Obsidian "
+            "destinations require --human-approved."
         )
     )
     p.add_argument("--candidate", required=True, help="Path to candidate Markdown")
@@ -39,7 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--human-approved",
         action="store_true",
-        help="Required for global or Obsidian promotion",
+        help=(
+            "Required for global/Obsidian destination OR candidates with "
+            "scope=global / proposed_target=global_rule"
+        ),
     )
     p.add_argument(
         "--harness-root",
@@ -53,8 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--allowed-obsidian-root",
-        default=None,
-        help="If set, refuse writes outside this directory tree",
+        default=str(DEFAULT_OBSIDIAN_ROOT),
+        help=(
+            "Refuse writes outside this vault root "
+            f"(default: {DEFAULT_OBSIDIAN_ROOT})"
+        ),
     )
     p.add_argument("--print-json", action="store_true")
     p.add_argument(
@@ -65,7 +77,6 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.dry_run:
-        # Validate gates without writing by using a temp check path pattern.
         try:
             if not args.approver.strip():
                 raise PromoteError("named approver is required")
@@ -79,7 +90,10 @@ def main(argv: list[str] | None = None) -> int:
             if not cand.is_file():
                 raise PromoteError(f"candidate not found: {cand}")
         except (PromoteError, CaptureError) as exc:
-            print(f"PROMOTE_REJECTED code={getattr(exc, 'code', 'promote_gate')}: {exc}", file=sys.stderr)
+            print(
+                f"PROMOTE_REJECTED code={getattr(exc, 'code', 'promote_gate')}: {exc}",
+                file=sys.stderr,
+            )
             return 2
         print("DRY_RUN_OK")
         return 0
@@ -96,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             else None,
             human_approved=args.human_approved,
             allowed_obsidian_root=args.allowed_obsidian_root,
+            default_obsidian_root=DEFAULT_OBSIDIAN_ROOT,
         )
     except (PromoteError, CaptureError) as exc:
         print(

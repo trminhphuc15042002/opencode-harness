@@ -26,7 +26,7 @@ Nguyên tắc: decision-first, evidence over assertion, boring is beautiful, tic
 | `rules/` | Quy tắc không thương lượng: security, evidence, decision-first | Lesson chưa được duyệt |
 | `templates/` | Mẫu brief, dispatch, verdict, handoff, lesson, UI evidence matrix | Artifact đã hoàn tất của một ticket |
 | `mcp/` | Manifest/policy/provenance cho capability integrations | Token hoặc connection string |
-| `tools/` | Script harness: validator, durable ticket worktree/session adapter, review-feedback capture/promote, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
+| `tools/` | Script harness: validator, durable ticket worktree/session adapter, review-feedback capture/promote/retrieve, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
 | `memory/candidates/` | Lesson có evidence, đang chờ reviewer/owner duyệt | Kết luận suy đoán hoặc raw transcript |
 | `memory/accepted/` | Lesson đã được duyệt, scoped và có owner/expiry | Global rule chưa có human approval |
 | `memory/sessions/` | Handoff hẹp theo project/ticket giữa session/agent | Full chat transcript |
@@ -198,13 +198,16 @@ Verified correction
 PR/MR review feedback (untrusted):
 
 ```text
+Ticket intake → tools/retrieve-review-lessons.py (chỉ lesson relevant)
 Structured JSON intake → tools/capture-review-feedback.py
-  → memory/candidates/review-feedback/*.md (dedupe + reject secrets)
+  → memory/candidates/review-feedback/*.md (learning card + dedupe + reject secrets;
+     date ISO-only, path confined)
   → tools/promote-review-lesson.py --approver … --fix-verification …
-  → memory/accepted/ ; Obsidian/global chỉ với --human-approved
+  → memory/accepted/ ; Obsidian/global (và scope=global / global_rule) chỉ với --human-approved
+  → Obsidian write luôn dưới vault root; fail Obsidian = không để lại accepted
 ```
 
-Lesson tốt phải có: ticket/evidence, scope, owner, expiry/review date, destination rõ ràng. Một test/rule/skill thường tốt hơn free-form memory. Chi tiết: `workflows/pr-review-learning.md`, skill `pr-review-learning`.
+Lesson tốt phải là **learning card**: Context, Problem, Root cause, Solution, Verification, Lesson, Prevention + ticket/evidence, scope, owner, expiry, destination. Một test/rule/skill thường tốt hơn free-form memory. Chi tiết: `workflows/pr-review-learning.md`, skill `pr-review-learning`.
 
 ### ObsidianMind
 

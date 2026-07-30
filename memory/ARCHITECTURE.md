@@ -58,15 +58,21 @@ Approved ticket + real worktree evidence
 PR/MR review feedback follows the same gates with dedicated tooling:
 
 ```text
+Ticket intake → tools/retrieve-review-lessons.py (relevant accepted only)
 Review pasted (untrusted) → sanitize/classify
-→ tools/capture-review-feedback.py → memory/candidates/review-feedback/
-→ tools/promote-review-lesson.py (named approver + fix verification)
-→ memory/accepted/ and optional Obsidian Forge/Lessons with --human-approved
+→ tools/capture-review-feedback.py → learning-card under memory/candidates/review-feedback/
+→ tools/promote-review-lesson.py (named approver + fix verification;
+   human-approved for global scope/target or global/Obsidian destination)
+→ memory/accepted/ and optional Obsidian Forge/Lessons
 ```
 
 Push alone never creates a lesson. Obsidian notes must stay concise and must not include raw review bodies. Skill: `pr-review-learning`.
 
-This is currently **assisted, not unattended**. An agent may draft a candidate, but it must not auto-promote a global rule.
+Learning-card sections: Context, Problem, Root cause, Solution, Verification, Lesson, Prevention — plus typed metadata (type/status/scope/project/ticket/fingerprint/owner/expiry/tags).
+
+Security gates (blocking): ISO-only dates (no path traversal), candidate path confinement under `memory/candidates/`, Obsidian writes always under vault root, atomic promotion (no accepted leftover on Obsidian failure), GitLab/GitHub token rejection.
+
+This is currently **assisted, not unattended**. An agent may draft a candidate, but it must not auto-promote a global rule. Retrieval is session context only — not model-weight fine-tuning.
 
 ### 4. Obsidian: optional final knowledge layer, not a runtime database
 
