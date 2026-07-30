@@ -19,7 +19,7 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 | ObsidianMind | Cross-project durable knowledge |
 | Hermes state | OAuth, session history, runtime config |
 
-Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes.
+Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes. For agent/skill/MCP/folder/Obsidian operating procedures, read [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md).
 
 ## UI/UX evidence gate
 
