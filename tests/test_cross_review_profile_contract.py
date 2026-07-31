@@ -17,6 +17,11 @@ class CrossReviewProfileContractTests(unittest.TestCase):
             "`hermes -p cross-review`",
             "not a slash command",
             "`cross-pr-review`",
+            "configuration-isolated",
+            "policy-restricted reviewer",
+            "not an OS/process/filesystem sandbox",
+            "necessarily sends supplied review content to `openai-codex`",
+            "pinned local snapshot",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
@@ -35,6 +40,11 @@ class CrossReviewProfileContractTests(unittest.TestCase):
             "read-only",
             "draft-only",
             "không phải slash command",
+            "policy-restricted reviewer",
+            "không phải technical read-only sandbox",
+            "model provider `openai-codex`",
+            "CodeGraph/MCP không configured mặc định",
+            "session-local `todo`",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
@@ -47,6 +57,10 @@ class CrossReviewProfileContractTests(unittest.TestCase):
             "maker and reviewer identities/contexts differ",
             "mark report `stale`",
             "Do not use this skill to approve/merge",
+            "--no-ext-diff",
+            "--no-textconv",
+            "Do not use pipelines",
+            "external executables such as `nl`",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
