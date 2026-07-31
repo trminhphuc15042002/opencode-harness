@@ -132,7 +132,7 @@ Human approval là approval cho **sanitized** Learning Card có `Context`, `Prob
 
 ### ObsidianMind
 
-Vault có tại `C:\Users\trmin\ObsidianMind`, nhưng runtime provider/automatic indexing/write chưa được coi là active chỉ vì guide này. Obsidian là publication layer, không thay source code Git hay test output.
+Vault có tại `C:\Users\trmin\ObsidianMind`, nhưng runtime provider/automatic indexing/write chưa được coi là active chỉ vì guide này. **No automatic vault write** is enabled by this guide or this ticket. Obsidian là publication layer, không thay source code Git hay test output.
 
 Nên lưu: approved architecture rationale, reusable cross-project lesson, project map/runbook và link evidence.
 

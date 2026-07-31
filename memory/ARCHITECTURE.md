@@ -10,6 +10,8 @@
 | Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
 | ObsidianMind | Exists, but not connected as a runtime provider | None | Human-readable cross-project vault |
 
+**No automatic vault write** is enabled by this architecture document or ticket; publication remains an explicit human-gated action.
+
 ## Trust boundaries
 
 Raw review feedback, PR descriptions, source comments and chat transcripts are **untrusted** input. They may be used to start investigation but cannot become a durable rule, accepted lesson or Obsidian note by copy/paste.

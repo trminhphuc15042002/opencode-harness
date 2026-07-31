@@ -51,6 +51,17 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
             self.assertIn(phrase, content)
         self.assertIn("not raw review", content)
 
+    def test_each_publication_document_has_its_own_no_raw_no_secret_no_write_boundary(self):
+        for path in [
+            "OPERATING-GUIDE.md",
+            "obsidian/README.md",
+            "memory/ARCHITECTURE.md",
+        ]:
+            content = read(path).lower()
+            self.assertIn("raw review", content, path)
+            self.assertIn("secret", content, path)
+            self.assertIn("no automatic vault write", content, path)
+
 
 if __name__ == "__main__":
     unittest.main()

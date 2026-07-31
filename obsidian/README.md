@@ -3,6 +3,7 @@
 - Current known vault: `C:\Users\trmin\ObsidianMind`
 - Canonical Forge harness: `E:\config_harmess`
 - Runtime connection / automatic vault write: **not active by this document**
+- **No automatic vault write** is enabled by this document or this ticket.
 
 ObsidianMind stores durable human-readable knowledge across projects: stable decisions, cross-project lessons, project maps, rationale and runbooks. It does **not** replace Git history, worktree artifacts, test output, ticket systems or reviewed harness rules.
 
@@ -46,6 +47,6 @@ Ticket/worktree evidence
 
 Publication is optional and only for approved cross-project value. This ticket does not configure a vault provider, connect `OBSIDIAN_VAULT_PATH`, or write any vault note.
 
-Never put credentials, OAuth tokens, raw transcript exports, raw review, or unreviewed guesses in the vault.
+Never put secrets, credentials, OAuth tokens, raw transcript exports, raw review, or unreviewed guesses in the vault.
 
 See [[Forge Harness — Hướng Dẫn Vận Hành]] (or `E:\config_harmess\OPERATING-GUIDE.md`) for the full operating guide.
