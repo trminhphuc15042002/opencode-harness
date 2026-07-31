@@ -182,18 +182,18 @@ Ví dụ finding “đã đưa secret vào Git” phải dẫn tới rotate/revo
 
 Trước planning hoặc trước khi push, Forge phải retrieve **chỉ accepted lesson có liên quan**, dựa trên project, domain/tags, risk và expiry. Không load toàn vault và không load candidate chưa duyệt.
 
-Expected operator flow sau khi retrieval CLI được merge:
+Operator flow hiện có:
 
 ```bash
-python E:/config_harmess/tools/retrieve-relevant-lessons.py \
+python E:/config_harmess/tools/retrieve-review-lessons.py \
   --harness-root E:/config_harmess \
   --project <PROJECT> \
   --tags <comma-separated-tags> \
-  --limit 5 \
-  --output <WORKTREE>/.forge/relevant-lessons.md
+  --query "<ticket goal or risk>" \
+  --limit 5
 ```
 
-Sau đó session dùng `.forge/relevant-lessons.md` như preflight context và biến `Prevention` thành checklist thực thi. Project rule/test hiện hành luôn thắng global/Obsidian summary khi có conflict.
+Đọc kết quả `LESSON=` và `PREVENTION=` trước khi plan/dispatch; nếu cần lưu local preflight context thì ghi thủ công vào `<WORKTREE>/.forge/relevant-lessons.md`, vốn được local-ignore. Project rule/test hiện hành luôn thắng global/Obsidian summary khi có conflict.
 
 ```text
 Ticket intake
