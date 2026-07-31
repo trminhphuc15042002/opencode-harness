@@ -198,6 +198,7 @@ hermes checkpoints status
 | `luna-ops` | `gpt-5.6-luna` | Low-risk docs/Git/ticket/evidence formatting. | Không tự quyết architecture/security/merge. |
 | `testbench` | `gpt-5.6-sol` | Chuyển acceptance thành test/evidence. | Không chấm chính implementation mình viết. |
 | `arbiter` | `gpt-5.6-sol` | Fresh-context diff/reliability review. | Không implement output mình phê. |
+| `cross-review` | `gpt-5.6-sol` (`openai-codex`) | Review chéo local PR/MR của maker khác bằng range Git đã pin. | Read-only/draft-only; không execute reviewed code, remote comment/approve/merge/push. |
 | `sentinel` | `gpt-5.6-sol` | Security review khi có risk trigger. | Không auto-approve sensitive change. |
 | `ui-qa` | `gpt-5.6-sol` | UI/UX evidence với browser cô lập. | Không vào browser profile cá nhân/credential/2FA. |
 
@@ -239,7 +240,7 @@ Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBenc
 | Branch | Skill | Trạng thái |
 |---|---|---|
 | HARNESS-1 | `pr-review-learning` | Có trên `main`; Git presence không thay runtime skill discovery/activation. |
-| HARNESS-3 | `cross-pr-review`, `writing-skills` | Có trên `main`; local read-only-first design, chưa tự runtime-activate. |
+| HARNESS-3 | `cross-pr-review`, `writing-skills` | Có trên `main`; `cross-pr-review` được HARNESS-6 activate riêng cho profile `cross-review`, không activate global. |
 
 ### Dùng skill trong Hermes
 
@@ -431,7 +432,7 @@ flowchart LR
 | `blocked` | Thiếu prerequisite/evidence/authority; không đoán. |
 | `stale` | Review target đổi; verdict cũ không dùng để completion. |
 
-### MAIN — HARNESS-3 cross-PR/MR review
+### MAIN — HARNESS-3 cross-PR/MR review; HARNESS-6 runtime agent
 
 H3 chuẩn bị reviewer role/skill/workflow local **read-only/draft-only**:
 
@@ -442,7 +443,25 @@ H3 chuẩn bị reviewer role/skill/workflow local **read-only/draft-only**:
 - ref đổi trước verdict → `stale`; không có independent ref → `not externally verifiable`;
 - không post comment, approve, merge, push, API call hay credential use.
 
-Các artifact H3 hiện có trên `main` nhưng chưa active trong profile. Activation vẫn là gate riêng; xem `agents/cross-review.md`, `skills/cross-pr-review/SKILL.md`, `workflows/cross-pr-review.md` và `templates/cross-pr-review-verdict.md`.
+Các artifact H3 có trên `main`. HARNESS-6 tạo một Hermes profile/agent cô lập tên `cross-review`, dùng `gpt-5.6-sol` qua `openai-codex` và chỉ activate canonical skill `cross-pr-review` cho profile đó.
+
+Đây **không phải slash command**: `/cross-review` không tồn tại. Gọi agent bằng một trong hai cách:
+
+```bash
+# Git-Bash/MSYS: cách portable và đã smoke-test.
+hermes -p cross-review
+
+# Windows cmd.exe/PowerShell: alias wrapper được Hermes sinh ra.
+cross-review
+```
+
+Wrapper là `C:\Users\trmin\.local\bin\cross-review.bat`; trong Git-Bash không dựa vào PATHEXT, nên ưu tiên `hermes -p cross-review` (hoặc gọi wrapper qua `cmd.exe /c`).
+
+Mỗi review phải cung cấp repository/worktree local, approved brief/acceptance, `base SHA`, `head SHA`, independently supplied `mutable target ref`, distinct `maker identity/context`, distinct `reviewer identity/context`, và mode `read-only` hoặc `draft-only`. Thiếu input hoặc separation thì disposition là `blocked`; target ref đổi thì disposition là `stale`.
+
+Agent chỉ đọc Git objects/static source đã có local. Không fetch, gọi GitHub/GitLab API, dùng credential, post feedback, approve, merge, push, hoặc chạy code/test/build/package manager/hook của branch đang review. `terminal` và `file` vẫn là technically capable tools, không phải OS sandbox; SOUL, skill contract, profile-local tool restriction và human gate cùng thực thi boundary này. Security-sensitive findings được route sang Sentinel thay vì tự nhận là Sentinel verdict.
+
+Xem `agents/cross-review.md`, `skills/cross-pr-review/SKILL.md`, `workflows/cross-pr-review.md` và `templates/cross-pr-review-verdict.md`.
 
 ### Định nghĩa ready-for-human-gate
 

@@ -4,6 +4,15 @@
 
 Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed findings or a blocked/stale verdict. This role is reviewer-only: it never implements the diff it judges.
 
+## Runtime profile
+
+- Hermes profile/agent name: `cross-review`.
+- Runtime model/provider: `gpt-5.6-sol` via `openai-codex`.
+- Canonical procedure: load the `cross-pr-review` skill.
+- Launch through the generated `cross-review` alias or `hermes -p cross-review`.
+- This is a real isolated Hermes profile, **not a slash command**; `/cross-review` is not registered.
+- Runtime tool configuration retains local static-inspection capabilities only where practical. `terminal` and `file` remain technically capable of execution or mutation, so this policy and the human gate remain mandatory rather than pretending the profile is an OS sandbox.
+
 ## Required input
 
 - Local repository/worktree identity.
