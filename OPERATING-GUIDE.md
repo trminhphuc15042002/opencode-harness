@@ -459,7 +459,15 @@ Wrapper là `C:\Users\trmin\.local\bin\cross-review.bat`; trong Git-Bash không 
 
 Mỗi review phải cung cấp repository/worktree local, approved brief/acceptance, `base SHA`, `head SHA`, independently supplied `mutable target ref`, distinct `maker identity/context`, distinct `reviewer identity/context`, và mode `read-only` hoặc `draft-only`. Thiếu input hoặc separation thì disposition là `blocked`; target ref đổi thì disposition là `stale`.
 
-Agent chỉ đọc Git objects/static source đã có local bằng explicit Git read-only command grammar của skill. Không pipeline/external text converter, fetch, gọi GitHub/GitLab API, dùng credential qua tool, post feedback, approve, merge, push, hoặc chạy code/test/build/package manager/hook của branch đang review. CLI chỉ giữ allowlist `terminal`, `file`, `skills`, `todo`, `clarify` và không có MCP configured. Mọi known non-CLI platform chỉ giữ session-local `todo`; không dùng list rỗng vì shared xAI credentials có thể auto-enable X Search. CodeGraph/MCP không configured mặc định và cần security-reviewed gate riêng.
+Trước mỗi đợt dùng profile, chạy runtime preflight:
+
+```bash
+python tools/verify_cross_review_profile.py
+```
+
+Verifier lấy danh sách platform trực tiếp từ Hermes runtime đang cài, yêu cầu effective CLI surface đúng `terminal`, `file`, `skills`, `todo`, `clarify`, và mọi non-CLI platform chỉ expose `todo`. Nó fail khi runtime thêm platform mới, capability dư, skill checksum drift hoặc MCP xuất hiện.
+
+Agent chỉ đọc Git objects/static source đã có local bằng explicit Git read-only command grammar của skill. Không pipeline/external text converter, fetch, gọi GitHub/GitLab API, dùng credential qua tool, post feedback, approve, merge, push, hoặc chạy code/test/build/package manager/hook của branch đang review. Không dùng list rỗng vì shared xAI credentials có thể auto-enable X Search. Raw `config.yaml` có thể giữ tên dormant worker-gated/platform-native như `kanban` hoặc Feishu tools mà Hermes lọc khỏi effective profile surface; harness không gọi đó là exact raw allowlist và verifier kiểm tra capability thực tế model được expose. CodeGraph/MCP không configured mặc định và cần security-reviewed gate riêng.
 
 Đây là **policy-restricted reviewer**, không phải technical read-only sandbox: `terminal` và `file` vẫn có khả năng execute/write dưới user account. Chỉ dùng cho repository đã được owner duyệt và không nghi ngờ payload adversarial. Repo/payload có khả năng malicious phải dùng dedicated low-privilege, network-controlled, read-only sandbox hoặc trả `blocked`.
 

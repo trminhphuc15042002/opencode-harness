@@ -8,10 +8,10 @@
 2. Create profile with `hermes profile create cross-review --no-skills --description ...`, then set `model.provider=openai-codex` and `model.default=gpt-5.6-sol` through profile-local `hermes config set`; retain its generated alias.
 3. Replace runtime `SOUL.md` from the canonical reviewer role at `agents/cross-review.md`, adding only a concise runtime identity line.
 4. Install a copied snapshot of `skills\cross-pr-review` into the profile and record its pinned SHA-256. Do not use a mutable junction into the canonical checkout.
-5. Set the CLI to an explicit `terminal`, `file`, `skills`, `clarify`, `todo` allowlist with no configured MCP. Set every known non-CLI platform to `todo` only; a truly empty list auto-enables X Search when shared xAI credentials exist. CodeGraph/MCP remains disabled pending a separate security-reviewed gate. Record that terminal/file are technically capable tools; SOUL/workflow enforce non-execution/non-mutation and the profile is not a sandbox.
+5. Set the effective CLI surface to `terminal`, `file`, `skills`, `clarify`, `todo` with no configured MCP. Configure every platform discovered from the installed Hermes runtime so its effective non-CLI surface is `todo` only; a truly empty list auto-enables X Search when shared xAI credentials exist. Add `tools/verify_cross_review_profile.py` to discover all runtime platforms and fail on extra effective capabilities. Raw config may retain dormant worker-gated/platform-native names that Hermes filters from this profile; document rather than misrepresent that distinction. CodeGraph/MCP remains disabled pending a separate security-reviewed gate.
 6. Update the operator guide and role documentation with profile identity, invocation (`cross-review` or `hermes -p cross-review`), required intake and the fact that this is not a slash command.
 7. Add a focused documentation/profile contract test.
-8. Run a synthetic local Git-range smoke test in an OS temp directory. The agent may inspect only already-local Git objects/static files. Verify a valid verdict and unchanged repository state. Remove the fixture.
+8. Run the deterministic runtime verifier and a fresh synthetic local Git-range smoke in an OS temp directory. The agent may inspect only already-local Git objects/static files. Verify a valid verdict and unchanged repository state. Remove the fixture.
 9. Run full tests, validator and diff checks. Obtain independent TestBench, Arbiter and Sentinel verdicts.
 
 ## Stop conditions

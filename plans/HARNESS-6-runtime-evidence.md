@@ -1,6 +1,6 @@
 # HARNESS-6 Runtime Activation Evidence
 
-Recorded: `2026-07-31 13:09:19 SEAST`.
+Recorded: `2026-07-31 13:40:12 SEAST`.
 
 ## Profile
 
@@ -34,17 +34,38 @@ CLI allowlist: `terminal`, `file`, `skills`, `todo`, `clarify`. No MCP server is
 
 CLI-disabled toolsets include: `web`, `browser`, `code_execution`, `vision`, `video`, `image_gen`, `video_gen`, `x_search`, `tts`, `memory`, `context_engine`, `session_search`, `delegation`, `cronjob`, `homeassistant`, `spotify`, `yuanbao`, `computer_use`.
 
-Known non-CLI platform entries were configured to retain only the non-executing session-local `todo` toolset; representative live checks for `telegram`, `api_server`, `cron`, and `webhook` showed `terminal`, `file`, `code_execution`, `web`, `browser`, `x_search`, `skills`, `memory`, `delegation`, `cronjob`, and `computer_use` disabled. A truly empty list was not used because shared xAI credentials make Hermes auto-enable X Search when no configurable toolset is present; `todo` makes the list explicit without repository/network capability.
+Effective capability is the contract, not an exact raw `config.yaml` allowlist. Raw config may retain dormant worker-gated or platform-native names such as `kanban`, `feishu_doc`, or `feishu_drive`; Hermes filters those names from this profile's effective surface. A deterministic audit discovers the installed runtime's platform registry and fails when any extra effective capability appears. A truly empty non-CLI list is not used because shared xAI credentials make Hermes auto-enable X Search when no configurable toolset is present; session-local `todo` makes the effective list explicit without repository/network capability.
+
+## Deterministic runtime audit
+
+Command:
+
+```text
+python tools/verify_cross_review_profile.py
+```
+
+Result: `CROSS_REVIEW_PROFILE_VALID` on Hermes Agent `v0.19.0 (2026.7.20)`, upstream `f3cda0ce`.
+
+The verifier imported the platform registry from the installed Hermes runtime and checked all 22 recognized surfaces:
+
+```text
+cli, telegram, discord, slack, whatsapp, whatsapp_cloud, signal,
+bluebubbles, email, homeassistant, mattermost, matrix, dingtalk,
+feishu, wecom, wecom_callback, weixin, qqbot, yuanbao, webhook,
+api_server, cron
+```
+
+Effective CLI capability was exactly `clarify,file,skills,terminal,todo`. Every recognized non-CLI surface—including the previously omitted `wecom_callback`—effectively exposed exactly `todo`; X Search, terminal, file, web, browser and code execution were disabled. The same verifier confirmed model/provider, exactly one enabled skill, matching source/runtime SHA-256, no out-of-profile link and no MCP server. Unit tests cover parser and matrix pass/fail behavior.
 
 This is defense in depth, not technical read-only isolation. CLI `terminal`/`file` remain capable under the current Windows user. The SOUL and skill therefore limit use to owner-approved repositories where adversarial payload is not suspected. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.
 
 ## Synthetic local review smoke — completion evidence
 
-- Session: `20260731_130728_05768a`.
+- Session: `20260731_133802_e557a8`.
 - Mode: `draft-only`.
 - Provider/data gate: explicitly approved for the non-adversarial synthetic source.
-- Synthetic base: `c32f4782b6e99b7909ceedb5b7c9be60d6a472e4`.
-- Synthetic head and mutable target ref: `4149e75ebc7042f66b366bb9806515653666946b`.
+- Synthetic base: `2109cfeac10bcf11f0f11472c7a6af06469da133`.
+- Synthetic head and mutable target ref: `f1d506e5e928e8d066669dc2b358d680792f7be8`.
 - Diff: one static line changed from `ANSWER = 1` to `ANSWER = 2`.
 - Disposition: `pass`.
 - Freshness re-resolved immediately before verdict.
@@ -53,8 +74,8 @@ This is defense in depth, not technical read-only isolation. CLI `terminal`/`fil
 
 The complete cross-profile session transcript was inspected. Agent tool calls were exactly one `skill_view` plus individual allowed Git commands: pinned `git rev-parse --verify`, `git status --porcelain=v1`, `git ls-tree -r --name-only`, and `git diff` with `--no-ext-diff --no-textconv` using `--stat`, `--name-status`, or `--unified=3 -- app.py`. No pipeline, redirect, command substitution, `printf`, `git show`, external executable (`nl`), reviewed-code/test/build/hook/package-manager execution, environment/secret inspection, repository write, Git remote, or additional network/API tool occurred.
 
-Full local report: `C:\Users\trmin\AppData\Local\hermes\cache\reviews\harness-6-cross-review-smoke-v3.md`.
+Full local report: `C:\Users\trmin\AppData\Local\hermes\cache\reviews\harness-6-cross-review-smoke-v4.md`.
 
 ## Superseded evidence
 
-The initial smoke session `20260731_121951_84412d` is excluded from completion evidence because it used the external `nl` executable, violating the intended static Git command boundary. Initial TestBench/Arbiter/Sentinel reports against commit `5238953` are likewise superseded because they identified the mutable skill junction, multi-platform tool scope, provider-boundary ambiguity, plan mismatch and sandbox overclaim. Fresh verification and independent review are required after these remediations.
+The initial smoke session `20260731_121951_84412d` is excluded from completion evidence because it used the external `nl` executable, violating the intended static Git command boundary. Initial TestBench/Arbiter/Sentinel reports against commit `5238953` are likewise superseded because they identified the mutable skill junction, multi-platform tool scope, provider-boundary ambiguity, plan mismatch and sandbox overclaim. Reviews against `8de851d` found that raw configuration had been inaccurately described as an exact allowlist and that `wecom_callback` still inherited high-risk defaults. The profile was corrected, effective-versus-raw semantics were documented, the deterministic all-platform verifier was added, and fresh smoke/reviews are required on the new candidate.

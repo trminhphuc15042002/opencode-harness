@@ -44,7 +44,9 @@ class CrossReviewProfileContractTests(unittest.TestCase):
             "không phải technical read-only sandbox",
             "model provider `openai-codex`",
             "CodeGraph/MCP không configured mặc định",
-            "session-local `todo`",
+            "mọi non-CLI platform chỉ expose `todo`",
+            "python tools/verify_cross_review_profile.py",
+            "effective CLI surface",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)

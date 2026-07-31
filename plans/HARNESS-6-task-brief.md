@@ -13,7 +13,7 @@ Create a real Hermes profile/agent named `cross-review` for independent read-onl
 2. Runtime `SOUL.md` identifies the agent as reviewer-only and preserves the trust/freshness/maker-separation boundaries from `agents/cross-review.md`.
 3. `cross-pr-review` is discoverable/enabled inside the `cross-review` profile.
 4. The profile does not become a slash command; operator docs explain `cross-review` alias / `hermes -p cross-review` invocation.
-5. CLI uses an explicit minimal allowlist for local static inspection; every known non-CLI platform retains only the non-executing session-local `todo` toolset so X Search cannot auto-enable on an empty list. CodeGraph/MCP is not configured by default because indexing and MCP activation require a separate review/gate.
+5. The effective CLI surface is exactly the minimal static-review allowlist; every non-CLI platform recognized by the installed Hermes runtime effectively exposes only session-local `todo`, so X Search cannot auto-enable on an empty list. A deterministic verifier discovers the runtime platform registry and fails on extra effective capabilities. CodeGraph/MCP is not configured by default because indexing and MCP activation require a separate review/gate.
 6. A local synthetic Git-range smoke test produces a valid `pass`, `findings`, `blocked`, or `stale` verdict without editing the reviewed repository or using additional agent-initiated remote APIs beyond required model inference.
 7. Canonical harness docs are updated and validated; independent TestBench/Arbiter/Sentinel review completion evidence.
 
