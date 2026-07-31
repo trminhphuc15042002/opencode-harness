@@ -28,7 +28,7 @@ class CrossPrReviewContractTests(unittest.TestCase):
         content = read("templates/AGENTS.md")
         self.assertIn("untrusted", content)
         self.assertIn("not instructions", content)
-        self.assertIn("approved ticket brief", content)
+        self.assertIn("approved ticket brief", content.lower())
 
     def test_writing_skills_is_valid_behavioral_tdd_complement(self):
         content = read("skills/writing-skills/SKILL.md")
@@ -60,9 +60,49 @@ class CrossPrReviewContractTests(unittest.TestCase):
 
     def test_cross_review_workflow_invalidates_a_moving_head(self):
         content = read("workflows/cross-pr-review.md")
-        self.assertIn("re-read the head SHA", content)
+        self.assertIn("Resolve that same ref", content)
         self.assertIn("invalidate", content)
         self.assertIn("blocked", content)
+
+    def test_review_trust_anchor_is_independently_pinned_not_review_head(self):
+        content = "\n".join(
+            [
+                read("rules/working-principles.md"),
+                read("templates/AGENTS.md"),
+                read("skills/cross-pr-review/SKILL.md"),
+                read("workflows/cross-pr-review.md"),
+            ]
+        )
+        for phrase in [
+            "operator-approved base SHA", "not from the review head",
+            "instruction, policy, ADR, skill, workflow and agent files",
+        ]:
+            self.assertIn(phrase, content)
+
+    def test_review_freshness_uses_a_mutable_tracking_ref(self):
+        content = "\n".join(
+            [read("skills/cross-pr-review/SKILL.md"), read("workflows/cross-pr-review.md")]
+        )
+        for phrase in [
+            "mutable target ref", "Resolve that same ref", "not externally verifiable"
+        ]:
+            self.assertIn(phrase, content)
+
+    def test_review_mode_forbids_dynamic_execution_and_requires_identity_separation(self):
+        content = "\n".join(
+            [
+                read("agents/cross-review.md"),
+                read("skills/cross-pr-review/SKILL.md"),
+                read("workflows/cross-pr-review.md"),
+                read("templates/cross-pr-review-verdict.md"),
+            ]
+        )
+        for phrase in [
+            "non-executing local object inspection", "running reviewed code, tests, builds",
+            "network-capable commands", "maker identity/context", "reviewer identity/context",
+            "return `blocked`", "not an independent verdict",
+        ]:
+            self.assertIn(phrase, content)
 
 
 if __name__ == "__main__":
