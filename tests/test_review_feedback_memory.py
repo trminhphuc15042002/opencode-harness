@@ -512,6 +512,247 @@ class PromoteTests(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.code, PATH_REJECTED)
 
+    def _candidate_with_meta_override(self, **meta_overrides) -> Path:
+        """Build a candidate under memory/candidates with patched frontmatter scalars."""
+        text = self.candidate_path.read_text(encoding="utf-8")
+        assert text.startswith("---\n")
+        end = text.find("\n---\n", 4)
+        raw = text[4:end]
+        body = text[end + 5 :]
+        lines = []
+        seen = set()
+        for line in raw.splitlines():
+            if ":" not in line or not line.strip() or line.strip().startswith("#"):
+                lines.append(line)
+                continue
+            key, _, _val = line.partition(":")
+            key_s = key.strip()
+            if key_s in meta_overrides:
+                val = meta_overrides[key_s]
+                # Mirror capture quoting for values that need JSON string form.
+                if any(ch in val for ch in ("\n", "\r", ":", "#", '"')):
+                    lines.append(f"{key_s}: {json.dumps(val, ensure_ascii=False)}")
+                else:
+                    lines.append(f"{key_s}: {val}")
+                seen.add(key_s)
+            else:
+                lines.append(line)
+        for key_s, val in meta_overrides.items():
+            if key_s not in seen:
+                if any(ch in val for ch in ("\n", "\r", ":", "#", '"')):
+                    lines.append(f"{key_s}: {json.dumps(val, ensure_ascii=False)}")
+                else:
+                    lines.append(f"{key_s}: {val}")
+        patched = "---\n" + "\n".join(lines) + "\n---\n" + body
+        out = self.candidates / f"patched-{self.candidate_path.name}"
+        out.write_text(patched, encoding="utf-8")
+        return out
+
+    def test_obsidian_frontmatter_rejects_newline_injection(self):
+        """Blocking: FM scalars must not inject extra YAML keys via CR/LF."""
+        cand = self._candidate_with_meta_override(
+            project="cfg\ncsrf: injected",
+            owner="alice\r\naliases: evil",
+        )
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=cand,
+                approver="carol",
+                fix_verification="verified",
+                harness_root=self.harness,
+                destination="obsidian",
+                obsidian_lessons_dir=self.obsidian,
+                human_approved=True,
+                allowed_obsidian_root=self.obsidian_root,
+            )
+        self.assertIn(ctx.exception.code, {PROMOTE_GATE, PATH_REJECTED})
+        self.assertEqual(list(self.obsidian.glob("*.md")), [])
+        self.assertEqual(list(self.accepted.glob("*.md")), [])
+
+    def test_obsidian_rendered_frontmatter_escapes_special_scalars(self):
+        """Even special (non-control) scalars must be YAML-safe in Obsidian FM."""
+        from review_feedback import _render_obsidian_note
+
+        note = _render_obsidian_note(
+            title="Title: with colon",
+            correction="body text",
+            scope="project",
+            project="cfg#hash",
+            ticket="T-1",
+            owner="owner@example.com",
+            expiry="2027-07-31",
+            fingerprint="deadbeefdeadbeef",
+            prevention="pin deps",
+        )
+        # Frontmatter block between first two --- lines
+        parts = note.split("---")
+        self.assertGreaterEqual(len(parts), 3)
+        fm = parts[1]
+        # No unquoted breakout: each logical key once, no injected sibling keys
+        fm_lines = [ln for ln in fm.strip().splitlines() if ln.strip()]
+        keys = [ln.split(":", 1)[0].strip() for ln in fm_lines]
+        self.assertEqual(keys.count("project"), 1)
+        self.assertEqual(keys.count("owner"), 1)
+        self.assertNotIn("csrf", keys)
+        self.assertNotIn("aliases", keys)
+        # Special chars must be quoted/escaped, not raw breakout
+        self.assertTrue(
+            any("cfg#hash" in ln or '"cfg#hash"' in ln or "cfg#hash" in ln for ln in fm_lines)
+        )
+        project_line = next(ln for ln in fm_lines if ln.startswith("project:"))
+        self.assertTrue(
+            project_line.startswith('project: "') or project_line.startswith("project: '")
+            or "#" not in project_line.split(":", 1)[1]
+            or project_line == 'project: "cfg#hash"'
+            or '"cfg#hash"' in project_line
+        )
+
+    def test_obsidian_refuses_overwrite_existing_note(self):
+        """Blocking: existing Obsidian note path must not be overwritten."""
+        first = promote_review_lesson(
+            candidate_path=self.candidate_path,
+            approver="carol",
+            fix_verification="first promote",
+            harness_root=self.harness,
+            destination="obsidian",
+            obsidian_lessons_dir=self.obsidian,
+            human_approved=True,
+            allowed_obsidian_root=self.obsidian_root,
+        )
+        note = Path(first["obsidian_path"])
+        self.assertTrue(note.is_file())
+        original = note.read_text(encoding="utf-8")
+        # Second promote of same title must refuse (accepted also exists — use fresh accepted name
+        # by promoting only after removing accepted to isolate Obsidian overwrite gate, OR
+        # recreate candidate path flow: remove accepted so accepted gate doesn't fire first).
+        Path(first["accepted_path"]).unlink()
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=self.candidate_path,
+                approver="carol",
+                fix_verification="second promote",
+                harness_root=self.harness,
+                destination="obsidian",
+                obsidian_lessons_dir=self.obsidian,
+                human_approved=True,
+                allowed_obsidian_root=self.obsidian_root,
+            )
+        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
+        self.assertEqual(note.read_text(encoding="utf-8"), original)
+        self.assertIn("overwrite", str(ctx.exception).lower())
+
+    def test_dry_run_accepts_global_scope_only_with_human_approved(self):
+        """Dry-run must apply the same human-approval gate as real promote."""
+        captured = capture_review_feedback(
+            _valid_payload(
+                scope="global",
+                proposed_target="global_rule",
+                title="Global dry-run gate",
+            ),
+            harness_root=self.harness,
+        )
+        cand = Path(captured["path"])
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=cand,
+                approver="bob",
+                fix_verification="verified",
+                harness_root=self.harness,
+                destination="accepted",
+                human_approved=False,
+                dry_run=True,
+            )
+        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
+        self.assertEqual(list(self.accepted.glob("*.md")), [])
+
+        ok = promote_review_lesson(
+            candidate_path=cand,
+            approver="bob",
+            fix_verification="verified",
+            harness_root=self.harness,
+            destination="accepted",
+            human_approved=True,
+            dry_run=True,
+        )
+        self.assertTrue(ok.get("dry_run"))
+        self.assertEqual(list(self.accepted.glob("*.md")), [])
+        self.assertFalse(Path(ok["accepted_path"]).exists())
+
+    def test_dry_run_rejects_candidate_outside_memory_candidates(self):
+        outsider = self.harness / "memory" / "accepted" / "outside-dry-run.md"
+        outsider.write_text(
+            self.candidate_path.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=outsider,
+                approver="bob",
+                fix_verification="ok",
+                harness_root=self.harness,
+                destination="accepted",
+                dry_run=True,
+            )
+        self.assertEqual(ctx.exception.code, PATH_REJECTED)
+
+    def test_dry_run_obsidian_zero_durable_writes_and_overwrite_gate(self):
+        """Dry-run runs path/overwrite/FM gates without writing accepted or Obsidian."""
+        # Pre-create note so overwrite gate fires on dry-run.
+        probe = promote_review_lesson(
+            candidate_path=self.candidate_path,
+            approver="carol",
+            fix_verification="seed",
+            harness_root=self.harness,
+            destination="obsidian",
+            obsidian_lessons_dir=self.obsidian,
+            human_approved=True,
+            allowed_obsidian_root=self.obsidian_root,
+        )
+        note = Path(probe["obsidian_path"])
+        original_note = note.read_text(encoding="utf-8")
+        accepted = Path(probe["accepted_path"])
+        accepted.unlink()
+        before_accepted = set(self.accepted.glob("*.md"))
+        before_obsidian = {p: p.stat().st_mtime_ns for p in self.obsidian.glob("*.md")}
+
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=self.candidate_path,
+                approver="carol",
+                fix_verification="dry",
+                harness_root=self.harness,
+                destination="obsidian",
+                obsidian_lessons_dir=self.obsidian,
+                human_approved=True,
+                allowed_obsidian_root=self.obsidian_root,
+                dry_run=True,
+            )
+        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
+        self.assertEqual(note.read_text(encoding="utf-8"), original_note)
+        self.assertEqual(set(self.accepted.glob("*.md")), before_accepted)
+        after_obsidian = {p: p.stat().st_mtime_ns for p in self.obsidian.glob("*.md")}
+        self.assertEqual(after_obsidian, before_obsidian)
+
+        # Clean note so a successful dry-run can pass gates without writes.
+        note.unlink()
+        ok = promote_review_lesson(
+            candidate_path=self.candidate_path,
+            approver="carol",
+            fix_verification="dry ok",
+            harness_root=self.harness,
+            destination="obsidian",
+            obsidian_lessons_dir=self.obsidian,
+            human_approved=True,
+            allowed_obsidian_root=self.obsidian_root,
+            dry_run=True,
+        )
+        self.assertTrue(ok.get("dry_run"))
+        self.assertIn("obsidian_path", ok)
+        self.assertFalse(Path(ok["accepted_path"]).exists())
+        self.assertFalse(Path(ok["obsidian_path"]).exists())
+        self.assertEqual(list(self.accepted.glob("*.md")), [])
+        self.assertEqual(list(self.obsidian.glob("*.md")), [])
+
 
 class RetrieveTests(unittest.TestCase):
     def setUp(self):

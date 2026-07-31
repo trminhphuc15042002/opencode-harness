@@ -72,31 +72,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--dry-run",
         action="store_true",
-        help="Validate gates only; do not write files",
+        help=(
+            "Run the same validation/gates/path/overwrite/secrets/frontmatter "
+            "checks as a real promote; write nothing durable"
+        ),
     )
     args = p.parse_args(argv)
-
-    if args.dry_run:
-        try:
-            if not args.approver.strip():
-                raise PromoteError("named approver is required")
-            if not args.fix_verification.strip():
-                raise PromoteError("fix verification evidence is required")
-            if args.destination in {"obsidian", "global"} and not args.human_approved:
-                raise PromoteError(
-                    "global/Obsidian promotion requires explicit --human-approved"
-                )
-            cand = Path(args.candidate)
-            if not cand.is_file():
-                raise PromoteError(f"candidate not found: {cand}")
-        except (PromoteError, CaptureError) as exc:
-            print(
-                f"PROMOTE_REJECTED code={getattr(exc, 'code', 'promote_gate')}: {exc}",
-                file=sys.stderr,
-            )
-            return 2
-        print("DRY_RUN_OK")
-        return 0
 
     try:
         result = promote_review_lesson(
@@ -111,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             human_approved=args.human_approved,
             allowed_obsidian_root=args.allowed_obsidian_root,
             default_obsidian_root=DEFAULT_OBSIDIAN_ROOT,
+            dry_run=args.dry_run,
         )
     except (PromoteError, CaptureError) as exc:
         print(
@@ -121,6 +103,17 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"PROMOTE_ERROR: {exc}", file=sys.stderr)
         return 1
+
+    if args.dry_run:
+        print("DRY_RUN_OK")
+        if args.print_json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"DESTINATION={result['destination']}")
+            print(f"ACCEPTED={result['accepted_path']}")
+            if "obsidian_path" in result:
+                print(f"OBSIDIAN={result['obsidian_path']}")
+        return 0
 
     if args.print_json:
         print(json.dumps(result, indent=2))

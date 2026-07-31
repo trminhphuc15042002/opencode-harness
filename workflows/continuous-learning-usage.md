@@ -33,7 +33,8 @@ Không tạo lesson cho push đơn thuần, nit, câu hỏi chưa trả lời, p
 ---
 type: bug_fix | review_feedback | pattern | decision | guardrail
 status: candidate | accepted | superseded | expired
-scope: project | domain | global
+scope: project | global
+domain: <optional separate metadata, not a scope enum value>
 project:
 ticket:
 pr_mr:
@@ -116,10 +117,18 @@ python E:/config_harmess/tools/capture-review-feedback.py \
 Kết quả hợp lệ nằm tại:
 
 ```text
-E:/config_harmess/memory/candidates/review-feedback/<fingerprint>.md
+E:/config_harmess/memory/candidates/review-feedback/<YYYY-MM-DD>-<slug>-<fingerprint>.md
 ```
 
-Capture phải reject secret-like content, invalid date/path/frontmatter và dedupe theo root cause + prevention—not reviewer wording.
+Ví dụ: `2026-07-31-require-test-evidence-before-done-a1b2c3d4e5f67890.md`.
+
+Capture phải reject secret-like content, invalid date/path/frontmatter và **dedupe theo fingerprint** tính từ:
+
+```text
+project|scope|title|correction
+```
+
+(normalized whitespace, SHA-256 hex 16 ký tự). Không dedupe theo root-cause/prevention wording hay reviewer phrase thô.
 
 ### Bước 6 — Review candidate
 
@@ -128,7 +137,7 @@ Reviewer/owner kiểm tra:
 - Context/Problem/Root cause có đúng không?
 - Solution và Verification có evidence thật không?
 - Lesson có reusable hay chỉ là one-off?
-- Scope có hẹp nhất nhưng đủ hiệu lực không?
+- Scope có hẹp nhất nhưng đủ hiệu lực không? (`scope` chỉ `project` hoặc `global`; `domain` là metadata lọc riêng)
 - Prevention có executable control không?
 - Có duplicate, secret, PII hoặc raw review không?
 - Owner/review date/expiry đã rõ chưa?
@@ -148,6 +157,8 @@ python E:/config_harmess/tools/promote-review-lesson.py \
   --harness-root E:/config_harmess
 ```
 
+`--dry-run` chạy **cùng** pipeline validate (candidate under `memory/candidates/`, secret scan, human-approval theo meta/destination, path Obsidian, no-overwrite accepted/Obsidian, frontmatter scalar control) nhưng **không** ghi file durable.
+
 Global hoặc Obsidian chỉ sau explicit human approval và path containment:
 
 ```bash
@@ -162,7 +173,14 @@ python E:/config_harmess/tools/promote-review-lesson.py \
   --harness-root E:/config_harmess
 ```
 
-Promotion phải fail closed, validate mọi gate trước khi ghi, không overwrite im lặng và không để accepted artifact bán phần nếu Obsidian write thất bại.
+Lưu ý gates:
+
+- `scope=global` hoặc `proposed_target=global_rule` **hoặc** destination `obsidian`/`global` → bắt buộc `--human-approved` (kể cả khi `--destination accepted`).
+- Refuse overwrite accepted lesson **và** Obsidian note path đã tồn tại.
+- Mọi scalar frontmatter Obsidian/accepted reject control/CR/LF (chống YAML injection) rồi YAML-escape.
+- Validate mọi gate trước khi ghi; rollback accepted nếu Obsidian write thất bại.
+
+Promotion phải fail closed.
 
 ## 4. Destination nào làm Hermes cải thiện mạnh nhất?
 
@@ -182,16 +200,24 @@ Ví dụ finding “đã đưa secret vào Git” phải dẫn tới rotate/revo
 
 Trước planning hoặc trước khi push, Forge phải retrieve **chỉ accepted lesson có liên quan**, dựa trên project, domain/tags, risk và expiry. Không load toàn vault và không load candidate chưa duyệt.
 
-Operator flow hiện có:
+Operator flow hiện có (`tools/retrieve-review-lessons.py`):
 
 ```bash
 python E:/config_harmess/tools/retrieve-review-lessons.py \
   --harness-root E:/config_harmess \
   --project <PROJECT> \
+  --domain <optional-domain> \
   --tags <comma-separated-tags> \
   --query "<ticket goal or risk>" \
   --limit 5
 ```
+
+Cờ hỗ trợ thêm:
+
+- `--include-expired` — gồm lesson quá `expiry` (mặc định bỏ qua expired)
+- `--print-json` — emit mảng JSON thay vì dòng `COUNT=` / `LESSON=` / `PREVENTION=`
+
+Hành vi ranking: ưu tiên match `project`, cộng điểm `domain`/`tags` overlap và token overlap với `--query`; lesson `scope=global` có thể lọt yếu khi query khớp dù khác project. Output text in `TITLE=`, `PROJECT=`, `SCOPE=`, `FINGERPRINT=`, `PATH=`, `LESSON=`, `PREVENTION=` (cắt ngắn).
 
 Đọc kết quả `LESSON=` và `PREVENTION=` trước khi plan/dispatch; nếu cần lưu local preflight context thì ghi thủ công vào `<WORKTREE>/.forge/relevant-lessons.md`, vốn được local-ignore. Project rule/test hiện hành luôn thắng global/Obsidian summary khi có conflict.
 

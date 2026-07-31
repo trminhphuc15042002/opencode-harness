@@ -166,9 +166,24 @@ def _slug(text: str, limit: int = 48) -> str:
 def _yaml_escape(value: str) -> str:
     if value == "":
         return '""'
-    if re.search(r'[:#\[\]{},&*!|>\'"%@`\n]', value) or value.strip() != value:
+    if re.search(r'[:#\[\]{},&*!|>\'"%@`\n\r]', value) or value.strip() != value:
         return json.dumps(value, ensure_ascii=False)
     return value
+
+
+# Control chars illegal in YAML frontmatter scalars (incl. CR/LF/NUL). Tab allowed.
+_FM_CONTROL_RE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def _frontmatter_scalar(value: str, *, field: str = "value") -> str:
+    """Reject control/newline chars then YAML-escape for frontmatter insertion."""
+    text = "" if value is None else str(value)
+    if _FM_CONTROL_RE.search(text):
+        raise PromoteError(
+            f"frontmatter scalar contains control/newline characters: {field}",
+            PROMOTE_GATE,
+        )
+    return _yaml_escape(text)
 
 
 def _ensure_under(path: Path, root: Path, *, label: str) -> Path:
@@ -594,6 +609,7 @@ def promote_review_lesson(
     human_approved: bool = False,
     allowed_obsidian_root: Path | str | None = None,
     default_obsidian_root: Path | str | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     if not approver or not str(approver).strip():
         raise PromoteError("named approver is required", PROMOTE_GATE)
@@ -676,6 +692,28 @@ def promote_review_lesson(
     tags = meta.get("tags", "[]")
     pr_url = meta.get("pr_url", "")
 
+    # Frontmatter scalars used in accepted/Obsidian YAML must be control-free.
+    # Validate before any durable write (also covers dry-run parity).
+    for field_name, field_val in (
+        ("title", title),
+        ("scope", scope),
+        ("fingerprint", fingerprint),
+        ("ticket", ticket),
+        ("project", project),
+        ("proposed_target", proposed_target),
+        ("owner", owner),
+        ("expiry", expiry),
+        ("classification", classification),
+        ("type", lesson_type),
+        ("branch", branch),
+        ("worktree", worktree),
+        ("domain", domain),
+        ("pr_url", pr_url),
+        ("approver", approver),
+        ("fix_verification", fix_verification),
+    ):
+        _frontmatter_scalar(field_val, field=field_name)
+
     card = {
         "context": _extract_section(body, "Context")
         or (
@@ -705,7 +743,6 @@ def promote_review_lesson(
         scope = "global"
 
     accepted_dir = (root / "memory" / "accepted").resolve()
-    accepted_dir.mkdir(parents=True, exist_ok=True)
     slug = _slug(title)
     date_part = meta.get("date") or date.today().isoformat()
     if _ISO_DATE_RE.match(str(date_part)):
@@ -741,6 +778,11 @@ def promote_review_lesson(
             default_obsidian_root=default_obsidian_root,
             slug=slug,
         )
+        if note_path.exists():
+            raise PromoteError(
+                f"refusing to overwrite existing Obsidian note: {note_path.name}",
+                PROMOTE_GATE,
+            )
         note_body = _render_obsidian_note(
             title=title,
             correction=correction,
@@ -782,24 +824,24 @@ def promote_review_lesson(
     accepted_body = "\n".join(
         [
             "---",
-            f"fingerprint: {fingerprint}",
+            f"fingerprint: {_frontmatter_scalar(fingerprint, field='fingerprint')}",
             "status: accepted",
-            f"type: {_yaml_escape(lesson_type)}",
-            f"ticket: {_yaml_escape(ticket)}",
-            f"project: {_yaml_escape(project)}",
-            f"pr_url: {_yaml_escape(pr_url)}",
-            f"scope: {_yaml_escape(scope)}",
-            f"title: {_yaml_escape(title)}",
-            f"classification: {_yaml_escape(classification)}",
-            f"proposed_target: {_yaml_escape(proposed_target)}",
-            f"owner: {_yaml_escape(owner)}",
-            f"expiry: {_yaml_escape(expiry)}",
-            f"branch: {_yaml_escape(branch)}",
-            f"worktree: {_yaml_escape(worktree)}",
-            f"domain: {_yaml_escape(domain)}",
+            f"type: {_frontmatter_scalar(lesson_type, field='type')}",
+            f"ticket: {_frontmatter_scalar(ticket, field='ticket')}",
+            f"project: {_frontmatter_scalar(project, field='project')}",
+            f"pr_url: {_frontmatter_scalar(pr_url, field='pr_url')}",
+            f"scope: {_frontmatter_scalar(scope, field='scope')}",
+            f"title: {_frontmatter_scalar(title, field='title')}",
+            f"classification: {_frontmatter_scalar(classification, field='classification')}",
+            f"proposed_target: {_frontmatter_scalar(proposed_target, field='proposed_target')}",
+            f"owner: {_frontmatter_scalar(owner, field='owner')}",
+            f"expiry: {_frontmatter_scalar(expiry, field='expiry')}",
+            f"branch: {_frontmatter_scalar(branch, field='branch')}",
+            f"worktree: {_frontmatter_scalar(worktree, field='worktree')}",
+            f"domain: {_frontmatter_scalar(domain, field='domain')}",
             f"tags: {tags if isinstance(tags, str) else json.dumps(tags)}",
-            f"approver: {_yaml_escape(approver)}",
-            f"fix_verification: {_yaml_escape(fix_verification)}",
+            f"approver: {_frontmatter_scalar(approver, field='approver')}",
+            f"fix_verification: {_frontmatter_scalar(fix_verification, field='fix_verification')}",
             f"promoted_date: {date.today().isoformat()}",
             f"accepted_date: {date.today().isoformat()}",
             f"destination: {dest}",
@@ -855,18 +897,32 @@ def promote_review_lesson(
         ]
     )
 
-    # Durable writes only after all gates pass. Roll back accepted if Obsidian fails.
-    accepted_path.write_text(accepted_body, encoding="utf-8")
     result: dict[str, Any] = {
         "accepted_path": str(accepted_path),
         "destination": dest,
         "approver": approver,
         "fingerprint": fingerprint,
     }
+    if dest == "obsidian":
+        assert note_path is not None
+        result["obsidian_path"] = str(note_path)
+
+    if dry_run:
+        result["dry_run"] = True
+        return result
+
+    # Durable writes only after all gates pass. Roll back accepted if Obsidian fails.
+    accepted_dir.mkdir(parents=True, exist_ok=True)
+    accepted_path.write_text(accepted_body, encoding="utf-8")
 
     if dest == "obsidian":
         assert note_path is not None and note_body is not None and lessons_dir is not None
         try:
+            if note_path.exists():
+                raise PromoteError(
+                    f"refusing to overwrite existing Obsidian note: {note_path.name}",
+                    PROMOTE_GATE,
+                )
             lessons_dir.mkdir(parents=True, exist_ok=True)
             if not lessons_dir.is_dir():
                 raise PromoteError(
@@ -907,18 +963,19 @@ def _render_obsidian_note(
 ) -> str:
     body = (correction or lesson).strip()
     prev = prevention.strip()
+    # Every FM scalar is control-checked + YAML-escaped (blocks newline/CRLF injection).
     lines = [
         "---",
         "tags: [forge, lesson, approved]",
-        f"scope: {scope}",
-        f"project: {project}",
-        f"ticket: {ticket}",
-        f"owner: {owner}",
-        f"expiry: {expiry}",
-        f"fingerprint: {fingerprint}",
+        f"scope: {_frontmatter_scalar(scope, field='scope')}",
+        f"project: {_frontmatter_scalar(project, field='project')}",
+        f"ticket: {_frontmatter_scalar(ticket, field='ticket')}",
+        f"owner: {_frontmatter_scalar(owner, field='owner')}",
+        f"expiry: {_frontmatter_scalar(expiry, field='expiry')}",
+        f"fingerprint: {_frontmatter_scalar(fingerprint, field='fingerprint')}",
         "---",
         "",
-        f"# {title}",
+        f"# {title.replace(chr(10), ' ').replace(chr(13), ' ').strip()}",
         "",
         body,
         "",
