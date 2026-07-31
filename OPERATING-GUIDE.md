@@ -1,243 +1,716 @@
 # Forge Harness — Hướng Dẫn Vận Hành
 
-> Canonical workflow/configuration repository: `E:\config_harmess`
-> Runtime Hermes/OAuth/session history: `C:\Users\trmin\AppData\Local\hermes`
-> Obsidian knowledge vault: `C:\Users\trmin\ObsidianMind`
+> **Mục đích:** đây là runbook tiếng Việt để sau một thời gian không dùng, có thể nhìn lại và biết harness này có gì, cái gì đang chạy, dùng flow nào, và điều gì **không** được tự ý bật.
+>
+> **Canonical repository:** `E:\config_harmess`
+> **Ticket worktrees:** `E:\worktrees\<repository>\<TICKET>-<slug>`
+> **Hermes runtime/profile state:** `C:\Users\trmin\AppData\Local\hermes`
+> **Known Obsidian vault:** `C:\Users\trmin\ObsidianMind`
 
-## 1. Mục tiêu và ranh giới
+---
 
-Harness này là **nguồn sự thật có version control** cho cách làm việc. Nó không chứa code của sản phẩm, OAuth token, API key, transcript thô, hay secret.
+## 1. Cách đọc guide và trạng thái triển khai
 
-```text
-Huly/Jira ticket → brief → isolated worktree → plan/approval
-→ implementation → deterministic evidence → independent review
-→ human gate → lesson candidate → approved durable knowledge
+Guide này tách rõ **Git truth** (versioned, ổn định theo commit) và **runtime snapshot** (có thể đổi sau một lệnh/profile/model). Đừng dùng snapshot cũ làm bằng chứng cho trạng thái hiện tại; hãy chạy các lệnh read-only trong [cookbook](#14-git-bash-cookbook-an-toàn).
+
+| Nhãn | Nghĩa chính xác | Có thể coi là active? |
+|---|---|---|
+| **MAIN — đang có trên `main`** | Có trong branch canonical hiện tại; vẫn cần kiểm tra config/runtime nếu nói về capability runtime. | Có trong Git, chưa tự suy ra runtime. |
+| **RUNTIME-SNAPSHOT** | Đã quan sát từ Hermes CLI trong lúc soạn guide. | Chỉ đúng tại lúc kiểm tra/profile tương ứng. |
+| **READY/UNMERGED — đã có evidence nhưng chưa merge/chưa kích hoạt** | Nằm ở ticket branch riêng, có thể đã được review/test. | **Không.** Không được gọi skill/agent/capability đó là active trên `main`. |
+| **DEFERRED** | Có policy hoặc ý tưởng, chưa có connector/capability chạy. | Không. |
+| **OPTIONAL** | Có thể dùng sau human gate và kiểm tra riêng. | Không mặc định. |
+
+### Snapshot provenance
+
+- Git `main` lúc lập guide: `9a232c5`.
+- Runtime snapshot quan sát: **2026-07-31 11:11:06 SEAST**.
+- Session đang viết guide có thể chọn model/provider khác profile default; kiểm tra `/status` trong chat hoặc `hermes profile list` trong shell trước khi kết luận.
+- Giá trị credential bị Hermes redaction; guide này cố ý không chứa `.env`, auth store, token, key, cookie, connection string hay output có secret.
+
+### Bản đồ mental model
+
+```mermaid
+mindmap
+  root((Forge Harness))
+    Git truth
+      main
+      ticket branch
+      persistent worktree
+      evidence and review
+    Hermes runtime
+      profiles and models
+      toolsets
+      MCP and plugins
+      sessions and checkpoints
+    Delivery
+      ticket brief
+      Sol plan
+      maker
+      TestBench Arbiter Sentinel
+      human gate
+    Durable knowledge
+      candidate lesson
+      accepted prevention
+      optional Obsidian publication
 ```
 
-Nguyên tắc: decision-first, evidence over assertion, boring is beautiful, ticket-first isolation.
+### Source of truth: ai sở hữu cái gì?
 
-## 2. Folder map
-
-| Folder/file | Dùng để lưu | Không dùng để lưu |
+| Nơi | Sở hữu | Không thay thế |
 |---|---|---|
-| `agents/` | Vai trò, quyền hạn, boundaries của Forge, Luna, TestBench, Arbiter, Sentinel | Prompt task tạm thời, secrets |
-| `skills/` | Quy trình tái sử dụng: ticket/worktree, dispatch, test, review, handoff, UI QA | Dữ liệu ticket/project cụ thể |
-| `workflows/` | Thứ tự bắt buộc của lifecycle: worktree, routing, context, learning, UI evidence | Source code sản phẩm |
-| `rules/` | Quy tắc không thương lượng: security, evidence, decision-first | Lesson chưa được duyệt |
-| `templates/` | Mẫu brief, dispatch, verdict, handoff, lesson, UI evidence matrix | Artifact đã hoàn tất của một ticket |
-| `mcp/` | Manifest/policy/provenance cho capability integrations | Token hoặc connection string |
-| `tools/` | Script harness: validator, worktree creator, QA browser launcher, safe SkillSpector wrapper | Tool output dài hoặc package runtime |
-| `memory/candidates/` | Lesson có evidence, đang chờ reviewer/owner duyệt | Kết luận suy đoán hoặc raw transcript |
-| `memory/accepted/` | Lesson đã được duyệt, scoped và có owner/expiry | Global rule chưa có human approval |
-| `memory/sessions/` | Handoff hẹp theo project/ticket giữa session/agent | Full chat transcript |
-| `sources/` | Provenance, upstream references, legacy exports đã audit | Source package/runtime không được pin/audit |
-| `plans/` | Blueprint/plan đã có decision context | Implementation log liên tục |
-| `frontend/`, `backend/`, `testing/` | Index/guidance theo domain; mở rộng bằng policy/checklist dùng chung | App source code |
-| `review/`, `security/` | Điều kiện khi nào escalation review/security chạy | Bypass/secret/security finding chưa xử lý |
-| `.runtime/` | Isolated local tool runtime, hiện có Browser Use | Git-tracked canonical docs hoặc credentials |
-| `backups/` | Hermes backup local trước thay đổi lớn | Git history |
+| Huly/Jira | Requirement, owner, priority, status | Git evidence hoặc code history |
+| Product repository | Source code, project ADR, project `AGENTS.md`, CI/test evidence | Harness-wide policy |
+| `E:\config_harmess` | Reusable rules, workflows, templates, harness tooling | Product source code |
+| Hermes state | Profile config, OAuth, sessions, local runtime metadata | Git truth hoặc approved engineering lesson |
+| ObsidianMind | Evergreen human-readable map/rationale/approved cross-project knowledge | Git, ticket, test output, raw review |
 
-Ngoài repository:
+```mermaid
+flowchart LR
+    T[Huly/Jira ticket] --> B[Ticket brief]
+    B --> W[Persistent branch + worktree]
+    W --> P[Sol discovery / plan]
+    P --> G{Required human gate}
+    G -->|approved| M[Maker: minimal implementation]
+    M --> E[Deterministic evidence]
+    E --> R[Independent Arbiter / Sentinel by risk]
+    R --> H{Human merge or deploy decision}
+    H --> L[Evidence-backed lesson candidate]
+    L --> O[Optional approved Obsidian publication]
+```
 
-| Location | Mục đích |
+---
+
+## 2. Trạng thái Git: main, ticket branches và thứ tự hợp nhất
+
+### MAIN — đang có trên `main`
+
+`main` chứa baseline harness: rules, templates, canonical skills, ticket-worktree tool, CodeGraph/Browser Use integration records, RTK/SkillSpector guidance, UI QA policy, memory/Obsidian boundary và guide này sau khi được merge.
+
+### READY/UNMERGED — đã có evidence nhưng chưa merge/chưa kích hoạt
+
+| Ticket branch | Tip đã kiểm tra | Nội dung | Gate còn lại |
+|---|---:|---|---|
+| `ticket/harness-1-pr-review-feedback-learning-and-obsidian-promotion` | `5fcca56` | Structured PR/MR feedback intake, Learning Card promotion/retrieval với security gates. | Human merge decision; prior separate TestBench capacity blocker phải được quyết định rõ. |
+| `ticket/harness-2-context-continuity-and-approved-obsidian-learning-guidance` | `c043f46` | Guidance chi tiết `/compact`, handoff, `/clear`, rollback/Git và publication boundary. | Human merge decision. |
+| `ticket/harness-3-working-principles-and-cross-pr-review-agent-workflow` | `6b63513` | Working principles, cross-PR/MR reviewer role/skill/workflow local read-only-first. | **human merge gate** và activation theo profile nếu muốn. |
+
+**Quan trọng:** H1 và H2 cùng sửa `OPERATING-GUIDE.md`. Vì vậy khi hợp nhất theo chuỗi sẽ có conflict tài liệu cần resolve có chủ đích; không phải code conflict. H3 pairwise không có conflict mô phỏng với H1/H2. Không tự động thực hiện hành động hợp nhất, remote write hay activation chỉ vì ticket có commit.
+
+---
+
+## 3. Cấu trúc thư mục và file canonical
+
+### Bên trong `E:\config_harmess`
+
+| Path | Dùng khi nào | Không được bỏ vào |
+|---|---|---|
+| [`README.md`](README.md) | Entry point ngắn, source-of-truth map. | Runtime credential/config dump. |
+| [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md) | Runbook này: bản đồ, status, cookbook và safety boundary. | Raw chat/review hoặc secret. |
+| [`rules/`](rules/core.md) | Quy tắc compact, security, evidence, completion. Xem [core](rules/core.md), [security](rules/security.md). | Ticket state tạm thời. |
+| [`workflows/`](workflows/task-lifecycle.md) | Trình tự delivery/review/learning/UI QA/continuity. | Product implementation. |
+| [`templates/`](templates/task-brief.md) | Task brief, handoff, dispatch, verdict, UI evidence matrix, lesson candidate. | Artifact hoàn tất của ticket khác. |
+| [`agents/`](agents/forge.md) | Role contract của Forge, Luna, TestBench, Arbiter, Sentinel. | Prompt temporary hoặc secrets. |
+| [`skills/`](skills/forge-fullstack/SKILL.md) | Quy trình tái sử dụng, có YAML frontmatter. | Data dự án/ticket cụ thể. |
+| [`mcp/`](mcp/README.md) | Policy, source/provenance và boundary của MCP. | Token/URL credential. |
+| [`tools/`](tools/validate-harness.py) | Script validation/worktree/QA/SkillSpector wrapper. | Package runtime hoặc output debug lớn. |
+| [`memory/`](memory/README.md) | Candidate/accepted lesson và ticket handoff; xem [architecture](memory/ARCHITECTURE.md). | Full transcript, credential, raw review. |
+| [`obsidian/README.md`](obsidian/README.md) | Publication boundary cho Obsidian. | Vault content thật hoặc automation claim. |
+| [`plans/`](plans) | Blueprint, ticket brief, implementation plan versioned. | Infinite execution log. |
+| [`sources/`](sources) | Legacy export/provenance đã audit. | Dependency chưa pin/audit. |
+| `.runtime/` | Local isolated runtime, hiện có Browser Use. Git-ignored. | Canonical docs/credential. |
+| `backups/` | Local backup artifact trước thay đổi lớn. | Thay thế Git history. |
+
+### Ngoài repository
+
+| Location | Vai trò |
 |---|---|
-| `E:\worktrees\<repo>\<TICKET>-<slug>` | Nơi maker thật sự viết code cho từng ticket, cô lập branch/worktree |
-| `C:\Users\trmin\AppData\Local\hermes` | Hermes profile/config/runtime state; không hand-edit `config.yaml` |
-| `C:\Users\trmin\ObsidianMind` | Knowledge base dài hạn, đọc được bởi người; không thay Git/evidence |
+| `E:\worktrees\<repo>\<TICKET>-<slug>` | Nơi maker thực sự thay đổi code; một ticket/PR có branch + worktree bền. |
+| `C:\Users\trmin\AppData\Local\hermes` | Hermes config/profile/session/auth/runtime. Không hand-edit `config.yaml`; dùng Hermes CLI sau human decision. |
+| `C:\Users\trmin\ObsidianMind` | Vault đọc bởi người cho knowledge cross-project; chưa là runtime database. |
 
-## 3. Agent roles và model routing
+### Quy ước local metadata
 
-| Role/profile | Mục đích | Default model/effort | Không được làm |
+- `.hermes/`: runtime/planning metadata local, không đưa vào ticket PR.
+- `.forge/`: ticket-session metadata/handoff local, không đưa vào ticket PR.
+- Hai path này được ignore local; vẫn chạy `git status` trước mỗi commit để kiểm tra.
+
+---
+
+## 4. Cấu hình Hermes đã xác minh
+
+> **RUNTIME-SNAPSHOT:** các giá trị dưới được đọc từ Hermes CLI. “Có config” không đồng nghĩa mọi profile/gateway/capability downstream đang khả dụng.
+
+### Guardrail chung
+
+| Key | Giá trị quan sát | Ý nghĩa vận hành |
+|---|---:|---|
+| `security.redact_secrets` | bật (CLI che giá trị) | Tránh in secret trong output, không thay thế việc không ghi secret vào Markdown/Git/chat. |
+| `delegation.max_concurrent_children` | `3` | Tối đa 3 child delegation song song. |
+| `delegation.max_spawn_depth` | `1` | Child không tiếp tục tạo hierarchy agent nhiều tầng. |
+
+### Context compression
+
+| Key | Giá trị | Ý nghĩa |
+|---|---:|---|
+| `compression.enabled` | `true` | Cho phép compaction. |
+| `compression.in_place` | `true` | `/compact` tiếp tục cùng session ID bằng rolling summary. |
+| `compression.threshold` | `0.5` | Ngưỡng kích hoạt theo runtime. |
+| `compression.target_ratio` | `0.2` | Mục tiêu nén. |
+| `compression.protect_first_n` | `3` | Bảo vệ phần đầu lịch sử theo config. |
+| `compression.protect_last_n` | `20` | Bảo vệ recent tail theo config. |
+
+### Filesystem checkpoints
+
+| Key | Giá trị | Ý nghĩa |
+|---|---:|---|
+| `checkpoints.enabled` | `true` | Hermes tạo shadow checkpoint trước file-write/patch/terminal phù hợp. |
+| `checkpoints.max_snapshots` | `50` | Giới hạn snapshot. |
+| `checkpoints.max_total_size_mb` | `500` | Ngân sách storage checkpoint. |
+| `checkpoints.retention_days` | `7` | Thời gian retention. |
+
+### Đọc config an toàn
+
+```bash
+# Chỉ đọc trạng thái; không lộ giá trị credential.
+hermes config check
+hermes config get compression.enabled
+hermes config get compression.in_place
+hermes config get compression.threshold
+hermes config get checkpoints.enabled
+hermes checkpoints status
+```
+
+> Khi cần đổi config: đọc [Hermes official docs](https://hermes-agent.nousresearch.com/docs) và dùng `hermes config set <key> <value>` **sau** khi phạm vi/risk được owner duyệt. Không sửa YAML runtime bằng tay, không đưa secret vào file harness.
+
+---
+
+## 5. Roles, profiles và model routing
+
+### RUNTIME-SNAPSHOT: profiles có mặt
+
+| Profile | Model hiển thị bởi `hermes profile list` | Vai trò được giao | Boundary |
 |---|---|---|---|
-| `Forge` / `default`, `forge` | Intake, discovery, spec, plan, routing, coordination | Sol / low | Tự certify maker đã done |
-| `Luna Ops` / `luna-ops` | Markdown, ticket brief, worktree/branch, Git/PR prep, evidence format | Luna / low | Quyết định architecture/security hoặc mutate ticket chưa duyệt |
-| Maker worker | Code trong worktree riêng sau approval | Grok 4.5; low/medium/high theo subtask | Final approval chính thay evaluator/reviewer |
-| `TestBench` | Chuyển acceptance criteria thành test/evidence | Sol / low, escalate when needed | Implement production change mình đang chấm |
-| `Arbiter` | Fresh-context review diff, regression, compatibility | Sol / medium | Implement hoặc approve không có evidence |
-| `Sentinel` | Security review khi risk trigger | Sol / high | Auto-approve auth/payment/PII/infrastructure risk |
-| `ui-qa` | Verify UI/UX với reference và isolated Browser Use | Sol / medium | Vào browser profile cá nhân, dùng credentials/2FA, đoán design intent |
+| `default` | `grok-4.5` | Chat default; không phải final authority cho ticket worker. | Không suy ra provider/OAuth từ tên model. |
+| `forge` | `gpt-5.6-sol` | Intake, discovery, spec, plan, orchestration. | Forge không tự certify implementation. |
+| `luna-ops` | `gpt-5.6-luna` | Low-risk docs/Git/ticket/evidence formatting. | Không tự quyết architecture/security/merge. |
+| `testbench` | `gpt-5.6-sol` | Chuyển acceptance thành test/evidence. | Không chấm chính implementation mình viết. |
+| `arbiter` | `gpt-5.6-sol` | Fresh-context diff/reliability review. | Không implement output mình phê. |
+| `sentinel` | `gpt-5.6-sol` | Security review khi có risk trigger. | Không auto-approve sensitive change. |
+| `ui-qa` | `gpt-5.6-sol` | UI/UX evidence với browser cô lập. | Không vào browser profile cá nhân/credential/2FA. |
 
-Planner effort và worker effort **không map 1:1**. Forge có thể dùng reasoning cao cho risk/architecture nhưng dispatch một change nhỏ cho worker low; hoặc ngược lại.
+Gateway hiển thị `stopped` trong snapshot chỉ nói rằng gateway không chạy lúc kiểm tra; profile tồn tại không chứng minh gateway đang chạy hoặc capability đã enabled.
 
-## 4. Skills: dùng khi nào
+### Routing rule
 
-| Skill | Khi dùng |
-|---|---|
-| `forge-fullstack` | Bắt đầu task full-stack không trivial |
-| `ticket-worktree` | Named Huly/Jira ticket cần branch + worktree |
-| `worker-dispatch` | Sau plan/approval, trước khi giao maker |
-| `testbench-evidence` | Viết/chạy validation từ acceptance criteria |
-| `arbiter-review` | Independent reviewer verdict |
-| `sentinel-risk` | Auth, permission, PII, payment, migration, external input, infrastructure |
-| `context-handoff` | Hard reset, pause dài, transfer agent/ticket |
-| `memory-governance` | Promote lesson có evidence |
-| `luna-ops` | Low-risk operations/documentation/Git preparation |
-| `superpowers-adapter` | Discovery → executable plan → relevant TDD → fresh review |
-| `boring-guardrail` | Check anti-overengineering/YAGNI |
-| `ui-qa-browser-use` | UI có approved reference + screenshot/interaction evidence |
+1. **Sol/Forge** cho ambiguity, architecture, risk, acceptance plan.
+2. **Grok maker** cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
+3. **Luna Ops** cho durable low-risk Markdown, brief, Git prep, evidence formatting.
+4. **TestBench** chạy evidence; **Arbiter** review; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó.
+5. `maker ≠ evaluator`: maker không bao giờ là completion authority.
 
-Canonical skills nằm tại `E:\config_harmess\skills\`. Chúng được link vào Hermes default và các role profiles. Mở session mới sau khi thêm/sửa skill để discovery sạch.
+Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBench](agents/testbench.md), [Arbiter](agents/arbiter.md), [Sentinel](agents/sentinel.md), [routing policy](workflows/routing.md).
 
-## 5. MCP và tools
+---
 
-| Capability | Scope | Cách dùng |
+## 6. Skills
+
+### MAIN — canonical skills versioned trong harness
+
+| Skill | Dùng khi | Output/gate chính |
 |---|---|---|
-| CodeGraph MCP | Default + role profiles | Index project trước: `cd <repo> && codegraph init`; dùng để khám phá impact/code relationship |
-| Browser Use MCP | **Chỉ `ui-qa`** | Browser control/screenshot qua dedicated QA Chromium CDP `127.0.0.1:9223` |
-| Huly/Jira | Chưa active | Chỉ thêm read-only sau khi có workspace URL và credential mới đã rotate qua secure storage |
-| RTK | Default Hermes runtime | Giảm token terminal output; raw failure evidence vẫn phải giữ |
-| SkillSpector | `tools/skillspector-clean` | Scan skill/MCP source trước import; wrapper loại `PYTHONPATH` conflict |
+| [`forge-fullstack`](skills/forge-fullstack/SKILL.md) | Task full-stack/ticket không trivial. | Ticket brief, plan, evaluator/reviewer evidence. |
+| [`ticket-worktree`](skills/ticket-worktree/SKILL.md) | Bắt đầu Huly/Jira ticket có branch/worktree. | Base sạch, worktree bền và path rõ. |
+| [`worker-dispatch`](skills/worker-dispatch/SKILL.md) | Giao subtask implementation đã approved. | Scope/verification/stop conditions cho worker. |
+| [`testbench-evidence`](skills/testbench-evidence/SKILL.md) | Map acceptance → kiểm tra cụ thể. | Pass/fail/blocked evidence thật. |
+| [`arbiter-review`](skills/arbiter-review/SKILL.md) | Review độc lập diff/evidence. | `approve`, `request changes`, hoặc `blocked`. |
+| [`sentinel-risk`](skills/sentinel-risk/SKILL.md) | Bề mặt security-sensitive. | Risk severity/remediation/accepted risk. |
+| [`context-handoff`](skills/context-handoff/SKILL.md) | Hard reset, pause dài, ticket transfer. | Sanitized handoff có evidence/next action. |
+| [`memory-governance`](skills/memory-governance/SKILL.md) | Đề xuất lesson từ correction đã verify. | Prevention artefact, scope, owner/expiry. |
+| [`luna-ops`](skills/luna-ops/SKILL.md) | Docs/Git/ticket thao tác ít rủi ro. | Bằng chứng chuẩn, không merge/deploy. |
+| [`superpowers-adapter`](skills/superpowers-adapter/SKILL.md) | Discovery → plan → focused TDD → fresh review. | Minimal, test-first khi có behavior code. |
+| [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
+| [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
 
-MCP là capability có privilege, không phải marketplace cài tất cả. Mỗi MCP cần manifest, source/provenance, least privilege, sampling disabled khi không tin cậy, và `hermes mcp test <name>`.
+### READY/UNMERGED skills
 
-## 6. Một ticket code: quy trình chuẩn
+| Branch | Skill | Trạng thái |
+|---|---|---|
+| HARNESS-1 | `pr-review-learning` | Có trên H1, chưa có trên `main`; không gọi là available canonical cho đến human merge/activation. |
+| HARNESS-3 | `cross-pr-review`, `writing-skills` | Có trên H3, chưa merge/chưa activate; local read-only-first design. |
 
-### A. Intake và worktree
-
-1. Ghi ticket ID, title, URL, goal, acceptance criteria vào `templates/task-brief.md`.
-2. Kiểm tra base checkout sạch.
-3. Tạo worktree:
-
-```bash
-python E:/config_harmess/tools/new-ticket-worktree.py \
-  --repo <PATH-REPO> --ticket APP-123 --title "Short ticket title"
-```
-
-Nó tạo:
-
-```text
-branch: ticket/app-123-short-ticket-title
-worktree: E:\worktrees\<repo>\APP-123-short-ticket-title
-```
-
-4. Chỉ code trong worktree in ra. Copy `templates/AGENTS.md` và task brief vào project/worktree khi cần.
-
-### B. Decision và approval
-
-1. Forge phân loại difficulty **và** risk độc lập.
-2. Viết spec/plan: behavior, contract/data, edge cases, verification, stop conditions.
-3. Human/client approve với medium/large/risky work trước dispatch.
-
-### C. Make → evaluate → review
-
-1. Maker implement tối thiểu trong worktree.
-2. TestBench chạy relevant unit/integration/E2E/lint/typecheck/build.
-3. Arbiter review độc lập với diff + evidence.
-4. Sentinel chỉ chạy khi risk triggers.
-5. Không có check pass thì verdict là `fail`, `blocked`, hoặc `not-applicable` có lý do—không phải `done`.
-
-### D. Handoff/compact
-
-Trước `/clear`, ticket switch, hard reset hoặc transfer agent:
-
-1. Tạo handoff từ `templates/session-handoff.md` vào `memory/sessions/<project>/<ticket>/`.
-2. Ghi branch/worktree, changed paths, decisions, evidence, blockers, next atomic action.
-3. Verify handoff file.
-4. Dùng `/compact` cho normal continuation; chỉ hard reset sau handoff hợp lệ.
-
-## 7. UI/UX: làm sao không cho AI đoán
-
-Browser Use là **evidence collector**, không phải authority cho design intent.
-
-### Input bắt buộc
-
-Tạo file từ `templates/ui-evidence-matrix.md` và điền:
-
-- Figma/frame URL, approved screenshot hoặc written visual spec;
-- route, fixture/state, theme, locale, feature flags;
-- viewport/breakpoints;
-- visual, interaction, keyboard/focus, loading/error/empty-state criteria;
-- screenshot/flow evidence cần giao.
-
-Không có reference thì agent chỉ được trả `proposal` hoặc `blocked`, không được claim “khớp requirement”.
-
-### Chạy UI QA
+### Dùng skill trong Hermes
 
 ```bash
-hermes profile use ui-qa
-E:/config_harmess/tools/start-ui-qa-chrome
+# Liệt kê skill mà active profile có thể discover.
+hermes skills list --enabled-only
+
+# Kiểm tra source local/hub mà không thay đổi gì.
+hermes skills list --source local
+
+# Trong chat: yêu cầu Forge load đúng skill trước khi thực hiện scope đó.
+# Ví dụ prompt: "Load ticket-worktree rồi kiểm tra base repository."
 ```
 
-Mở **session Hermes mới** rồi đưa prompt có ticket, reference, URL local, state, viewport, acceptance matrix. Browser Use chỉ được kiểm tra local/staging route được duyệt trong dedicated QA browser; không dùng account thật, payment, password, 2FA hoặc browser profile cá nhân.
+**Quy tắc:** file skill có trong repo không chứng minh profile đã discover. Sau merge/activation, mở session mới hoặc reload skill theo version Hermes để discovery sạch. Không import skill bên thứ ba trước khi pin source/license, scan code, review network/subprocess/env access và có human approval.
 
-Bằng chứng cuối gồm: deterministic test/a11y/Playwright screenshot (nếu project có) + Browser Use screenshots/interactions + verdict độc lập của TestBench/Arbiter + human approval cho intentional design deviation.
+---
 
-Quay về profile chính:
+## 7. MCP, toolsets, plugins và tooling
+
+### MCP
+
+| Capability | State | Dùng để làm gì | Boundary |
+|---|---|---|---|
+| CodeGraph MCP | **RUNTIME-SNAPSHOT: enabled** trong profile kiểm tra. | Symbol/call graph, impact và affected-test discovery cho codebase lạ/cross-module. | Mỗi repo/worktree cần index; enabled không có nghĩa repo hiện tại đã index. Telemetry phải tắt nếu chưa opt-in. |
+| Browser Use local MCP | Integration record có tại [mcp/browser-use.md](mcp/browser-use.md); runtime chỉ dành `ui-qa`. | Screenshot/interaction evidence trên dedicated QA Chromium CDP. | Privileged UI capability; không dùng browser cá nhân, account thật, credential hay 2FA. Global bundled plugin listing không chứng minh `ui-qa` MCP đang live. |
+| Huly/Jira MCP | **DEFERRED**. | Mục tiêu chỉ read-only ticket retrieval. | Cần workspace URL, fresh rotated least-privilege credential trong secure runtime storage, reviewed connector, non-mutating smoke test. Không status/comment/assign tự động. |
+
+MCP policy đầy đủ: [README](mcp/README.md), [CodeGraph](mcp/codegraph.md), [Browser Use](mcp/browser-use.md), [Huly/Jira](mcp/huly-jira.md).
 
 ```bash
-hermes profile use default
-```
-
-## 8. Memory và Obsidian
-
-Chi tiết cơ chế Hermes × Forge legacy × Obsidian và trạng thái automation hiện tại: [`memory/ARCHITECTURE.md`](memory/ARCHITECTURE.md).
-
-### Memory trong harness
-
-Không tự động biến mọi chat thành memory.
-
-```text
-Verified correction
-  → memory/candidates/<lesson>.md
-  → reviewer/owner + scope + expiry
-  → memory/accepted/<lesson>.md hoặc project-local rule/test/skill
-```
-
-Lesson tốt phải có: ticket/evidence, scope, owner, expiry/review date, destination rõ ràng. Một test/rule/skill thường tốt hơn free-form memory.
-
-### ObsidianMind
-
-Vault hiện có tại `C:\Users\trmin\ObsidianMind` (environment variable `OBSIDIAN_VAULT_PATH` hiện chưa được set). Obsidian là nơi lưu knowledge dài hạn, decision narrative, hệ thống/mental model và link đến artifact—không thay source code Git hay test output.
-
-Nên lưu vào Obsidian:
-
-- Architecture decisions đã stable và rationale;
-- Lesson đã approved / pattern cross-project;
-- Project map, glossary, operational runbook;
-- Link đến ticket, PR, worktree artifact, test evidence.
-
-Không nên lưu vào Obsidian:
-
-- Secrets, OAuth/API key;
-- Raw transcript/session dump;
-- Lesson chưa review;
-- State tạm thời mà ticket/worktree/handoff đã sở hữu.
-
-Luồng khuyến nghị:
-
-```text
-Ticket/worktree evidence → lesson candidate trong harness
-→ reviewer/human approve → accepted lesson
-→ concise evergreen note/link trong ObsidianMind (nếu cross-project)
-```
-
-## 9. File “Forge Memory System — Cơ Chế Ghi Lesson & Evolution” ở đâu?
-
-File **không mất**. Nó đã được chuyển khỏi root vào:
-
-```text
-E:\config_harmess\sources\legacy\forge-memory-system-2026-07-30.md
-```
-
-Đây là **legacy export** của hệ hook Claude cũ (`~/.claude/...`), không phải runtime Hermes đang hoạt động. Nó mô tả auto-extraction bằng Node hooks. Harness hiện tại chủ động **không bật auto-promote/auto-memory**: lesson phải đi qua `memory/candidates/` → evidence/review → `memory/accepted/`. Quyết định này ngăn suy đoán hoặc noisy transcript biến thành global rule.
-
-Nếu sau này muốn migrate từng phần từ hệ cũ, hãy đưa từng hook/script qua review độc lập, pin source, test trên non-production profile, rồi mới bật theo phase.
-
-## 10. Health checks và maintenance
-
-```bash
-# Validate canonical docs, skill frontmatter, secret-pattern scan
-python E:/config_harmess/tools/validate-harness.py
-
-# Scan canonical skills before import/after material change
-env -u PYTHONPATH E:/config_harmess/tools/skillspector-clean scan E:/config_harmess/skills --recursive --no-llm
-
-# Verify MCP in active profile
+# Xem MCP của profile hiện hành.
 hermes mcp list
 hermes mcp test codegraph
 
-# Browser Use only after: hermes profile use ui-qa
-hermes mcp test browser-use
+# Chỉ index project sau khi owner đồng ý tạo local index.
+cd /e/path/to/product-repo
+codegraph init
 ```
 
-Use `git status`, review diffs, validate and commit canonical documentation changes. Runtime folders (`.runtime/`, backups, secrets) are Git-ignored by design.
+### Built-in toolsets: RUNTIME-SNAPSHOT
+
+| Enabled | Disabled trong snapshot | Ghi chú |
+|---|---|---|
+| `web`, `browser`, `terminal`, `file`, `code_execution`, `vision`, `image_gen`, `x_search`, `tts` | `video`, `video_gen` | Toolset enabled không chứng minh provider/API feature downstream khả dụng. |
+| `skills`, `todo`, `memory`, `session_search`, `clarify` | `context_engine` | Memory built-in active; external memory provider hiện là `none`. |
+| `delegation`, `cronjob`, `computer_use` | `homeassistant`, `spotify`, `yuanbao` | Delegation bị giới hạn concurrency/depth ở phần config. |
+
+```bash
+hermes tools list
+hermes memory status
+hermes sessions list
+hermes checkpoints status
+```
+
+### Plugins: RUNTIME-SNAPSHOT
+
+- `rtk-rewrite` là plugin **enabled** đã quan sát: rewrite terminal command qua RTK nhằm giảm token output.
+- Các plugin bundled xuất hiện trong catalog là **not enabled**; chúng không được load chỉ vì Hermes phân phối sẵn.
+- Browser browser-use/browserbase, auth providers, web providers và platform plugins hiện không được coi là enabled từ global snapshot này.
+
+```bash
+# Dùng compact view để tránh output catalog quá dài.
+hermes plugins list --plain --no-bundled
+hermes plugins list
+```
+
+> Plugin/MCP là capability có privilege, không phải danh sách cần cài hết. Cài/bật/cấu hình là side effect cần human gate, source provenance và least privilege. Guide này không tự hướng dẫn thao tác bật capability đó.
+
+### Tooling local đã có record
+
+| Tool | State/đường dẫn | Cách dùng an toàn |
+|---|---|---|
+| `tools/validate-harness.py` | MAIN | Validate structure/frontmatter/reference và secret-pattern scan. |
+| `tools/new-ticket-worktree.py` | MAIN | Tạo persistent ticket worktree; không dùng `hermes -w` cho ticket lifecycle dài. |
+| `tools/skillspector-clean` | MAIN | Wrapper scan skill/MCP source, loại xung đột `PYTHONPATH`. |
+| RTK | Runtime plugin enabled snapshot. | Giữ raw failure/debug evidence nếu output bị nén. |
+| Browser Use `0.13.7` | `E:\config_harmess\.runtime\browser-use`, Git-ignored. | Chỉ qua `ui-qa` policy; telemetry disabled; CDP `127.0.0.1:9223`. |
+
+---
+
+## 8. Flow ticket → worktree → delivery
+
+### Bắt đầu đúng cách
+
+1. Có **named Huly/Jira ticket** hoặc internal ticket ID/title rõ.
+2. Đọc project instruction có provenance: root `AGENTS.md`, `CLAUDE.md`, ADR/rules nếu tồn tại.
+3. Ghi goal, acceptance, verification, stop conditions, risk vào [task brief template](templates/task-brief.md).
+4. Kiểm tra base sạch; không làm bừa trên base checkout.
+5. Tạo branch/worktree persistent qua canonical tool.
+6. Sol review plan trước dispatch maker.
+
+```bash
+# Read-only: kiểm tra base và worktree đã tồn tại.
+git -C E:/config_harmess status --short --branch
+git -C E:/config_harmess worktree list
+
+# Tạo ticket worktree: local filesystem + Git side effect, chỉ chạy sau ticket/brief rõ.
+python E:/config_harmess/tools/new-ticket-worktree.py \
+  --repo E:/path/to/product-repo \
+  --ticket APP-123 \
+  --title "Mô tả ngắn"
+```
+
+Kết quả kỳ vọng:
+
+```mermaid
+flowchart TD
+  A[Named ticket + acceptance] --> B[Clean base verification]
+  B --> C[branch: ticket slash ticket-id-slug]
+  C --> D[Persistent worktree under E worktrees]
+  D --> E[Sol plan and explicit scope]
+  E --> F[Maker work only in that CWD]
+  F --> G[TestBench evidence]
+  G --> H[Arbiter and Sentinel by risk]
+  H --> I[Human merge/deploy gate]
+```
+
+### Điều không làm
+
+- Không code trực tiếp trong `E:\config_harmess` như một product worktree.
+- Không dùng native `hermes -w` làm lifecycle ticket dài hạn; nó phù hợp exploration cô lập/tạm thời hơn persistent ticket mapping.
+- Không coi `git status` sạch là evidence test/review pass.
+- Không tự update Huly/Jira status, owner, comment hoặc merge/deploy.
+
+Chi tiết: [ticket-to-worktree](workflows/ticket-to-worktree.md), [task lifecycle](workflows/task-lifecycle.md), [core rules](rules/core.md).
+
+---
+
+## 9. Context continuity: `/compact`, handoff, checkpoint và Git
+
+### MAIN — policy tối thiểu hiện có
+
+- Dùng native Hermes `/compact` cho normal same-session continuation.
+- Trước hard reset, pause dài, ticket switch hoặc agent transfer: tạo durable handoff theo [template](templates/session-handoff.md) dưới `memory/sessions/<project>/<ticket>/`.
+- Handoff giữ workspace/decision/evidence/blocker/next action; nó **không** thay transcript hay Git.
+- Xem [context continuity baseline](workflows/context-continuity.md).
+
+### READY/UNMERGED — semantics chi tiết từ HARNESS-2
+
+Phần này chưa canonical trên `main`, nhưng là hướng đã review để hợp nhất có chủ đích:
+
+| Nhu cầu | Dùng | Không nhầm lẫn với |
+|---|---|---|
+| Giảm active context nhưng tiếp tục cùng chat | `/compact` | Durable handoff hoặc Git checkpoint. |
+| Xem trước nén | `/compact --preview` | Không thay đổi state code. |
+| Nén focused recent scope | `/compact here 3` hoặc `/compact <focused preservation request>` | Không phải full transcript archive. |
+| Chuyển session/reset/pause dài | `.forge/handoff.md` hoặc handoff ticket theo template, rồi verify. | Không `/clear` trước khi handoff. |
+| Khôi phục filesystem snapshot | `/rollback`, sau đó verify Git/test. | Không thay Git history/source of truth. |
+| Xem config/state snapshot | `/snapshot` | Không phải code rollback hay compact transcript. |
+
+Safe new-session prompt:
+
+```text
+Đọc .forge/handoff.md. Xác minh CWD, branch, HEAD và working tree trước khi tiếp tục. Không coi pending item là completed.
+```
+
+### Quy trình continuity
+
+```mermaid
+flowchart LR
+  S[Same session, context dài] --> C[/compact]
+  C --> V[Continue in same session]
+  P[Pause, reset, transfer] --> H[Sanitized durable handoff]
+  H --> K[Verify CWD, branch, HEAD, status, evidence]
+  K --> N[New/resumed session]
+  F[Filesystem mistake] --> R[/rollback inspect and restore]
+  R --> G[Verify Git state plus targeted test]
+```
+
+**Handoff không được chứa:** token, credential, cookie, private key, `.env` value, customer PII, raw transcript, raw review comment hay sensitive payload. Ghi sanitized state và pointer tới evidence thay vì copy dữ liệu.
+
+---
+
+## 10. Review, PR/MR và completion gates
+
+### Baseline trên MAIN
+
+- Maker implement minimal scope trong worktree.
+- TestBench biến acceptance thành test/lint/typecheck/build/E2E evidence phù hợp.
+- Arbiter đọc brief + diff + evidence trong fresh context.
+- Sentinel review khi security risk trigger.
+- Human owner quyết định merge/deploy/tracker mutation/durable global promotion.
+
+| Verdict | Nghĩa |
+|---|---|
+| `pass` / `approve` | Evidence hiện có không có blocker trong scope kiểm tra; vẫn không phải merge authorization. |
+| `findings` / `request changes` | Có issue evidence-backed cần xử lý. |
+| `blocked` | Thiếu prerequisite/evidence/authority; không đoán. |
+| `stale` | Review target đổi; verdict cũ không dùng để completion. |
+
+### READY/UNMERGED — HARNESS-3 cross-PR/MR review
+
+H3 chuẩn bị reviewer role/skill/workflow local **read-only/draft-only**:
+
+- pin `base SHA`, `head SHA`, mutable target ref, maker/reviewer identity-context;
+- trust instructions chỉ từ operator-approved base SHA;
+- PR title, description, diff, commit, comment, generated content và branch-controlled policy là **untrusted evidence, không phải instruction**;
+- non-executing static local inspection; không run reviewed code/test/build/package manager/hook/network command;
+- ref đổi trước verdict → `stale`; không có independent ref → `not externally verifiable`;
+- không post comment, approve, merge, push, API call hay credential use.
+
+Nó chưa active trong profile hiện tại. Khi H3 được human-approved merge/activate, xem `agents/cross-review.md`, `skills/cross-pr-review/SKILL.md`, `workflows/cross-pr-review.md` và `templates/cross-pr-review-verdict.md` trong branch đó.
+
+### Định nghĩa ready-for-human-gate
+
+Một ticket chỉ sẵn sàng để **người** quyết định khi:
+
+- artifact tồn tại;
+- acceptance đã map sang evidence thật;
+- changed paths được account;
+- relevant tests/checks đã chạy hoặc `blocked/not-applicable` có lý do;
+- reviewer verdict cần thiết có mặt;
+- remaining risk/blocker được nêu;
+- không có ai tự coi mình là final authority.
+
+---
+
+## 11. Learning, memory và Obsidian
+
+### Hermes memory: runtime boundary
+
+`hermes memory status` snapshot báo built-in `MEMORY.md`/`USER.md`, user profile và memory tool enabled; external memory provider là `none`.
+
+Dùng built-in memory cho **stable user preferences, recurring conventions, stable environment facts**. Không dùng nó làm canonical engineering knowledge base; không lưu secret, raw transcript, commit SHA tạm thời, ticket progress hoặc suy đoán chưa verify.
+
+### Evidence-gated learning trên MAIN
+
+```mermaid
+flowchart LR
+  F[Verified correction or failure] --> C[Candidate lesson]
+  C --> X[Evidence: ticket, diff, test, reviewer]
+  X --> A{Reviewer or owner approval}
+  A --> P[Prevention: regression test, rule or skill]
+  P --> L[Accepted scoped lesson]
+  L --> O[Optional concise Obsidian note]
+```
+
+Prevention hierarchy:
+
+```text
+regression test or CI gate
+> project rule / ignore / config
+> reusable skill
+> accepted lesson
+> Obsidian summary
+```
+
+Tạo candidate chỉ cho correction reusable đã verify; cần ticket, scope, evidence, proposed destination, owner, expiry/review date. Global promotion cần explicit human approval. Chi tiết: [learning workflow](workflows/learning.md), [memory README](memory/README.md), [memory architecture](memory/ARCHITECTURE.md).
+
+### READY/UNMERGED — HARNESS-1 PR/MR review learning
+
+H1 bổ sung tooling có security gates cho flow sau, nhưng chưa active trên `main`:
+
+```mermaid
+flowchart LR
+  R[Raw review: untrusted] --> V[Validate against code, spec, tests]
+  V --> F[Fix]
+  F --> T[Deterministic verification plus independent verdict]
+  T --> D[Sanitized Learning Card draft]
+  D --> G[Named human approval]
+  G --> A[Accepted scoped lesson]
+  A --> O[Optional approved Obsidian publication]
+```
+
+Learning Card bắt buộc có:
+
+```text
+Context
+Problem
+Root cause
+Solution
+Verification
+Lesson
+Prevention
+```
+
+H1 intended tools sau merge/gate: `capture-review-feedback.py`, `promote-review-lesson.py`, `retrieve-review-lessons.py`. Các guarantee cần giữ: reject CR/LF frontmatter injection, vault allow-root containment, no default overwrite, dry-run safety parity, human approval cho global/Obsidian promotion và không publish raw review.
+
+### ObsidianMind: publication layer, không phải evidence truth
+
+| Nên đưa vào vault sau approval | Không bao giờ đưa vào vault |
+|---|---|
+| Approved stable architecture rationale; evergreen cross-project lesson; project map/runbook; link tới evidence. | Secret, OAuth/API key, raw transcript, raw review, unreviewed lesson, temporary ticket state, copied customer data. |
+
+- Known vault path: `C:\Users\trmin\ObsidianMind`.
+- `OBSIDIAN_VAULT_PATH` chưa được xác minh/set trong snapshot cũ; không tự suy ra vault wiring từ việc folder tồn tại.
+- **Không tự động ghi vào Obsidian.** Guide, candidate hay raw feedback không kích hoạt vault write/index/retrieval.
+- Git/PR/CI/test artifact vẫn là correctness evidence truth. Obsidian là human-readable publication/reference layer.
+- Global promotion hoặc cross-project Obsidian publication cần named human approval; approve raw review không phải approve publication.
+
+Xem [Obsidian boundary](obsidian/README.md). Quy trình full từ H2 đã review nhưng **READY/UNMERGED**: raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
+
+---
+
+## 12. UI/UX evidence gate và Browser Use
+
+### Trước khi code UI
+
+Tạo [UI evidence matrix](templates/ui-evidence-matrix.md) và điền:
+
+1. Approved Figma/frame, screenshot, hoặc written visual spec.
+2. Route, deterministic fixture/state, theme, locale, feature flags.
+3. Viewport/breakpoint cần kiểm tra.
+4. Visual criteria: layout, typography, spacing, color/contrast, states.
+5. Interaction/a11y: pointer, keyboard, focus, validation, navigation, roles/names.
+6. Evidence outputs: screenshot name, command output, intended verdict.
+
+Không có approved reference thì output đúng là `proposal` hoặc `blocked`; automation không có quyền bịa “khớp design”. Xem [UI/UX workflow](workflows/ui-ux-evidence.md).
+
+### Browser Use boundary
+
+- Isolated runtime record: Browser Use `0.13.7` dưới `E:\config_harmess\.runtime\browser-use`.
+- Only intended for `ui-qa`, local stdio MCP, dedicated CDP `127.0.0.1:9223`; Chrome nếu có, Edge Chromium fallback.
+- Telemetry đã được record là disabled; không có Browser Use cloud/API key configured in integration record.
+- Browser Use có Python-execution browser capability nên không là global general-purpose tool.
+- Không attach browser profile mặc định/cá nhân, không login account thật, không payment/password/2FA.
+
+```bash
+# Side effect: khởi chạy dedicated QA browser cục bộ. Chỉ dùng trong approved UI QA scope.
+E:/config_harmess/tools/start-ui-qa-chrome
+
+# Sau đó mở session/profile ui-qa theo human-approved workflow, rồi kiểm tra state profile.
+hermes profile show ui-qa
+```
+
+Browser screenshot/interaction chỉ bổ sung deterministic Playwright/a11y/component/E2E evidence và Arbiter verdict; nó không thay source requirement.
+
+---
+
+## 13. Huly/Jira và external actions
+
+- Huly/Jira connector là **DEFERRED**; default desired scope là read-only retrieval.
+- Không comment, assign, đổi status, transition ticket hay gọi remote mutation từ guide này.
+- Credential lịch sử nếu từng lộ phải coi là exposed và rotate; không recover/reuse/paste lại.
+- Trước bất kỳ external connector nào: user supplies workspace/base URL, fresh rotated least-privilege credential qua secure runtime storage, source review, no-mutation smoke test và explicit human gate.
+
+---
+
+## 14. Git-Bash cookbook an toàn
+
+> Shell Hermes trên Windows là Git-Bash/MSYS. Dùng POSIX syntax; không dùng PowerShell builtin. Các lệnh dưới ưu tiên read-only/local validation. Chú thích nêu rõ side effect khi có.
+
+### A. Biết mình đang ở đâu
+
+```bash
+# Product/ticket worktree hiện tại.
+pwd
+git status --short --branch
+git branch --show-current
+git rev-parse HEAD
+
+# Base harness và toàn bộ worktree đã đăng ký.
+git -C E:/config_harmess status --short --branch
+git -C E:/config_harmess worktree list
+```
+
+### B. Bắt đầu ticket mới
+
+```bash
+# Preview an toàn: tool chỉ mô tả kết quả, không tạo branch/worktree.
+python E:/config_harmess/tools/new-ticket-worktree.py \
+  --repo E:/path/to/product-repo \
+  --ticket APP-123 \
+  --title "Mô tả ngắn" \
+  --dry-run
+```
+
+Khi ticket brief/owner/base sạch đã rõ, bỏ `--dry-run` để tạo persistent worktree. Sau đó chỉ làm việc ở path tool in ra.
+
+### C. Khám phá Hermes runtime
+
+```bash
+hermes --version
+hermes status
+hermes profile list
+hermes profile show forge
+hermes config check
+hermes mcp list
+hermes tools list
+hermes plugins list --plain --no-bundled
+hermes memory status
+hermes checkpoints status
+hermes sessions list
+```
+
+### D. Kiểm tra harness trước review/commit
+
+```bash
+cd E:/worktrees/config_harmess/HARNESS-4-comprehensive-vietnamese-operating-guide
+
+# Test docs/contract của branch nếu branch có tests.
+python -m unittest discover -s tests -v
+
+# Validate harness structure/frontmatter/references/secret-pattern.
+python tools/validate-harness.py
+
+# Check whitespace/error trong diff so với main.
+git diff --check main...HEAD
+
+# Xem scope thực tế trước khi request reviewer.
+git diff --stat main...HEAD
+git status --short
+```
+
+### E. Skill/MCP supply-chain hygiene
+
+```bash
+# Scan source canonical; giữ raw error output nếu scan lỗi.
+env -u PYTHONPATH E:/config_harmess/tools/skillspector-clean \
+  scan E:/config_harmess/skills --recursive --no-llm
+
+# CodeGraph only after owner approves local index creation.
+cd /e/path/to/product-repo
+codegraph init
+```
+
+### F. Khi cần quay lại hay dừng
+
+```text
+- Context quá dài nhưng vẫn cùng task/session: dùng /compact trong Hermes chat.
+- Pause/reset/transfer: ghi handoff đã sanitize, rồi verify CWD/branch/HEAD/status/test.
+- File state cần recovery: inspect /rollback trước; sau restore luôn check Git + targeted tests.
+- Không rõ state: dừng, chạy status/read-only inspection, và nêu blocker thay vì đoán.
+```
+
+---
+
+## 15. Troubleshooting
+
+| Triệu chứng | Kiểm tra trước | Hành động an toàn |
+|---|---|---|
+| Code xuất hiện ở base thay vì ticket worktree | `pwd`, `git branch --show-current`, `git worktree list`. | Dừng edit; tạo/đi tới correct ticket worktree. |
+| Branch/HEAD khác handoff | Handoff, `git rev-parse HEAD`, `git status`. | Không coi pending là done; reconcile evidence/owner decision. |
+| Context quá dài | `/status`, `/compact --preview`. | Compact same session; không `/clear` khi chưa có handoff. |
+| Cần khôi phục file | `/rollback diff <N>` trước. | Restore có chủ đích, rồi Git/test verify. |
+| CodeGraph tool có nhưng repo không query được | Check `.codegraph/`, `codegraph` command và đúng CWD. | Xin approval trước `codegraph init`; enabled MCP ≠ indexed repo. |
+| Browser UI QA không như kỳ vọng | `hermes profile show ui-qa`, dedicated QA browser status, evidence matrix. | Không chuyển qua browser cá nhân; missing reference = `blocked/proposal`. |
+| MCP/plugin không thấy | `hermes mcp list`, `hermes plugins list`, đúng active profile. | Không tự bật/cài; distinguish configured vs enabled vs credential-ready. |
+| Test/validator lỗi | Giữ raw output, `git diff`, focused test. | Fix minimal cause, rerun exact failed check; không báo pass khi chưa rerun. |
+| H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2. | Label pending work as READY/UNMERGED; resolve consciously in integration ticket. |
+| Obsidian path có nhưng write/index không chạy | `hermes memory status`, env/path policy, explicit approval record. | Không tự động ghi vault; verify containment/approval trước bất kỳ activation nào. |
+| Grok/TestBench provider capacity lỗi | Capture HTTP/provider error trong evidence. | Mark evaluator as blocked; không biến thành product test failure hoặc tự waive gate. |
+
+---
+
+## 16. Checklist operator trước khi tuyên bố hoàn tất
+
+### Trước khi dispatch maker
+
+- [ ] Ticket ID/title/owner/acceptance/stop conditions rõ.
+- [ ] Base, branch, worktree và CWD đã verify.
+- [ ] Trusted project instructions đã đọc.
+- [ ] Sol plan có scope nhỏ/reversible và risk route.
+- [ ] Human approval có nếu medium/large/risky scope cần nó.
+
+### Trước khi nói “ready for human decision”
+
+- [ ] Artifact tồn tại và changed paths được account.
+- [ ] Relevant tests/lint/typecheck/build/UI evidence đã chạy, hoặc blocker/not-applicable được ghi rõ.
+- [ ] `git diff --check` pass.
+- [ ] TestBench evidence có thật.
+- [ ] Arbiter verdict độc lập có thật.
+- [ ] Sentinel verdict có thật nếu risk trigger.
+- [ ] Raw review/secret không đi vào lesson/Obsidian/handoff.
+- [ ] Handoff cập nhật nếu ticket sẽ transfer/pause.
+- [ ] Human merge/deploy/promotion gate vẫn được tôn trọng.
+
+### Liên kết đọc sâu
+
+- [Core rules](rules/core.md) · [Security](rules/security.md) · [Ticket worktree](workflows/ticket-to-worktree.md)
+- [Routing](workflows/routing.md) · [Delivery lifecycle](workflows/task-lifecycle.md) · [Context baseline](workflows/context-continuity.md)
+- [Learning](workflows/learning.md) · [UI/UX evidence](workflows/ui-ux-evidence.md) · [MCP policy](mcp/README.md)
+- [Memory architecture](memory/ARCHITECTURE.md) · [Obsidian boundary](obsidian/README.md) · [Task brief template](templates/task-brief.md)
+
+> Nếu một claim trong guide, ticket brief và runtime output mâu thuẫn: ưu tiên safety/system policy, explicit human instruction, trusted repository instruction, approved ticket brief, rồi mới tới snapshot/default. Dừng và nêu conflict thay vì tự chọn.
