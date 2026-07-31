@@ -1,5 +1,7 @@
 # Core Rules
 
+The canonical precedence, working discipline and completion definition are in [working-principles.md](working-principles.md). This file contains the compact non-negotiable operational baseline.
+
 ## Ready
 Before implementation record: goal, acceptance criteria, contracts/edge cases, verification commands, stop conditions, risk, repository, branch and worktree.
 
