@@ -1,0 +1,30 @@
+{
+  "ticket": "APP-123",
+  "project": "example-repo",
+  "pr_url": "https://example.com/example-repo/pull/1",
+  "reviewer": "reviewer-handle",
+  "date": "2026-07-31",
+  "classification": "reusable_correction",
+  "scope": "project",
+  "title": "Short reusable lesson title",
+  "correction": "State the durable rule in plain language without secrets.",
+  "rationale": "Why the review correction matters beyond this PR.",
+  "fix_evidence": "Describe tests/CI/review proof after the fix landed.",
+  "source_comments": [
+    "Paraphrase review points; do not paste credentials."
+  ],
+  "proposed_target": "test",
+  "owner": "team-or-person",
+  "expiry": "2027-07-31",
+  "type": "review_feedback",
+  "context": "What ticket/project/PR/worktree and behavior were being changed?",
+  "problem": "What was wrong, including impact and reviewer/test evidence?",
+  "root_cause": "Why did it happen? Do not confuse symptom with cause.",
+  "solution": "What changed?",
+  "lesson": "Reusable insight with scope and counterexample.",
+  "prevention": "Which test, rule, skill, ignore, secret scan or CI gate prevents recurrence?",
+  "branch": "ticket/app-123-short-title",
+  "worktree": "E:/worktrees/example-repo/APP-123-short-title",
+  "domain": "example-domain",
+  "tags": ["review", "testing"]
+}

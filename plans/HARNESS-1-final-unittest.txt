@@ -1,0 +1,22 @@
+test_capture_dedupes_identical_feedback (test_review_feedback_memory.CaptureTests.test_capture_dedupes_identical_feedback) ... ok
+test_capture_from_json_file (test_review_feedback_memory.CaptureTests.test_capture_from_json_file) ... ok
+test_capture_rejects_missing_required_fields (test_review_feedback_memory.CaptureTests.test_capture_rejects_missing_required_fields) ... ok
+test_capture_rejects_non_reusable_classification (test_review_feedback_memory.CaptureTests.test_capture_rejects_non_reusable_classification) ... ok
+test_capture_rejects_secret_in_correction (test_review_feedback_memory.CaptureTests.test_capture_rejects_secret_in_correction) ... ok
+test_capture_writes_markdown_candidate_with_frontmatter (test_review_feedback_memory.CaptureTests.test_capture_writes_markdown_candidate_with_frontmatter) ... ok
+test_fingerprint_is_deterministic (test_review_feedback_memory.CaptureTests.test_fingerprint_is_deterministic) ... ok
+test_global_or_obsidian_requires_human_approved_flag (test_review_feedback_memory.PromoteTests.test_global_or_obsidian_requires_human_approved_flag) ... ok
+test_obsidian_note_is_concise_and_excludes_raw_review (test_review_feedback_memory.PromoteTests.test_obsidian_note_is_concise_and_excludes_raw_review) ... ok
+test_obsidian_refuses_path_outside_configured_root (test_review_feedback_memory.PromoteTests.test_obsidian_refuses_path_outside_configured_root) ... ok
+test_promote_requires_fix_verification (test_review_feedback_memory.PromoteTests.test_promote_requires_fix_verification) ... ok
+test_promote_requires_named_approver (test_review_feedback_memory.PromoteTests.test_promote_requires_named_approver) ... ok
+test_promote_to_accepted_writes_canonical_lesson (test_review_feedback_memory.PromoteTests.test_promote_to_accepted_writes_canonical_lesson) ... ok
+test_sanitize_allows_clean_text (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_allows_clean_text) ... ok
+test_sanitize_rejects_github_token (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_github_token) ... ok
+test_sanitize_rejects_openai_style_key (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_openai_style_key) ... ok
+test_sanitize_rejects_private_key_block (test_review_feedback_memory.SanitizeAndSecretsTests.test_sanitize_rejects_private_key_block) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.083s
+
+OK

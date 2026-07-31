@@ -7,7 +7,7 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 2. **Decision-first:** write the decision/spec before production code.
 3. **Evidence over assertion:** tests, typecheck, lint and build outputs are truth.
 4. **Boring is beautiful:** minimize dependencies, layers and irreversible complexity.
-5. **Ticket-first isolation:** every code task gets a named ticket and an isolated Git worktree.
+5. **Ticket-first isolation:** every code task gets a named ticket and a durable isolated Git worktree used as Hermes `SESSION_CWD` (not disposable `hermes -w`).
 
 ## Source-of-truth boundary
 
@@ -20,6 +20,10 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 | Hermes state | OAuth, session history, runtime config |
 
 Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes. For agent/skill/MCP/folder/Obsidian operating procedures, read [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md).
+
+## PR/MR review learning
+
+Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, gated `tools/promote-review-lesson.py`, and session intake `tools/retrieve-review-lessons.py`. Global scope/target or global/Obsidian promotion requires explicit `--human-approved`. Lessons use the learning-card schema. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
 
 ## UI/UX evidence gate
 
