@@ -10,12 +10,38 @@
 | Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
 | ObsidianMind | Exists, but not connected as a runtime provider | None | Human-readable cross-project vault |
 
-### Evidence behind the state
+**No automatic vault write** is enabled by this architecture document or ticket; publication remains an explicit human-gated action.
 
-- `hermes memory status` reports built-in `MEMORY.md / USER.md` injection, user profile and memory tool enabled; external provider is `none`.
-- Hermes config has `memory_enabled: true`, `user_profile_enabled: true`, `write_approval: false`.
-- Legacy paths `~/.claude/hooks/forge-memory-load.cjs`, `forge-memory-save.cjs`, and `forge-consolidate.cjs` are absent. Therefore the old Claude hooks cannot currently run.
-- `C:\Users\trmin\ObsidianMind` exists, but `OBSIDIAN_VAULT_PATH` is unset and no Obsidian MCP/plugin is configured.
+## Trust boundaries
+
+Raw review feedback, PR descriptions, source comments and chat transcripts are **untrusted** input. They may be used to start investigation but cannot become a durable rule, accepted lesson or Obsidian note by copy/paste.
+
+```text
+raw feedback
+→ map to code/spec/test
+→ reproduce or validate
+→ fix
+→ deterministic verification
+→ independent verdict when required
+→ sanitized Learning Card candidate
+→ human approval
+→ scoped prevention/test/rule/skill
+→ optional approved Obsidian publication
+```
+
+The approval target is a **sanitized** Learning Card with:
+
+```text
+Context
+Problem
+Root cause
+Solution
+Verification
+Lesson
+Prevention
+```
+
+An Obsidian note is **not raw review**. It never contains raw comments, transcripts, secrets, PII, or unverified claims. Publication is optional and only useful for concise cross-project knowledge.
 
 ## What "automatic" means
 
@@ -83,7 +109,7 @@ ObsidianMind should contain stable, human-readable cross-project knowledge:
 - project maps and runbooks;
 - links to ticket, PR, test evidence and canonical harness docs.
 
-It should not contain raw transcripts, secrets, automatic every-session logs, or unreviewed lesson candidates.
+It should not contain raw transcripts, raw review, secrets, automatic every-session logs, or unreviewed lesson candidates.
 
 ## Recommended combined model
 
@@ -101,7 +127,7 @@ Ticket/worktree → tests/review → candidate lesson → reviewer/human gate
              regression test     project rule/skill    accepted lesson
                                                            │
                                                            ▼
-                                            Obsidian evergreen note/link
+                                            optional approved Obsidian note/link
                                             (only if cross-project value)
 ```
 

@@ -211,7 +211,7 @@ Lesson tốt phải là **learning card**: Context, Problem, Root cause, Solutio
 
 ### ObsidianMind
 
-Vault hiện có tại `C:\Users\trmin\ObsidianMind` (environment variable `OBSIDIAN_VAULT_PATH` hiện chưa được set). Obsidian là nơi lưu knowledge dài hạn, decision narrative, hệ thống/mental model và link đến artifact—không thay source code Git hay test output.
+Vault hiện có tại `C:\Users\trmin\ObsidianMind` (environment variable `OBSIDIAN_VAULT_PATH` hiện chưa được set). **No automatic vault write** is enabled by this guide or ticket. Obsidian là nơi lưu knowledge dài hạn, decision narrative, hệ thống/mental model và link đến artifact—không thay source code Git hay test output. Raw review và secret không được coi là nội dung publication.
 
 Nên lưu vào Obsidian:
 
