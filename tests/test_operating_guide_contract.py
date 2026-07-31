@@ -29,16 +29,16 @@ class OperatingGuideContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, self.content)
 
-    def test_distinguishes_main_from_integration_candidate(self):
+    def test_distinguishes_integrated_main_from_runtime_activation(self):
         for marker in [
             "MAIN — đang có trên `main`",
-            "INTEGRATION-CANDIDATE — có trong HARNESS-5, chưa trên `main`",
+            "MAIN — integrated by HARNESS-5",
             "HARNESS-1",
             "HARNESS-2",
             "HARNESS-3",
             "HARNESS-4",
-            "human merge gate",
-            "Có trong HARNESS-5 candidate",
+            "runtime activation",
+            "Historical TestBench capacity blocker accepted by named human decision",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, self.content)

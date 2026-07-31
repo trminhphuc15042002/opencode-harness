@@ -24,7 +24,7 @@ Guide này tách rõ **Git truth** (versioned, ổn định theo commit) và **r
 
 ### Snapshot provenance
 
-- Git `main` lúc lập guide: `9a232c5`.
+- Git `main` baseline trước HARNESS-5: `9a232c5`; trạng thái phần 2 phản ánh sau human-approved HARNESS-5 integration.
 - Runtime snapshot quan sát: **2026-07-31 11:11:06 SEAST**.
 - Session đang viết guide có thể chọn model/provider khác profile default; kiểm tra `/status` trong chat hoặc `hermes profile list` trong shell trước khi kết luận.
 - Giá trị credential bị Hermes redaction; guide này cố ý không chứa `.env`, auth store, token, key, cookie, connection string hay output có secret.
@@ -86,18 +86,18 @@ flowchart LR
 
 ### MAIN — đang có trên `main`
 
-`main` hiện vẫn là baseline `9a232c5`: rules, templates, canonical skills, ticket-worktree tool, CodeGraph/Browser Use integration records, RTK/SkillSpector guidance, UI QA policy và memory/Obsidian boundary. Guide này đang mô tả **HARNESS-5 integration candidate**, chưa phải claim rằng nó đã ở trên `main`.
+`main` hiện chứa baseline `9a232c5` cùng HARNESS-1/2/3/4 đã được human-approved qua HARNESS-5: review-learning security tooling, continuity guidance, cross-review workflow và runbook này. Git presence vẫn không tự suy ra profile/skill/plugin/MCP/Obsidian runtime activation.
 
-### INTEGRATION-CANDIDATE — có trong HARNESS-5, chưa trên `main`
+### MAIN — integrated by HARNESS-5
 
-| Ticket | Pinned tip | Trạng thái Git trong candidate | Gate còn lại |
+| Ticket | Pinned tip | Trạng thái Git trên `main` | Gate còn lại |
 |---|---:|---|---|
-| HARNESS-1 | `5fcca56` | Có trong HARNESS-5: review-feedback Learning Card tooling/security gates. | H1 TestBench capacity decision, fresh integration review, human merge gate. |
-| HARNESS-2 | `c043f46` | Có trong HARNESS-5: `/compact`, handoff, rollback/Git và publication boundary. | Fresh integration evidence/review, human merge gate. |
-| HARNESS-3 | `6b63513` | Có trong HARNESS-5: working principles và local read-only cross-review. | Fresh integration evidence/review, human merge gate; runtime activation riêng nếu muốn. |
-| HARNESS-4 | `ea21047` | Có trong HARNESS-5: comprehensive Vietnamese operator guide và contract test. | Fresh guide-contract review và human merge gate. |
+| HARNESS-1 | `5fcca56` | Integrated: review-feedback Learning Card tooling/security gates. | Historical TestBench capacity blocker accepted by named human decision; runtime actions remain separate. |
+| HARNESS-2 | `c043f46` | Integrated: `/compact`, handoff, rollback/Git và publication boundary. | Runtime activation is not implied. |
+| HARNESS-3 | `6b63513` | Integrated: working principles và local read-only cross-review. | Profile skill discovery/activation remains a separate gate. |
+| HARNESS-4 | `ea21047` | Integrated: comprehensive Vietnamese operator guide và contract test. | Keep runtime snapshot claims verified when used. |
 
-**Quan trọng:** H1/H2 guide conflict và H4 guide reconciliation đã được resolve trên HARNESS-5. Điều đó không thay đổi `main`, không thay runtime activation, và không tự cho phép remote write.
+**Quan trọng:** H1/H2 guide conflict và H4 guide reconciliation đã được resolved trong HARNESS-5 before the human-approved main integration. Không thay runtime activation, và không tự cho phép remote write.
 
 ---
 
@@ -234,12 +234,12 @@ Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBenc
 | [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
 | [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
 
-### INTEGRATION-CANDIDATE skills
+### MAIN skills with separate runtime activation
 
 | Branch | Skill | Trạng thái |
 |---|---|---|
-| HARNESS-1 | `pr-review-learning` | Có trong HARNESS-5 candidate, chưa có trên `main`; Git presence không thay runtime skill activation. |
-| HARNESS-3 | `cross-pr-review`, `writing-skills` | Có trong HARNESS-5 candidate, chưa runtime-activate; local read-only-first design. |
+| HARNESS-1 | `pr-review-learning` | Có trên `main`; Git presence không thay runtime skill discovery/activation. |
+| HARNESS-3 | `cross-pr-review`, `writing-skills` | Có trên `main`; local read-only-first design, chưa tự runtime-activate. |
 
 ### Dùng skill trong Hermes
 
@@ -378,9 +378,9 @@ Chi tiết: [ticket-to-worktree](workflows/ticket-to-worktree.md), [task lifecyc
 - Handoff giữ workspace/decision/evidence/blocker/next action; nó **không** thay transcript hay Git.
 - Xem [context continuity baseline](workflows/context-continuity.md).
 
-### INTEGRATION-CANDIDATE — semantics từ HARNESS-2
+### MAIN — semantics từ HARNESS-2
 
-Phần này có trong HARNESS-5 candidate, chưa canonical trên `main` và chưa thay runtime capability:
+Phần này canonical trên `main`; nó vẫn không tự thay runtime capability:
 
 | Nhu cầu | Dùng | Không nhầm lẫn với |
 |---|---|---|
@@ -431,7 +431,7 @@ flowchart LR
 | `blocked` | Thiếu prerequisite/evidence/authority; không đoán. |
 | `stale` | Review target đổi; verdict cũ không dùng để completion. |
 
-### INTEGRATION-CANDIDATE — HARNESS-3 cross-PR/MR review
+### MAIN — HARNESS-3 cross-PR/MR review
 
 H3 chuẩn bị reviewer role/skill/workflow local **read-only/draft-only**:
 
@@ -442,7 +442,7 @@ H3 chuẩn bị reviewer role/skill/workflow local **read-only/draft-only**:
 - ref đổi trước verdict → `stale`; không có independent ref → `not externally verifiable`;
 - không post comment, approve, merge, push, API call hay credential use.
 
-Các artifact H3 hiện có trong HARNESS-5 candidate nhưng chưa active trong profile. Sau human-approved main merge, activation vẫn là gate riêng; xem `agents/cross-review.md`, `skills/cross-pr-review/SKILL.md`, `workflows/cross-pr-review.md` và `templates/cross-pr-review-verdict.md`.
+Các artifact H3 hiện có trên `main` nhưng chưa active trong profile. Activation vẫn là gate riêng; xem `agents/cross-review.md`, `skills/cross-pr-review/SKILL.md`, `workflows/cross-pr-review.md` và `templates/cross-pr-review-verdict.md`.
 
 ### Định nghĩa ready-for-human-gate
 
@@ -490,9 +490,9 @@ regression test or CI gate
 
 Tạo candidate chỉ cho correction reusable đã verify; cần ticket, scope, evidence, proposed destination, owner, expiry/review date. Global promotion cần explicit human approval. Chi tiết: [learning workflow](workflows/learning.md), [memory README](memory/README.md), [memory architecture](memory/ARCHITECTURE.md).
 
-### INTEGRATION-CANDIDATE — HARNESS-1 PR/MR review learning
+### MAIN — HARNESS-1 PR/MR review learning
 
-H1 bổ sung tooling có security gates cho flow sau; tooling có trong HARNESS-5 candidate nhưng chưa active trên `main` hay tự enabled trong runtime:
+H1 bổ sung tooling có security gates cho flow sau; tooling có trên `main` nhưng không tự enabled trong runtime:
 
 ```mermaid
 flowchart LR
@@ -531,7 +531,7 @@ H1 intended tools sau merge/gate: `capture-review-feedback.py`, `promote-review-
 - Git/PR/CI/test artifact vẫn là correctness evidence truth. Obsidian là human-readable publication/reference layer.
 - Global promotion hoặc cross-project Obsidian publication cần named human approval; approve raw review không phải approve publication.
 
-Xem [Obsidian boundary](obsidian/README.md). Quy trình H2 hiện có trong candidate: raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
+Xem [Obsidian boundary](obsidian/README.md). Quy trình H2 hiện canonical trên `main`: raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
 
 ---
 
@@ -680,7 +680,7 @@ codegraph init
 | Browser UI QA không như kỳ vọng | `hermes profile show ui-qa`, dedicated QA browser status, evidence matrix. | Không chuyển qua browser cá nhân; missing reference = `blocked/proposal`. |
 | MCP/plugin không thấy | `hermes mcp list`, `hermes plugins list`, đúng active profile. | Không tự bật/cài; distinguish configured vs enabled vs credential-ready. |
 | Test/validator lỗi | Giữ raw output, `git diff`, focused test. | Fix minimal cause, rerun exact failed check; không báo pass khi chưa rerun. |
-| H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2. | Xác định đang ở branch pending hay HARNESS-5 candidate; resolve consciously, không gọi candidate là `main`. |
+| H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2 và Git history. | Phân biệt historical ticket branch với current `main`; không suy ra runtime activation từ Git presence. |
 | Obsidian path có nhưng write/index không chạy | `hermes memory status`, env/path policy, explicit approval record. | Không tự động ghi vault; verify containment/approval trước bất kỳ activation nào. |
 | Grok/TestBench provider capacity lỗi | Capture HTTP/provider error trong evidence. | Mark evaluator as blocked; không biến thành product test failure hoặc tự waive gate. |
 
