@@ -465,7 +465,7 @@ Trước mỗi đợt dùng profile, chạy runtime preflight:
 python tools/verify_cross_review_profile.py
 ```
 
-Verifier lấy danh sách platform trực tiếp từ Hermes runtime đang cài, yêu cầu effective CLI surface đúng `terminal`, `file`, `skills`, `todo`, `clarify`, và mọi non-CLI platform chỉ expose `todo`. Nó fail khi runtime thêm platform mới, capability dư, skill checksum drift hoặc MCP xuất hiện.
+Verifier lấy danh sách platform trực tiếp từ Hermes runtime đang cài, yêu cầu effective CLI surface đúng `terminal`, `file`, `skills`, `todo`, `clarify`, và mọi non-CLI platform chỉ expose `todo`. Nó tự discover platform mới rồi fail nếu effective capability set lệch, skill checksum drift hoặc MCP xuất hiện.
 
 Agent chỉ đọc Git objects/static source đã có local bằng explicit Git read-only command grammar của skill. Không pipeline/external text converter, fetch, gọi GitHub/GitLab API, dùng credential qua tool, post feedback, approve, merge, push, hoặc chạy code/test/build/package manager/hook của branch đang review. Không dùng list rỗng vì shared xAI credentials có thể auto-enable X Search. Raw `config.yaml` có thể giữ tên dormant worker-gated/platform-native như `kanban` hoặc Feishu tools mà Hermes lọc khỏi effective profile surface; harness không gọi đó là exact raw allowlist và verifier kiểm tra capability thực tế model được expose. CodeGraph/MCP không configured mặc định và cần security-reviewed gate riêng.
 
