@@ -19,6 +19,7 @@ Worker: grok-4.5 / <low|medium|high|not-dispatched>
 - Before plan approval, set `Worker` to `not-dispatched`.
 - Do not infer worker effort mechanically from planner effort; classify each subtask by implementation coupling, changed files, debugging and test burden.
 - Critical security-sensitive work also triggers the required Sentinel and human gates.
+- For low-risk Git/ticket/PR operations, dispatch the `luna-ops` profile: `gpt-5.6-luna` / `low` via `openai-codex`. Luna owns ticket worktree/branch creation, staging only approved scoped paths, commit, push, PR create/update/read, and approved PR/ticket comments or pings; Forge retains scope, plan, human gates and evaluator separation.
 - Use `tools/grok_worker_dispatch.py` for approved Grok implementation dispatches so the selected effort becomes an explicit `--reasoning` child-process argument and a local evidence record.
 - No fallback worker: provider or worker failure is a disclosed blocker, not authorization to substitute another model.
 - A non-trivial decision/spec/plan requires explicit human approval before worker dispatch.

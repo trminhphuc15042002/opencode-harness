@@ -12,10 +12,11 @@ metadata:
 
 # Forge Full-stack
 
-1. Read ticket and project rules; create the ticket worktree. **Done:** brief records path/branch.
+1. Read ticket and project rules; dispatch the `luna-ops` profile at `gpt-5.6-luna` / `low` to create the ticket worktree/branch. **Done:** brief records path/branch.
 2. Classify with Sol bootstrap and immediately emit a Route notice; use `gpt-5.6-sol` at low/medium/high for brainstorm, decision, spec and plan. **Done:** the non-trivial plan is human-approved.
 3. Only after human-approved plan, dispatch scoped `grok-4.5` workers at independently selected low/medium/high effort. Emit a Route notice immediately before every dispatch. **Done:** each brief has verification.
-4. Attach TestBench evidence and required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
+4. Dispatch `luna-ops` for low-risk Git/PR execution: stage only approved paths, commit, push, read/create/update PRs, and send an explicitly approved PR/ticket comment or ping. **Done:** exact remote mutation has a human gate and Luna returns the remote reference/evidence.
+5. Attach TestBench evidence and required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
 
 ## Route notice
 

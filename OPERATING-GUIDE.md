@@ -298,7 +298,7 @@ hermes checkpoints status
 
 ### Plugins: RUNTIME-SNAPSHOT
 
-- `rtk-rewrite` là plugin **enabled** đã quan sát: rewrite terminal command qua RTK nhằm giảm token output.
+- Không dùng terminal output-rewrite/compression plugin: command output gốc cần được giữ để làm evidence.
 - Các plugin bundled xuất hiện trong catalog là **not enabled**; chúng không được load chỉ vì Hermes phân phối sẵn.
 - Browser browser-use/browserbase, auth providers, web providers và platform plugins hiện không được coi là enabled từ global snapshot này.
 
@@ -317,7 +317,6 @@ hermes plugins list
 | `tools/validate-harness.py` | MAIN | Validate structure/frontmatter/reference và secret-pattern scan. |
 | `tools/new-ticket-worktree.py` | MAIN | Tạo persistent ticket worktree; không dùng `hermes -w` cho ticket lifecycle dài. |
 | `tools/skillspector-clean` | MAIN | Wrapper scan skill/MCP source, loại xung đột `PYTHONPATH`. |
-| RTK | Runtime plugin enabled snapshot. | Giữ raw failure/debug evidence nếu output bị nén. |
 | Browser Use `0.13.7` | `E:\config_harmess\.runtime\browser-use`, Git-ignored. | Chỉ qua `ui-qa` policy; telemetry disabled; CDP `127.0.0.1:9223`. |
 
 ---

@@ -12,4 +12,3 @@ A worker is never final authority. Done requires modified paths accounted for, d
 - Make the smallest reversible change that satisfies approved criteria.
 - Do not add a dependency/layer/abstraction without a concrete task reason.
 - Do not mutate the base checkout or auto-merge/deploy/change tickets without approval.
-- Preserve raw command output when RTK hides a failure.
