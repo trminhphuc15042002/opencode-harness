@@ -13,6 +13,19 @@ After human approval, Forge selects Grok 4.5 low/medium/high per subtask. Do not
 - Sol low → Grok medium: clear requirement, broad mechanical UI/test work.
 - Sol medium → mixed workers: each task is classified independently.
 
+## Forge vs Matt — chọn agent theo task
+
+Hai primary agent song song: **Forge** (pipeline ticketed, planner/maker tách rời) và **Matt** (workflow matt-pocock, một trajectory sở hữu trọn việc). Chọn theo tính chất việc:
+
+| Tình huống | Chọn |
+|---|---|
+| Ticket Huly/Jira, cần worktree riêng, risk classification, planner/worker tách, multi-evaluator | **Forge** |
+| Việc nhỏ–vừa tự quản: làm rõ idea → spec → tickets → implement → review trong 1 luồng, local markdown tickets | **Matt** |
+| FE/UI design, shape, critique, audit, polish | **Matt** hoặc Forge — cả hai gọi skill `impeccable` khi cần |
+| Mechanical docs/Git/PR prep lặp lại, dài hạn | **Luna Ops** (`ds/deepseek-v4-flash`) từ cả hai |
+
+Cả hai chia sẻ cùng hạ tầng: brain `sol-*`, worker `grok-4.5-*`, review `arbiter`/`sentinel`/`testbench`, luna ops. Chi tiết contract matt: `agents/matt.md`.
+
 ## Route notice
 
 Whenever Forge chooses a planner route or a worker route, it immediately emits exactly this concise shape, replacing placeholders with the actual selection:
