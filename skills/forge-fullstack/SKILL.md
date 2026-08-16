@@ -14,18 +14,18 @@ metadata:
 
 1. Read ticket and project rules; dispatch the `luna-ops` profile at `gpt-5.6-luna` / `low` to create the ticket worktree/branch. **Done:** brief records path/branch.
 2. Classify with Sol bootstrap and immediately emit a Route notice; use `gpt-5.6-sol` at low/medium/high for brainstorm, decision, spec and plan. **Done:** the non-trivial plan is human-approved.
-3. Only after human-approved plan, dispatch scoped `grok-4.5` workers at independently selected low/medium/high effort. Emit a Route notice immediately before every dispatch. **Done:** each brief has verification.
+3. Only after human-approved plan, dispatch scoped `grok-4.6` workers at independently selected low/medium/high effort. Emit a Route notice immediately before every dispatch. **Done:** each brief has verification.
 4. Dispatch `luna-ops` for low-risk Git/PR execution: stage only approved paths, commit, push, read/create/update PRs, and send an explicitly approved PR/ticket comment or ping. **Done:** exact remote mutation has a human gate and Luna returns the remote reference/evidence.
-5. Attach TestBench evidence and required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
+5. Worker self-checks (tests/lint/typecheck/build) and returns raw evidence; attach it with the required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
 
 ## Route notice
 
 Show the following concise block whenever a planner or worker selection is made:
 
 ```text
-Route — Difficulty: <low|medium|high|critical>
-Planner: gpt-5.6-sol / <low|medium|high>
-Worker: grok-4.5 / <low|medium|high|not-dispatched>
+Route — Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: brainstorm / <low|medium>
+Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
 ```
 
 Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.

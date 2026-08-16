@@ -22,6 +22,6 @@
 
 ## Final independent verdict
 
-- TestBench:
+- Worker self-check (tests/lint/typecheck/build evidence):
 - Arbiter:
 - Human approval (if needed):

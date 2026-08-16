@@ -4,7 +4,7 @@ import re, sys
 ROOT=Path(__file__).resolve().parents[1]
 required=['README.md','.gitignore','rules/core.md','rules/security.md','agents/forge.md','agents/testbench.md','agents/sentinel.md','agents/arbiter.md','workflows/ticket-to-worktree.md','workflows/routing.md','workflows/context-continuity.md','templates/task-brief.md','templates/session-handoff.md']
 errors=[f'missing: {p}' for p in required if not (ROOT/p).is_file()]
-vendored = {'matt-pocock', 'impeccable'}
+vendored = {'matt-pocock', 'impeccable', 'apple-design', 'emil-design-eng', 'humanizer', 'pick-ui-library'}
 for p in (ROOT/'skills').rglob('SKILL.md'):
     text=p.read_text(encoding='utf-8')
     if not text.startswith('---\n') or '\n---\n' not in text: errors.append(f'bad frontmatter: {p.relative_to(ROOT)}')

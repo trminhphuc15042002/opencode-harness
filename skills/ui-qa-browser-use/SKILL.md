@@ -7,7 +7,7 @@ license: MIT
 metadata:
   hermes:
     tags: [ui, ux, visual-regression, browser-use, qa]
-    related_skills: [testbench-evidence, arbiter-review, context-handoff]
+    related_skills: [arbiter-review, context-handoff]
 ---
 
 # UI/UX Evidence QA with Browser Use
@@ -27,10 +27,10 @@ No reference means the agent may propose a design, but it must label it as a pro
 2. Use the `ui-qa` profile's Browser Use MCP only against the **dedicated QA Chromium CDP endpoint** (Chrome or Edge Chromium), never a personal/default browser profile.
 3. Explore only the approved route/fixture flow. Capture before/after screenshots and inspect keyboard/focus/error/loading states.
 4. Compare screenshots against the approved reference. Record discrepancies as concrete criteria failures, not subjective guesses.
-5. TestBench returns evidence; Arbiter reviews the visual contract independently. Human approval remains required for intentional visual changes.
+5. Worker self-check evidence plus `ui-qa` visual evidence; Arbiter reviews the visual contract independently. Human approval remains required for intentional visual changes.
 
 ## Browser Use safety
-- Browser Use CLI-MCP exposes `browser_exec`, which can execute Python in its dedicated browser session. It is confined to the `ui-qa` profile and must never be added to default, Forge, Luna, Arbiter, TestBench, or Sentinel.
+- Browser Use CLI-MCP exposes `browser_exec`, which can execute Python in its dedicated browser session. It is confined to the `ui-qa` profile and must never be added to default, Forge, Luna, Arbiter, or Sentinel.
 - Use `BU_CDP_URL=http://127.0.0.1:9223` and launch the dedicated `ui-qa-chrome` profile first.
 - No cloud mode, browser-use API key, real credentials, payment, 2FA, or personal browsing data.
 

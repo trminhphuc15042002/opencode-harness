@@ -6,7 +6,7 @@
 - Worker: Grok 4.5
 - Effort + rationale:
 - Acceptance criteria:
-- Verification:
+- Verification (worker runs this itself): <tests/lint/typecheck/build commands>
 - Stop conditions:
 
-Return changed paths, commands/results, raw failure reference, risks/blockers and request evaluator/reviewer. Never declare final done.
+Return changed paths, verification commands/results, raw failure reference, risks/blockers and request evaluator/reviewer. Never declare final done — self-check is not certification.

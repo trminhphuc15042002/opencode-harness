@@ -13,7 +13,7 @@ from typing import Callable, Sequence
 
 from ticket_session import TicketSessionError, ensure_local_forge_ignore
 
-MODEL = "grok-4.5"
+MODEL = "grok-4.6"
 PROVIDER = "xai-oauth"
 ALLOWED_EFFORTS = frozenset({"low", "medium", "high"})
 Runner = Callable[[Sequence[str], Path], subprocess.CompletedProcess[str]]

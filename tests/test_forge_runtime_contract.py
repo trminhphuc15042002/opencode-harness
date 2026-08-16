@@ -13,9 +13,9 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         content = read("agents/forge.md")
         for marker in [
             "## Route notice",
-            "Difficulty: <low|medium|high|critical>",
-            "Planner: gpt-5.6-sol / <low|medium|high>",
-            "Worker: grok-4.5 / <low|medium|high|not-dispatched>",
+            "Difficulty: <trivial|standard|moderate|hard|critical>",
+            "Planning: brainstorm / <low|medium>",
+            "Worker: grok-4.6 / <base|low|medium|high|not-dispatched>",
             "No fallback worker",
             "human approval",
         ]:
@@ -27,7 +27,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for marker in [
             "## Route notice",
             "Difficulty:",
-            "Planner:",
+            "Planning:",
             "Worker:",
             "No automatic or temporary fallback worker",
         ]:
@@ -41,7 +41,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "human-approved",
             "No fallback worker",
             "gpt-5.6-sol",
-            "grok-4.5",
+            "grok-4.6",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
@@ -50,9 +50,9 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         content = read("skills/worker-dispatch/SKILL.md")
         for marker in [
             "Route notice",
-            "Difficulty: <low|medium|high|critical>",
-            "Planner: gpt-5.6-sol / <low|medium|high>",
-            "Worker: grok-4.5 / <low|medium|high|not-dispatched>",
+            "Difficulty: <trivial|standard|moderate|hard|critical>",
+            "Planning: brainstorm / <low|medium>",
+            "Worker: grok-4.6 / <base|low|medium|high|not-dispatched>",
             "No fallback worker",
         ]:
             with self.subTest(marker=marker):

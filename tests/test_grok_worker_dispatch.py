@@ -17,7 +17,7 @@ class GrokWorkerDispatchTests(unittest.TestCase):
                 self.assertEqual(
                     dispatch.build_argv("private prompt", effort),
                     [
-                        "hermes", "--model", "grok-4.5", "--provider", "xai-oauth",
+                        "hermes", "--model", "grok-4.6", "--provider", "xai-oauth",
                         "--reasoning", effort, "--ignore-user-config", "--oneshot", "private prompt",
                     ],
                 )

@@ -26,7 +26,7 @@ Prohibited: **running reviewed code, tests, builds**, package managers, generato
 ## 4. Inspect and classify
 
 1. Inspect static diff/stat and changed-symbol context.
-2. Compare static behavior against approved acceptance criteria and trusted base contracts. If a test/build/reproduction is necessary, mark it as a TestBench or human-authorized sandbox prerequisite.
+2. Compare static behavior against approved acceptance criteria and trusted base contracts. If a test/build/reproduction is necessary, mark it as a worker self-check or human-authorized sandbox prerequisite.
 3. Capture only evidence-backed findings using `templates/cross-pr-review-verdict.md`.
 4. Identify auth, authorization, secrets, command execution, cryptography, dependency trust, deployment and PII surfaces; route them to Sentinel.
 5. A claim without an exact location/evidence is a question or omitted—not a blocking finding.

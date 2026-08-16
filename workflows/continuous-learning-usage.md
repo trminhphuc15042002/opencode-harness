@@ -98,7 +98,7 @@ Chỉ correction reusable đã được xác minh mới đi tiếp.
 
 ### Bước 3 — Fix trước, memory sau
 
-Maker sửa code trong cùng worktree. TestBench chạy relevant tests; Arbiter review diff; Sentinel chạy nếu finding chạm secret, auth, filesystem, untrusted input, PII hoặc infrastructure.
+Maker sửa code trong cùng worktree và tự chạy relevant tests (self-check); Arbiter xác minh evidence và review diff; Sentinel chạy nếu finding chạm secret, auth, filesystem, untrusted input, PII hoặc infrastructure.
 
 Nếu fix chưa pass thì không tạo accepted lesson.
 

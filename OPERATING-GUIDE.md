@@ -48,7 +48,8 @@ mindmap
       ticket brief
       Sol plan
       maker
-      TestBench Arbiter Sentinel
+      maker self-check
+      Arbiter Sentinel
       human gate
     Durable knowledge
       candidate lesson
@@ -112,7 +113,7 @@ flowchart LR
 | [`rules/`](rules/core.md) | Quy tắc compact, security, evidence, completion. Xem [core](rules/core.md), [security](rules/security.md). | Ticket state tạm thời. |
 | [`workflows/`](workflows/task-lifecycle.md) | Trình tự delivery/review/learning/UI QA/continuity. | Product implementation. |
 | [`templates/`](templates/task-brief.md) | Task brief, handoff, dispatch, verdict, UI evidence matrix, lesson candidate. | Artifact hoàn tất của ticket khác. |
-| [`agents/`](agents/forge.md) | Role contract của Forge, Luna, TestBench, Arbiter, Sentinel. | Prompt temporary hoặc secrets. |
+| [`agents/`](agents/forge.md) | Role contract của Forge, Luna, TestBench (retired), Arbiter, Sentinel. | Prompt temporary hoặc secrets. |
 | [`skills/`](skills/forge-fullstack/SKILL.md) | Quy trình tái sử dụng, có YAML frontmatter. | Data dự án/ticket cụ thể. |
 | [`mcp/`](mcp/README.md) | Policy, source/provenance và boundary của MCP. | Token/URL credential. |
 | [`tools/`](tools/validate-harness.py) | Script validation/worktree/QA/SkillSpector wrapper. | Package runtime hoặc output debug lớn. |
@@ -197,7 +198,7 @@ hermes checkpoints status
 | `forge` | `gpt-5.6-sol` | Intake, discovery, spec, plan, orchestration. | Forge không tự certify implementation. |
 | `matt` | `gpt-5.6-sol` | Primary agent chạy workflow matt-pocock (triage → grill-with-docs → spec → tickets → implement → code-review), local markdown tickets, code qua `worker*grok`. | Không tự certify implementation; không mutation ngoài human gate. |
 | `luna-ops` | `gpt-5.6-luna` | Low-risk docs/Git/ticket/evidence formatting. | Không tự quyết architecture/security/merge. |
-| `testbench` | `gpt-5.6-sol` | Chuyển acceptance thành test/evidence. | Không chấm chính implementation mình viết. |
+| `testbench` | `gpt-5.6-sol` | **RETIRED (2026-08-16)** — worker self-checks; arbiter verifies evidence. | Không dispatch nữa. |
 | `arbiter` | `gpt-5.6-sol` | Fresh-context diff/reliability review. | Không implement output mình phê. |
 | `cross-review` | `gpt-5.6-sol` (`openai-codex`) | Policy-restricted review chéo local PR/MR của maker khác bằng range Git đã pin. | Configuration-isolated, không phải OS sandbox; không execute reviewed code hoặc remote comment/approve/merge/push. |
 | `sentinel` | `gpt-5.6-sol` | Security review khi có risk trigger. | Không auto-approve sensitive change. |
@@ -210,10 +211,10 @@ Gateway hiển thị `stopped` trong snapshot chỉ nói rằng gateway không c
 1. **Sol/Forge** cho ambiguity, architecture, risk, acceptance plan; **Matt** cho workflow matt-pocock một-trajectory (local markdown tickets).
 2. **Grok maker** cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
 3. **Luna Ops** (`ds/deepseek-v4-flash`) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
-4. **TestBench** chạy evidence; **Arbiter** review; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó.
+4. Worker tự chạy evidence (self-check tests/lint/typecheck/build); **Arbiter** review và xác minh evidence; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó. TestBench retired — không còn dispatch riêng.
 5. `maker ≠ evaluator`: maker không bao giờ là completion authority.
 
-Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBench](agents/testbench.md), [Arbiter](agents/arbiter.md), [Sentinel](agents/sentinel.md), [routing policy](workflows/routing.md).
+Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBench](agents/testbench.md) (retired), [Arbiter](agents/arbiter.md), [Sentinel](agents/sentinel.md), [routing policy](workflows/routing.md).
 
 ---
 
@@ -226,7 +227,7 @@ Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBenc
 | [`forge-fullstack`](skills/forge-fullstack/SKILL.md) | Task full-stack/ticket không trivial. | Ticket brief, plan, evaluator/reviewer evidence. |
 | [`ticket-worktree`](skills/ticket-worktree/SKILL.md) | Bắt đầu Huly/Jira ticket có branch/worktree. | Base sạch, worktree bền và path rõ. |
 | [`worker-dispatch`](skills/worker-dispatch/SKILL.md) | Giao subtask implementation đã approved. | Scope/verification/stop conditions cho worker. |
-| [`testbench-evidence`](skills/testbench-evidence/SKILL.md) | Map acceptance → kiểm tra cụ thể. | Pass/fail/blocked evidence thật. |
+| [`testbench-evidence`](skills/testbench-evidence/SKILL.md) | **RETIRED** — worker self-check; arbiter xác minh. | File giữ để tham chiếu. |
 | [`arbiter-review`](skills/arbiter-review/SKILL.md) | Review độc lập diff/evidence. | `approve`, `request changes`, hoặc `blocked`. |
 | [`sentinel-risk`](skills/sentinel-risk/SKILL.md) | Bề mặt security-sensitive. | Risk severity/remediation/accepted risk. |
 | [`context-handoff`](skills/context-handoff/SKILL.md) | Hard reset, pause dài, ticket transfer. | Sanitized handoff có evidence/next action. |
@@ -356,7 +357,7 @@ flowchart TD
   C --> D[Persistent worktree under E worktrees]
   D --> E[Sol plan and explicit scope]
   E --> F[Maker work only in that CWD]
-  F --> G[TestBench evidence]
+  F --> G[Worker self-check evidence]
   G --> H[Arbiter and Sentinel by risk]
   H --> I[Human merge/deploy gate]
 ```
@@ -421,9 +422,8 @@ flowchart LR
 
 ### Baseline trên MAIN
 
-- Maker implement minimal scope trong worktree.
-- TestBench biến acceptance thành test/lint/typecheck/build/E2E evidence phù hợp.
-- Arbiter đọc brief + diff + evidence trong fresh context.
+- Maker implement minimal scope trong worktree và tự chạy tests/lint/typecheck/build (self-check, không phải certification).
+- Arbiter đọc brief + diff + evidence trong fresh context, xác minh evidence có thật và phủ acceptance (TestBench retired).
 - Sentinel review khi security risk trigger.
 - Human owner quyết định merge/deploy/tracker mutation/durable global promotion.
 
@@ -715,7 +715,7 @@ codegraph init
 | Test/validator lỗi | Giữ raw output, `git diff`, focused test. | Fix minimal cause, rerun exact failed check; không báo pass khi chưa rerun. |
 | H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2 và Git history. | Phân biệt historical ticket branch với current `main`; không suy ra runtime activation từ Git presence. |
 | Obsidian path có nhưng write/index không chạy | `hermes memory status`, env/path policy, explicit approval record. | Không tự động ghi vault; verify containment/approval trước bất kỳ activation nào. |
-| Grok/TestBench provider capacity lỗi | Capture HTTP/provider error trong evidence. | Mark evaluator as blocked; không biến thành product test failure hoặc tự waive gate. |
+| Grok/Worker provider capacity lỗi | Capture HTTP/provider error trong evidence. | Mark maker/evaluator as blocked; không biến thành product test failure hoặc tự waive gate. |
 
 ---
 
@@ -734,7 +734,7 @@ codegraph init
 - [ ] Artifact tồn tại và changed paths được account.
 - [ ] Relevant tests/lint/typecheck/build/UI evidence đã chạy, hoặc blocker/not-applicable được ghi rõ.
 - [ ] `git diff --check` pass.
-- [ ] TestBench evidence có thật.
+- [ ] Worker self-check evidence (tests/lint/typecheck/build) có thật; Arbiter đã xác minh.
 - [ ] Arbiter verdict độc lập có thật.
 - [ ] Sentinel verdict có thật nếu risk trigger.
 - [ ] Raw review/secret không đi vào lesson/Obsidian/handoff.

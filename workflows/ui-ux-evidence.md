@@ -18,7 +18,7 @@ Prevent AI from treating an approximate UI as "close enough" when an approved re
 
 1. Forge turns the source requirement into an evidence matrix before coding.
 2. Maker implements from that contract.
-3. TestBench runs deterministic component/E2E/a11y plus screenshot checks.
+3. Maker implements and runs deterministic component/E2E/a11y plus screenshot checks (self-check).
 4. `ui-qa` uses Browser Use only in the isolated QA Chrome to inspect the real rendered route and required flows.
 5. Arbiter compares evidence to the contract and returns pass/fail/blocked; the maker cannot approve itself.
 6. A human approves intentional visual deviation, new design proposals, or changed baselines.

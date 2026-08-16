@@ -1,47 +1,73 @@
-# Routing Policy
+﻿# Routing Policy
 
 ```text
 Brain effort  = ambiguity, architecture, risk, blast radius, rollback difficulty
 Worker effort = implementation coupling, changed files, debugging and test burden
 ```
 
-Every ticket starts with `sol-bootstrap` (requested minimal, currently effective low). Forge may keep Sol low or escalate Sol medium/high for brainstorm/spec/plan.
+## Forge coordinator model
 
-After human approval, Forge selects Grok 4.5 low/medium/high per subtask. Do not pair levels mechanically:
+Forge runs on `cx/gpt-5.6-sol` (base) as coordinator. It dispatches:
+- **Planning + brainstorm**: `brainstorm` (`cx/gpt-5.6-sol`) — low effort for easy tasks, medium for medium-hard
+- **Context**: `context-explorer` (`cx/gpt-5.6-luna (variant high)`) — read-only, no coding
+- **Docs**: `doc-writer` (`cx/gpt-5.6-luna (variant high)`) — long-form documentation
+- **Implementation**: `worker*` (`gcli/grok-4.6-*`) — effort per subtask coupling, changed files, debugging/test burden
+- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`cx/gpt-5.6-sol (medium)`) — independent verdict + evidence verification; `sentinel` (`cx/gpt-5.6-sol (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`cx/gpt-5.6-sol (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Mechanical**: `luna-ops` (`ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
+- **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it (testbench retired — no separate test-evidence subagent)
 
-- Sol high → Grok low: hard authorization decision, tiny patch.
-- Sol low → Grok medium: clear requirement, broad mechanical UI/test work.
-- Sol medium → mixed workers: each task is classified independently.
+`brain-sol*` is removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture decisions to `sentinel` or to human.
 
-## Forge vs Matt — chọn agent theo task
+## Large task decomposition
 
-Hai primary agent song song: **Forge** (pipeline ticketed, planner/maker tách rời) và **Matt** (workflow matt-pocock, một trajectory sở hữu trọn việc). Chọn theo tính chất việc:
+Task/ticket too large → **decompose before spec**. `brainstorm` splits it into small subtasks (one brief/spec each) and plans/specs only **ONE subtask at a time**. Never write one long spec/plan for the whole task — a giant plan feeds the endless plan-edit loop and burns quota. Each subtask keeps its own spec + binary checklist.
 
-| Tình huống | Chọn |
-|---|---|
-| Ticket Huly/Jira, cần worktree riêng, risk classification, planner/worker tách, multi-evaluator | **Forge** |
-| Việc nhỏ–vừa tự quản: làm rõ idea → spec → tickets → implement → review trong 1 luồng, local markdown tickets | **Matt** |
-| FE/UI design, shape, critique, audit, polish | **Matt** hoặc Forge — cả hai gọi skill `impeccable` khi cần |
-| Mechanical docs/Git/PR prep lặp lại, dài hạn | **Luna Ops** (`ds/deepseek-v4-flash`) từ cả hai |
+## Brain effort vs Worker effort
 
-Cả hai chia sẻ cùng hạ tầng: brain `sol-*`, worker `grok-4.5-*`, review `arbiter`/`sentinel`/`testbench`, luna ops. Chi tiết contract matt: `agents/matt.md`.
+Do not pair levels mechanically:
+
+- Sol medium plan → Grok low: hard analysis, tiny patch.
+- Sol low plan → Grok medium: clear requirement, broad mechanical UI/test work.
+- Sol medium plan → mixed workers: each task classified independently.
+
+## Concurrency cap
+
+Dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. Rationale: concurrent subagent bursts raise the 9router error rate. The main agent controls dispatch order; it never fires all review/planning agents together.
+
+## Binary checklist + arbiter loop
+
+Forge replaces numeric scoring with:
+1. Binary acceptance checklist (concrete pass/fail criteria from brief)
+2. Worker implements → runs verification (tests/lint/typecheck/build) → returns raw evidence
+3. All pass → arbiter independent verdict (also verifies the evidence is real and covers acceptance)
+4. Failures → feedback loop, max 3 iterations
+5. 3 iterations with failures → blocker, human decision
 
 ## Route notice
 
-Whenever Forge chooses a planner route or a worker route, it immediately emits exactly this concise shape, replacing placeholders with the actual selection:
-
 ```text
-Route — Difficulty: <low|medium|high|critical>
-Planner: gpt-5.6-sol / <low|medium|high>
-Worker: grok-4.5 / <low|medium|high|not-dispatched>
+Route — Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: brainstorm / <low|medium>
+Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
+Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
-The planner line is emitted during intake/planning. The worker line is emitted again immediately before every worker dispatch, with the selected subtask effort. Include a short rationale only when the choice is not obvious.
+## Forge vs Matt
 
-No automatic or temporary fallback worker is configured or allowed. A Grok/provider failure is reported as a blocker; it does not authorize another maker model.
+| Situation | Choose |
+|---|---|
+| Ticket Huly/Jira, worktree, risk classification, planner/worker separated, multi-evaluator | **Forge** |
+| Small-medium self-managed: idea → spec → tickets → implement → review in one flow, local markdown tickets | **Matt** |
+| FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
+| Mechanical docs/Git/PR prep | **Luna Ops** (`ds/deepseek-v4-flash`) from both |
+
+Both share infrastructure: worker `grok-4.6-*`, review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `luna-ops`. `reviewer` and `testbench` are disabled (redundant — arbiter absorbs deep review and evidence verification).
 
 ## Luna operations lane
 
-Use `gpt-5.6-luna` with low effort for durable low-risk operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. Luna must escalate architecture/security/production-code ambiguity to Forge/Sol. It cannot merge, deploy, mutate ticket state or self-approve.
+`luna-ops` (`ds/deepseek-v4-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
-Every dispatch states the selected effort and rationale.
+## No fallback worker
+
+Provider/worker failure is a reported blocker. No automatic or temporary fallback worker is configured or allowed. A Grok/provider failure is reported as a blocker; it does not authorize another maker model.
