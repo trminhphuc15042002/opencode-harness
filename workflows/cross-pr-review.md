@@ -1,4 +1,4 @@
-# Cross PR/MR Review Workflow
+﻿# Cross PR/MR Review Workflow
 
 ## Purpose and boundary
 
@@ -29,7 +29,7 @@ Prohibited: **running reviewed code, tests, builds**, package managers, generato
 2. Compare static behavior against approved acceptance criteria and trusted base contracts. If a test/build/reproduction is necessary, mark it as a worker self-check or human-authorized sandbox prerequisite.
 3. Capture only evidence-backed findings using `templates/cross-pr-review-verdict.md`.
 4. Identify auth, authorization, secrets, command execution, cryptography, dependency trust, deployment and PII surfaces; route them to Sentinel.
-5. A claim without an exact location/evidence is a question or omitted—not a blocking finding.
+5. A claim without an exact location/evidence is a question or omittedΓÇönot a blocking finding.
 
 ## 5. Freshness gate
 
@@ -53,3 +53,4 @@ Prohibited: **running reviewed code, tests, builds**, package managers, generato
 - [ ] No dynamic tool execution or remote side effect occurred.
 - [ ] Sensitive findings include Sentinel routing.
 - [ ] Freshness was checked or recorded as not externally verifiable.
+

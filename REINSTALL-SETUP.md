@@ -1,0 +1,508 @@
+# Tài liệu Tái Lập Máy — OpenCode / OpenChamber / Forge Harness
+
+> **Mục đích:** tài liệu này ghi lại TOÀN BỘ setup config của máy (opencode, openchamber,
+> `E:\config_harmess`, `C:\Users\trmin\.config\opencode`, memory, skills, rules, testing…)
+> để sau khi cài lại máy có thể dựng lại y hệt.
+>
+> **Nguồn khảo sát:** 2026-08-26, dựa trên live config đang chạy.
+> **Canonical repo tài liệu:** `E:\config_harmess` (git repo **chưa có remote** — phải backup thủ công hoặc thêm remote).
+
+---
+
+## Mục lục
+
+1. [Bản đồ tổng quan các khu vực config](#1-bản-đồ-tổng-quan-các-khu-vực-config)
+2. [Kiến trúc tổng thể](#2-kiến-trúc-tổng-thể)
+3. [Providers & Models](#3-providers--models)
+4. [Agents & Subagents](#4-agents--subagents)
+5. [Workflow chính (flow chạy task)](#5-workflow-chính)
+6. [Rules & Ràng buộc](#6-rules--ràng-buộc)
+7. [Skills & Repo cài skills](#7-skills--repo-cài-skills)
+8. [Plugins](#8-plugins)
+9. [MCP](#9-mcp)
+10. [OpenChamber](#10-openchamber)
+11. [Memory: Agentmemory + Obsidian](#11-memory-agentmemory--obsidian)
+12. [Testing — Test theo tầng](#12-testing--test-theo-tầng)
+13. [GitHub account routing](#13-github-account-routing)
+14. [Quy trình tái lập máy (từng bước)](#14-quy-trình-tái-lập-máy)
+15. [Cookbook lệnh kiểm tra](#15-cookbook-lệnh-kiểm-tra)
+16. [Troubleshooting](#16-troubleshooting)
+
+---
+
+## 1. Bản đồ tổng quan các khu vực config
+
+```mermaid
+graph TD
+    subgraph LAYER1["LIVE CONFIG (đang chạy)"]
+        OC[".config/opencode — OpenCode global config"]
+        OCP[".opencode — skills junction + ~60 specialist agents"]
+        OCB[".local/share/opencode — runtime, auth.json"]
+        CHA[".config/openchamber — OpenChamber"]
+        AM[".agentmemory — SQLite memory"]
+        CLAUD[".claude — Claude Code config"]
+        AGSK[".agents/skills — OCR + codebase-memory"]
+    end
+    subgraph LAYER2["SOURCE OF TRUTH / DOCS"]
+        HARNESS["E:\config_harmess — Forge Harness repo"]
+        OBS["ObsidianMind — human knowledge layer"]
+    end
+    subgraph LAYER3["RUNTIME SERVICES"]
+        AMS["agentmemory server :3111 / viewer :3113"]
+        R9["9router proxy :20128 (deepseek/gemini/cx fallback)"]
+        OCB2["OpenChamber desktop :57123"]
+    end
+    OC --> HARNESS
+    OCP --> HARNESS
+    CHA --> HARNESS
+    AM --> AMS
+    OBS --> HARNESS
+```
+
+### Bảng vị trí đầy đủ
+
+| Khu vực | Vai trò | Backup | Push Git |
+|---|---|---|---|
+| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (17), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ✅ |
+| `C:\Users\trmin\.opencode\` | `skills/` (junction tới `E:\config_harmess\skills`), `agents/` (~60 specialist), `node_modules` | ✅ | ✅ |
+| `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
+| `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
+| `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
+| `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
+| `C:\Users\trmin\ObsidianMind\` | Obsidian vault (human layer) | ✅ | ✅ |
+| `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
+| `C:\Users\trmin\.agents\skills\` | `open-code-review` (OCR), `codebase-memory` | ✅ | ✅ |
+| `E:\opendesign\...\9router\` + `npm i -g 9router` | Local OpenAI-compatible proxy `127.0.0.1:20128` | n/a | ❌ |
+| `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
+
+---
+
+## 2. Kiến trúc tổng thể
+
+### Nguyên tắc (5 trụ cột)
+1. **No repeated explanation** — durable context nằm ở ticket, docs, handoff.
+2. **Decision-first** — viết spec/decision trước khi code.
+3. **Evidence over assertion** — tests/typecheck/lint/build là truth.
+4. **Boring is beautiful** — tối thiểu dependency/layer/abstraction.
+5. **Ticket-first isolation** — mỗi task = 1 ticket + 1 git worktree bền (`E:\worktrees\...`).
+
+### Source-of-truth boundary
+
+| Nơi | Sở hữu |
+|---|---|
+| Huly/Jira | Requirement, owner, status |
+| Product repo | Code, ADR, project `AGENTS.md`, evidence |
+| `E:\config_harmess` | Reusable rules/workflows/templates (không chứa product code) |
+| ObsidianMind | Durable cross-project knowledge |
+| Hermes/opencode state | OAuth, sessions, runtime config |
+
+### Kiến trúc dispatch (Forge → subagents)
+
+```mermaid
+flowchart LR
+    U[User / Ticket] --> F{Forge - coordinator<br/>openai/gpt-5.6-sol}
+    F --> CE[context-explorer<br/>openai/gpt-5.6-luna high<br/>read-only]
+    F --> BS[brainstorm<br/>openai/gpt-5.6-sol medium<br/>planning]
+    F --> DW[doc-writer<br/>openai/gpt-5.6-luna high]
+    F --> WK[worker-low/medium/high<br/>xai/grok-4.6-*<br/>implementation]
+    F --> UX[ux-ui<br/>openai/gpt-5.6-sol medium<br/>design brief]
+    F --> LO[luna-ops<br/>9router/ds/deepseek-v4-flash<br/>Git/docs/PR]
+    F --> AR[arbiter<br/>openai/gpt-5.6-sol medium<br/>independent verdict]
+    F --> SN[sentinel<br/>openai/gpt-5.6-sol medium<br/>security]
+    F --> CR[cross-review<br/>openai/gpt-5.6-sol<br/>PR range review]
+    F --> UQ[ui-qa<br/>openai/gpt-5.6-sol<br/>visual verify]
+```
+
+---
+
+## 3. Providers & Models
+
+Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
+
+| Provider | Model IDs | Dùng cho |
+|---|---|---|
+| `openai` | `gpt-5.6-sol` (base, + low/medium/high qua reasoningEffort), `gpt-5.6-luna` (high) | Coordinator, planning, context, docs, review |
+| `xai` | `grok-4.6`, `grok-4.6-low`, `grok-4.6-medium`, `grok-4.6-high` | Implementation (worker*) |
+| `9router` | `cx/gpt-5.6-*`, `gcli/grok-4.6-*`, `ds/deepseek-v4-flash`, `ds/deepseek-v4-pro`, `ag/gemini-3.7-flash-high` | **Chỉ luna-ops** (deepseek-v4-flash) + OCR CLI |
+
+**9router** là proxy OpenAI-compatible local (`@ai-sdk/openai-compatible`, `baseURL: http://127.0.0.1:20128/v1`).
+API key nằm trong `opencode.json` — **là secret, không đưa vào tài liệu/Git**.
+> ⚠️ Lưu ý runtime: tại thời điểm khảo sát, port `20128` **không listen** → 9router đang không chạy.
+> Muốn dùng luna-ops/OCR qua 9router thì phải bật proxy trước (`9router` server hoặc E:\opendesign node24).
+
+**Model mapping cho reasoning effort** (định nghĩa trong `opencode.json`):
+- `gpt-5.6-sol (low|medium|high)` = cùng id `gpt-5.6-sol`, khác `reasoningEffort`.
+- `grok-4.6-low|medium|high` = cùng id `grok-4.6`, khác `reasoningEffort`.
+
+---
+
+## 4. Agents & Subagents
+
+Agent có **2 lớp định nghĩa** (xem chi tiết `OPENCODE-SETUP.md`):
+- **12 doc-contract rich** trong `E:\config_harmess\agents\` (arbiter, brainstorm, context-explorer, cross-review, doc-writer, forge, luna-ops, matt, reviewer, sentinel, testbench, ux-ui) — **canonical source**, live trỏ tới qua dòng "Canonical contract:". **Không** copy ngược live→harness các file này.
+- **5 loadable** (`worker*`, `ui-qa`) — copy thẳng harness→live qua `tools/sync-agents.ps1` (chỉ file có frontmatter `---` dòng đầu).
+
+### Bảng roster (live 2026-08-26)
+
+| Agent | Mode | Model | Vai trò |
+|---|---|---|---|
+| `forge` | primary | `openai/gpt-5.6-sol` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `matt` | primary | `openai/gpt-5.6-sol` | Workflow matt-pocock một-trajectory (tickets markdown local) |
+| `worker` | subagent | `xai/grok-4.6` | Trivial |
+| `worker-low` | subagent | `xai/grok-4.6-low` | Standard |
+| `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
+| `worker-high` | subagent | `xai/grok-4.6-high` | Hard/Critical |
+| `brainstorm` | subagent (ro) | `openai/gpt-5.6-sol (medium)` | Planning brain duy nhất (low effort task dễ / medium task khó) |
+| `context-explorer` | subagent (ro) | `openai/gpt-5.6-luna` (variant high) | Gom context, đọc codebase |
+| `doc-writer` | subagent | `openai/gpt-5.6-luna` (variant high) | Specs, ADRs, docs |
+| `ux-ui` | subagent | `openai/gpt-5.6-sol (medium)` | Design brief (không viết production code) |
+| `luna-ops` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical: Git/docs/PR/worktree, evidence format |
+| `arbiter` | subagent | `openai/gpt-5.6-sol (medium)` | Independent verdict + verify evidence |
+| `cross-review` | subagent | `openai/gpt-5.6-sol` | Review PR/MR range (policy-restricted, read-only) |
+| `sentinel` | subagent | `openai/gpt-5.6-sol (medium)` | Security review khi có risk trigger |
+| `ui-qa` | subagent | `openai/gpt-5.6-sol` | UI/UX evidence qua `openchamber_web` |
+| `reviewer` | subagent (**disabled**) | `openai/gpt-5.6-sol (medium)` | Trùng `arbiter` — giữ file không active |
+| `testbench` | subagent (**disabled/retired**) | `openai/gpt-5.6-sol (low)` | Worker self-check thay thế; không dispatch |
+
+> Thêm: `explorer` được định nghĩa trong `opencode.json` (subagent, `openai/gpt-5.6-sol`).
+> Ngoài ra còn ~60 specialist agents trong `~/.opencode/agents/` (design-*, engineering-*, security-*, testing-*).
+
+### Quy tắc routing (tóm tắt)
+- **Sol/Forge** cho ambiguity/architecture/risk/acceptance.
+- **Grok worker** cho implementation sau plan/gate; effort theo coupling/debug/test burden — **không** map máy móc theo planner effort.
+- **Luna Ops** cho low-risk markdown/Git prep.
+- **No fallback worker** — Grok fail là blocker sau 1 retry cùng tier, **không** thay model khác tự động.
+- **maker ≠ evaluator** — worker không bao giờ là completion authority.
+- **Binary checklist + arbiter loop** thay numeric scoring; max 3 iterations.
+
+---
+
+## 5. Workflow chính
+
+### 5.1 Ticket → Worktree → Delivery
+
+```mermaid
+flowchart TD
+    A[Named ticket + acceptance] --> B[Clean base verify]
+    B --> C[Branch: ticket/TICKET-slug]
+    C --> D[Persistent worktree E:\worktrees]
+    D --> E[brainstorm plan + explicit scope]
+    E --> G{Human gate}
+    G -->|approved| M[worker: minimal impl + self-check evidence]
+    M --> R[arbiter verdict + sentinel if risk]
+    R --> H{Human merge/deploy decision}
+    H --> L[Lesson candidate if correction]
+    L --> O[Optional Obsidian publication]
+```
+
+Tạo worktree: `python E:/config_harmess/tools/new-ticket-worktree.py --repo <path> --ticket APP-123 --title "..."` (có `--dry-run`).
+
+### 5.2 Binary checklist + arbiter loop
+1. Checklist pass/fail từ approved brief.
+2. Worker implement + tự chạy verification theo **verification ladder** → trả raw evidence.
+3. All pass → arbiter verdict độc lập (cũng verify evidence thật + phủ acceptance).
+4. Fail → feedback worker, **max 3 iterations**.
+5. 3 lần fail → blocker có evidence.
+6. Arbiter trả `approve | request changes | blocked`.
+
+### 5.3 Review loop
+
+```mermaid
+flowchart LR
+    W[worker diff + evidence] --> A{arbiter}
+    A -->|approve| HG[Human gate]
+    A -->|request changes| W
+    A -->|blocked| BL[Block + reason]
+    S[risk trigger] --> SN[sentinel security review]
+    CR[cross-review: pin base/head SHA, read-only, verify runtime preflight]
+```
+
+Verdict set: `pass/approve`, `findings/request changes`, `blocked`, `stale`.
+
+### 5.4 UI/UX evidence gate
+1. Điền `templates/ui-evidence-matrix.md` trước khi code UI (reference approved, route/state, viewport, visual/interaction criteria).
+2. `ux-ui` → design brief → `worker-*` implement.
+3. `ui-qa` verify qua OpenChamber browser panel (`openchamber_web`): headed, live session, `browser.capture`/`browser.resize`.
+4. Không reference approved → verdict `proposal`/`blocked`; **không bịa "khớp design"**.
+5. `ui-qa` không nhập credential, không chạm payment/2FA/production.
+
+### 5.5 Learning (PR/review feedback → bài học)
+- Raw review = untrusted input → validate với code/spec/test → fix → deterministic verify + verdict độc lập → sanitized Learning Card → **named human approval** → accepted lesson → optional Obsidian.
+- Prevention hierarchy: regression test/CI gate > rule/config > reusable skill > accepted lesson > Obsidian summary.
+- Tooling: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py`, `tools/retrieve-review-lessons.py` (global/Obsidian promotion cần `--human-approved`).
+
+### 5.6 Context continuity
+- Context dài cùng task: `/compact` (native).
+- Pause/reset/transfer: viết handoff sanitized (`templates/session-handoff.md`) → verify CWD/branch/HEAD → session mới.
+- Handoff **không** được chứa secret/PII/raw transcript.
+
+---
+
+## 6. Rules & Ràng buộc
+
+Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.md) + `C:\Users\trmin\.config\opencode\AGENTS.md`.
+
+### Core (non-negotiable)
+- **Ready:** trước khi implement phải ghi goal, acceptance, contracts/edge cases, verification commands, stop conditions, risk, repo, branch, worktree.
+- **Done:** modified paths accounted, deterministic evidence recorded, independent verdict required, blockers named, human approval cho sensitive merge/deploy.
+- **Defaults:** smallest reversible change; không thêm dependency/layer/abstraction không có lý do; không mutate base checkout / auto-merge / auto-đổi ticket.
+
+### Security
+- **Không bao giờ** token/password/private key/connection string/OAuth trong Markdown, Git, brief, prompt, handoff.
+- Credential từng dán chat = exposed → rotate.
+- MCP chỉ nhận least-privilege env.
+- **Sentinel bắt buộc** khi chạm: auth/authorization, payments, PII, migration, untrusted input, command execution, public API, infra, low-rollback/high-impact.
+- Third-party skill/MCP: pin source+license, scan, review network/subprocess/env, cài tối thiểu.
+
+### Skill loading policy (global, trong AGENTS.md)
+1. Load skill **chỉ khi bước cần nó tới** — không load 2+ skills trước, không batch.
+2. **Tối đa 1-2 skills mỗi session**; cần nhiều hơn → delegate cho subagent (fresh context).
+3. Đọc file theo slices/grep, không dump cả file lớn.
+
+### Concurrency
+- Dispatch subagents **sequential** mặc định; tối đa **3 subagent song song**; không bao giờ quá (giảm 9router error rate).
+
+---
+
+## 7. Skills & Repo cài skills
+
+### Các thư mục skills opencode quét (để discover qua skill tool)
+1. `~/.opencode/skills/` — 15 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `obsidian-skills`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
+2. `~/.config/opencode/skills/` — `volt/` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres…), `ponytail/`, `codebase-memory`
+3. `~/.claude/skills/` — (kepano obsidian-skills)
+4. `~/.agents/skills/` — `open-code-review`, `codebase-memory`
+5. `.opencode/skills/` (per-project)
+
+### Canonical source: `E:\config_harmess\skills\` (22 dirs)
+`apple-design`, `arbiter-review`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `matt-pocock`, `memory-governance`, `pick-ui-library`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `worker-dispatch`, `writing-skills`.
+
+> **QUAN TRỌNG:** opencode **không đọc `skills.paths` trong config**. Nó chỉ quét các thư mục cố định ở trên.
+> Skill trong `E:\config_harmess\skills` muốn discover được thì phải tạo **directory junction**:
+> `C:\Users\trmin\.opencode\skills\<name>` → `E:\config_harmess\skills\<name>` (single source of truth, không copy/drift).
+
+### Cách dựng junction (khi cài lại máy)
+```powershell
+# Ví dụ cho huly, impeccable, apple-design, emil-design-eng, pick-ui-library, ui-ux-pro-max...
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Target "E:\config_harmess\skills\huly"
+```
+
+---
+
+## 8. Plugins
+
+Nguồn: `~/.config/opencode/plugins/` (5 file) + `package.json` deps.
+
+| Plugin | File | Chức năng |
+|---|---|---|
+| Agentmemory capture | `agentmemory-capture.ts` | Auto-capture mọi session → agentmemory server; inject memory context + instructions vào system prompt; `/recall` `/remember` |
+| AgentPet | `agentpet.js` (+ `plugin/agentpet.js`) | Pet/tracking (routing trigger) |
+| Checkpoint | `checkpoint.mjs` | Shadow checkpoint trước file-write/patch/terminal |
+| Claude-Mem | `claude-mem.js` | Memo/continuity (337KB, legacy) |
+| GK Hooks | `gk-hooks.js` | Hooks (gate) |
+
+`package.json` deps: `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` (github:obra/superpowers).
+
+**Agentmemory plugin chi tiết:**
+- Server: `http://localhost:3111`, viewer `http://localhost:3113`, SQLite tại `~/.agentmemory/`.
+- Tool surface: `memory_save`, `memory_recall`, `memory_smart_search`, `memory_sessions`, `memory_file_history`, `memory_lesson_save/recall`, `memory_governance_delete`, `memory_patterns`, `memory_consolidate`.
+- Routing: project knowledge scoped theo session cwd; global cho cross-project facts.
+- **PM/review feedback → lưu lesson ngay** bằng `memory_save`: content = bài học + context, concepts = 2-5 từ khóa, files, type = bug|pattern|preference; lesson phải tóm được **phòng tránh**.
+
+---
+
+## 9. MCP
+
+| Server | State | Dùng |
+|---|---|---|
+| CodeGraph | local code intelligence | Symbol/call graph, impact/affected-test discovery (`codegraph init` sau owner approve) |
+| Huly | qua skill `huly` (local, runtime secrets, xác nhận trước ghi) | Ticket/project Huly |
+| Jira | **DEFERRED** | — |
+| Browser Use MCP / CDP | **RETIRED** (2026-08-18) | thay bằng `openchamber_web` |
+
+Policy: MCP = capability infra, không phải install-all catalog. Mỗi server cần manifest, source reviewed, least privilege, `mcp test` sau cài. Disable sampling cho untrusted server.
+
+---
+
+## 10. OpenChamber
+
+Config: `C:\Users\trmin\.config\openchamber\`.
+- `settings.json` — theme `flexoki-{light,dark}`, desktop port `57123`, notifications bật (completion/error/question/subtask), projects list.
+- `agent-tool/openchamber-plugin.js` — expose 2 tools cho agent:
+  - **`openchamber`** — actions: `projects.list`, `models.list`, `session.*` (create/send/fork/status/messages), `schedule.*` (list/create/run/delete/toggle). Session dispatch trả về ngay; dùng `wait` + `session.messages` để đợi kết quả. Vận hành qua `OPENCHAMBER_AGENT_TOOL_URL` + `OPENCHAMBER_AGENT_TOOL_TOKEN`.
+  - **`openchamber_web`** — browser panel in-app (headed, live session đã login): `browser.open/snapshot/click/type/scroll/back/forward/inspect/capture/resize` (viewport mobile/tablet/desktop/fill). Dùng cho `ui-qa` verify.
+- `projects/` — 8 projects: `trmin` (C:\Users\trmin), `Nexora-Management-System`, `agentpet`, `html_loginFB`, `zed_dev`, `block-layout-group_1`, `NTL-repo`, `cellphones`.
+- `sessions-directories.json`, `discovered-apps.json`, `jwt-secret`, `ui-passkeys.json` (runtime).
+- **Scheduled tasks:** hiện tại **không có** (schedule.list = 0).
+- Recent models trong OpenChamber: `deepseek/deepseek-v4-flash`, `openai/gpt-5.6-sol`, `9router/cx/gpt-5.6-sol`, `xai/grok-4.6-high`, `openai/gpt-5.6-sol (medium)`.
+
+---
+
+## 11. Memory: Agentmemory + Obsidian
+
+```mermaid
+flowchart LR
+    S[Session] --> P[agentmemory-capture plugin]
+    P --> AM[Agentmemory SQLite + server :3111]
+    AM -->|inject context| SP[System prompt session sau]
+    F[PM/review feedback] --> L[memory_save lesson]
+    OK[Accepted knowledge] --> O[ObsidianMind vault - curated human layer]
+```
+
+- **Agentmemory** = raw automatic layer (mọi session, injection tự động).
+- **Obsidian** (`C:\Users\trmin\ObsidianMind`) = curated human layer — chỉ ghi khi có human approval, không bao giờ ghi secret/raw transcript.
+- Workflow file: `C:\Users\trmin\ObsidianMind\Workflow.md`, index: `_index.md`.
+- Vault skills (kepano): `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle` tại `~/.opencode/skills/obsidian-skills/skills/`.
+
+---
+
+## 12. Testing — Test theo tầng
+
+Nguồn: `E:\config_harmess\testing\README.md`. **TestBench retired** — worker tự self-check, arbiter verify.
+
+### Verification ladder (short-circuit, không phải pipeline)
+
+| Rung | Trigger | Stop condition |
+|---|---|---|
+| 1. Lint / typecheck | Luôn (rẻ nhất) | Block lỗi rẻ trước; không lint-sạch thì không chạy test |
+| 2. Diff-scoped test | Luôn khi có behavior đổi — test nhỏ nhất liên quan change | Không behavior → ghi `not-applicable`, không bịa test |
+| 3. Integration | Chỉ khi change vượt module/boundary (DB, API, cross-service) | Không vượt boundary → dừng |
+| 4. Full suite | **Chỉ 1 lần** tại release gate (pre-merge) | Không chạy mỗi commit/task |
+| E2E / race / load / stress | Opt-in, có lý do | Không default |
+
+Chạy tuần tự mặc định.
+
+### Evidence rules
+- Log là evidence — đọc log trước khi chạy lại; fail = tìm root cause, không retry mù.
+- Ghi chính xác command + pass/fail counts để reviewer verify coverage.
+- Không làm yếu test chỉ để CI xanh.
+- **Quota là tài nguyên** — short-circuit có chủ đích; retry phải có root cause, không phải hy vọng.
+
+### Test harness repo (`E:\config_harmess`)
+- `python tools/validate-harness.py` — validate structure/frontmatter/references + secret-pattern scan.
+- `python -m unittest discover -s tests -v` — contract tests (`test_operating_guide_contract.py`, `test_cross_pr_review_contract.py`, `test_grok_worker_dispatch.py`, `test_forge_runtime_contract.py`, `test_review_feedback_memory.py`, ...).
+- `tools/verify_cross_review_profile.py` — preflight runtime cho cross-review.
+
+### Test các layer (theo tầng cho production app)
+Worker tự quyết rung theo trigger ở trên — không chạy full suite khi chỉ sửa một chỗ. UI: deterministic Playwright/a11y/component/E2E + browser evidence từ `ui-qa` (chỉ bổ sung, không thay source requirement).
+
+---
+
+## 13. GitHub account routing
+
+| Repo | SSH alias | GitHub CLI | Profile |
+|---|---|---|---|
+| `E:\Nexora_system\Nexora-Management-System` | `github-nexora` | `gh-nexora` | — |
+| `E:\NTL-repo` | `github-ntl` | `gh-ntl` | `DinhNguyenNhatTung` |
+
+- **Không** đổi `user.name`/`user.email`/SSH remote local của 2 repo này.
+- **Không** dùng `gh auth switch` (đổi global state) — dùng alias `gh-nexora`/`gh-ntl`.
+
+---
+
+## 14. Quy trình tái lập máy
+
+> **Trước khi cài lại máy:** `E:\config_harmess` hiện **chưa có git remote** — đây là repo quan trọng nhất, phải backup (git bundle / remote mới / copy sang ổ khác / đám mây) trước khi mất máy.
+
+### Bước 1 — Backup trước khi cài lại
+```powershell
+# Các thứ cần giữ:
+#  - E:\config_harmess            (repo tài liệu nguồn — QUAN TRỌNG NHẤT)
+#  - C:\Users\trmin\.config\opencode\   (opencode.json, agent/, commands/, plugins/, AGENTS.md, package.json)
+#  - C:\Users\trmin\.opencode\           (skills junctions + agents)
+#  - C:\Users\trmin\.local\share\opencode\auth.json   (OAuth/API keys)
+#  - C:\Users\trmin\.config\openchamber\
+#  - C:\Users\trmin\.agentmemory\        (data memory)
+#  - C:\Users\trmin\ObsidianMind\
+#  - C:\Users\trmin\.claude\             (nếu dùng)
+#  - C:\Users\trmin\.agents\skills\
+#  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
+#  - .env của agentmemory (OPENAI_API_KEY) tại ~/.agentmemory/.env
+```
+
+### Bước 2 — Cài phần mềm nền
+1. Windows + Git (Git-Bash) + Node.js LTS + Python (cho tools python).
+2. `npm i -g opencode` (bản dùng với `@opencode-ai/plugin` 1.14.x).
+3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
+4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
+5. `9router` proxy (`npm i -g 9router@latest`) — nếu muốn dùng luna-ops/OCR.
+6. Claude Code (`~/.claude`), OCR CLI (`ocr`), Open Design app (`E:\opendesign`).
+
+### Bước 3 — Phục hồi config
+1. Copy nguyên `E:\config_harmess`, `~/.config/opencode`, `~/.opencode`, `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
+2. `npm i` trong `~/.config/opencode` (deps: @opencode-ai/plugin, opencode-warp, superpowers).
+3. **Dựng lại junction skills** (xem [mục 7](#7-skills--repo-cài-skills)):
+   `~/.opencode/skills/<name>` → `E:\config_harmess\skills\<name>` cho từng skill cần discover.
+4. Xác nhận `opencode.json` provider đúng (openai/xai/9router) — đối chiếu [mục 3](#3-providers--models).
+5. Verify auth: `~/.local/share/opencode/auth.json` (hoặc `opencode auth login` lại cho openai/xai).
+
+### Bước 4 — Kiểm tra hoạt động
+1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `openai/gpt-5.6-sol`.
+2. Chạy sync agents nếu cần: `powershell -File E:\config_harmess\tools\sync-agents.ps1 -DryRun` rồi thật.
+3. Test memory: `/recall test` → agentmemory :3111 phải trả context.
+4. Test OpenChamber: mở project, snapshot browser panel.
+5. Test harness: `python tools/validate-harness.py`; `python -m unittest discover -s tests -v` trong `E:\config_harmess`.
+6. Test GitHub routing: `ssh -T git@github.com` theo từng alias; `gh-nexora auth status`, `gh-ntl auth status`.
+
+---
+
+## 15. Cookbook lệnh kiểm tra
+
+```bash
+# Harness trạng thái
+git -C E:/config_harmess status --short --branch
+git -C E:/config_harmess worktree list
+python E:/config_harmess/tools/validate-harness.py
+cd E:/config_harmess && python -m unittest discover -s tests -v
+
+# Agent config
+Get-ChildItem "$env:USERPROFILE\.config\opencode\agent" -Filter *.md   # 17 agents
+Select-String -Path "$env:USERPROFILE\.config\opencode\agent\*.md" -Pattern '^model:'
+
+# Sync agents harness -> live
+powershell -File E:\config_harmess\tools\sync-agents.ps1 -DryRun
+
+# Runtime services
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3111,3113,20128,57123
+# agentmemory: 3111 (server), 3113 (viewer); OpenChamber: 57123; 9router: 20128
+
+# OpenChamber từ agent
+#  - openchamber session.list / session.status / session.messages
+#  - openchamber models.list / projects.list / schedule.list
+
+# Auth
+Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
+```
+
+---
+
+## 16. Troubleshooting
+
+| Triệu chứng | Kiểm tra | Hành động |
+|---|---|---|
+| Agent vẫn hiện 9router | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
+| Luna-ops lỗi auth/quota | Port `20128` (9router) có chạy không | Bật 9router proxy; lỗi provider = blocker, không fallback |
+| Skill không discover được | Đã tạo junction `~/.opencode/skills/<name>` chưa | Tạo junction; opencode không đọc `skills.paths` |
+| Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |
+| OpenChamber tool lỗi "url is required" | Gọi action đúng schema, params trong `parameters` | Truyền đủ param; dùng `session.status` + `wait` khi cần kết quả |
+| Grok worker fail | Ghi lại provider error | Blocker sau 1 retry cùng tier; không thay model khác |
+| Repo git không remote | `git remote -v` | Thêm remote/backup để không mất config_harmess |
+
+---
+
+## Phụ lục: Cây thư mục `E:\config_harmess`
+
+```
+E:\config_harmess\
+├── agents\            # 17 agent contracts: 12 doc-contract (canonical rich) + 5 loadable (worker*, ui-qa)
+├── workflows\         # 11 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, pr-review-learning, recall, remember, continuous-learning-usage)
+├── rules\             # core.md, security.md, working-principles.md
+├── skills\            # 22 skill dirs (impeccable, huly, matt-pocock, forge-fullstack, ui-ux-pro-max junction targets...)
+├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
+├── tools\             # validate-harness.py, sync-agents.ps1, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, grok_worker_dispatch.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
+├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
+├── testing\           # README (verification ladder)
+├── tests\             # contract tests (unittest)
+├── security\ review\ memory\ obsidian\ plans\ sources\ backups\
+├── REINSTALL-SETUP.md  # tài liệu này
+├── README.md / CONFIG-INVENTORY.md / OPERATING-GUIDE.md
+```

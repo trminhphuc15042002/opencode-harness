@@ -7,14 +7,14 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge runs on `cx/gpt-5.6-sol` (base) as coordinator. It dispatches:
-- **Planning + brainstorm**: `brainstorm` (`cx/gpt-5.6-sol`) — low effort for easy tasks, medium for medium-hard
-- **Context**: `context-explorer` (`cx/gpt-5.6-luna (variant high)`) — read-only, no coding
-- **Docs**: `doc-writer` (`cx/gpt-5.6-luna (variant high)`) — long-form documentation
-- **Implementation**: `worker*` (`gcli/grok-4.6-*`) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`cx/gpt-5.6-sol (medium)`) — independent verdict + evidence verification; `sentinel` (`cx/gpt-5.6-sol (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
-- **UI/UX**: `ux-ui` (`cx/gpt-5.6-sol (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
-- **Mechanical**: `luna-ops` (`ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
+Forge runs on `openai/gpt-5.6-sol` (base) as coordinator. It dispatches:
+- **Planning + brainstorm**: `brainstorm` (`openai/gpt-5.6-sol`) — low effort for easy tasks, medium for medium-hard
+- **Context**: `context-explorer` (`openai/gpt-5.6-luna (variant high)`) — read-only, no coding
+- **Docs**: `doc-writer` (`openai/gpt-5.6-luna (variant high)`) — long-form documentation
+- **Implementation**: `worker*` (`xai/grok-4.6-*`) — effort per subtask coupling, changed files, debugging/test burden
+- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`openai/gpt-5.6-sol (medium)`) — independent verdict + evidence verification; `sentinel` (`openai/gpt-5.6-sol (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`openai/gpt-5.6-sol (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Mechanical**: `luna-ops` (`9router/ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it (testbench retired — no separate test-evidence subagent)
 
 `brain-sol*` is removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture decisions to `sentinel` or to human.
@@ -60,14 +60,15 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 | Ticket Huly/Jira, worktree, risk classification, planner/worker separated, multi-evaluator | **Forge** |
 | Small-medium self-managed: idea → spec → tickets → implement → review in one flow, local markdown tickets | **Matt** |
 | FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
-| Mechanical docs/Git/PR prep | **Luna Ops** (`ds/deepseek-v4-flash`) from both |
+| Mechanical docs/Git/PR prep | **Luna Ops** (`9router/ds/deepseek-v4-flash`) from both |
 
 Both share infrastructure: worker `grok-4.6-*`, review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `luna-ops`. `reviewer` and `testbench` are disabled (redundant — arbiter absorbs deep review and evidence verification).
 
 ## Luna operations lane
 
-`luna-ops` (`ds/deepseek-v4-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
+`luna-ops` (`9router/ds/deepseek-v4-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
 ## No fallback worker
 
 Provider/worker failure is a reported blocker. No automatic or temporary fallback worker is configured or allowed. A Grok/provider failure is reported as a blocker; it does not authorize another maker model.
+

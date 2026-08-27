@@ -22,7 +22,7 @@ Matt runs the [matt-pocock engineering workflow](https://github.com/mattpocock/s
 
 Matt never writes production code directly. It:
 - builds the plan, acceptance and task briefs itself;
-- dispatches implementation to `worker-low|medium|high` (`gcli/grok-4.6-*`) chosen by implementation coupling, changed files, debugging and test burden;
+- dispatches implementation to `worker-low|medium|high` (`xai/grok-4.6-*`) chosen by implementation coupling, changed files, debugging and test burden;
 - returns worker output for review; it does not silently accept a worker's `done` without verification.
 
 Trivial edits with no coupling may be made inline, but any non-trivial code, testcase or behavior change goes through a Grok worker.
@@ -31,15 +31,15 @@ Trivial edits with no coupling may be made inline, but any non-trivial code, tes
 
 | Lane | Route | Model |
 |---|---|---|
-| Brain: planning/thinking/brainstorm/spec/plan | `brainstorm` | `cx/gpt-5.6-sol (medium)` |
-| Context gathering / codebase exploration | `context-explorer` | `cx/gpt-5.6-luna (variant high)` |
-| Documentation / specs / ADRs | `doc-writer` | `cx/gpt-5.6-luna (variant high)` |
-| Deep code review + independent verdict | `arbiter` | `cx/gpt-5.6-sol (medium)` |
-| Implementation / coding / testcase writing | `worker-low|medium|high` | `gcli/grok-4.6-*` |
-| Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `luna-ops` | `ds/deepseek-v4-flash` |
-| Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `cx/gpt-5.6-sol (medium)` |
-| UI/UX design (brief) | `ux-ui` | `cx/gpt-5.6-sol (medium)` |
-| UI/UX implementation | `worker-low|medium|high` | `gcli/grok-4.6-*` |
+| Brain: planning/thinking/brainstorm/spec/plan | `brainstorm` | `openai/gpt-5.6-sol (medium)` |
+| Context gathering / codebase exploration | `context-explorer` | `openai/gpt-5.6-luna (variant high)` |
+| Documentation / specs / ADRs | `doc-writer` | `openai/gpt-5.6-luna (variant high)` |
+| Deep code review + independent verdict | `arbiter` | `openai/gpt-5.6-sol (medium)` |
+| Implementation / coding / testcase writing | `worker-low|medium|high` | `xai/grok-4.6-*` |
+| Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `luna-ops` | `9router/ds/deepseek-v4-flash` |
+| Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `openai/gpt-5.6-sol (medium)` |
+| UI/UX design (brief) | `ux-ui` | `openai/gpt-5.6-sol (medium)` |
+| UI/UX implementation | `worker-low|medium|high` | `xai/grok-4.6-*` |
 
 Rules:
 - `brain-sol*` removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture risks to `sentinel` or human.
@@ -73,3 +73,5 @@ Default: no capability is loaded unless the task needs it. This keeps dispatch l
 - Matt never self-certifies: completion requires deterministic evidence and an independent verdict (arbiter / sentinel as applicable). Worker self-checks tests; arbiter verifies the evidence.
 - No secrets in Markdown, Git, briefs or handoffs.
 - Harness rules (`rules/core.md`, `rules/security.md`, `rules/working-principles.md`) outrank this contract where they conflict.
+
+

@@ -1,4 +1,4 @@
-# Ticket → Isolated Durable Worktree (Hermes session CWD)
+﻿# Ticket ΓåÆ Isolated Durable Worktree (Hermes session CWD)
 
 1. Capture ticket ID, title, URL, owner and acceptance criteria in the task brief.
 2. Confirm a clean repository and a safe base branch.
@@ -7,7 +7,7 @@
    optional: `--activate-project` only when you intentionally want `hermes project use`).
 4. Open one or more Hermes sessions with **CWD = printed `SESSION_CWD`** (the ticket worktree).
    Multiple sessions may share the same ticket worktree/branch.
-5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning):
+5. **Session intake ΓÇö retrieve relevant lessons** (context only, not fine-tuning):
    ```bash
    python tools/retrieve-review-lessons.py --project <repo-or-project> --query "<ticket title/goal>" --limit 10
    ```
@@ -41,3 +41,4 @@ Hermes Project (optional): hermes project add-folder <project> <worktree> --labe
 
 Stop when identity/base is ambiguous, base checkout is dirty, or branch/worktree already exists.
 Dry-run (`--dry-run`) prints `SESSION_CWD` / `BRANCH` / `PROJECT` metadata and mutates nothing.
+

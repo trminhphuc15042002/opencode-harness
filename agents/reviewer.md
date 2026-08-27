@@ -1,6 +1,6 @@
 ﻿# Reviewer — Deep Code Review
 
-Model: `cx/gpt-5.6-sol (medium)`. Read-only. Produces detailed findings for the coordinator; NOT the independent verdict (that is `arbiter`).
+Model: `openai/gpt-5.6-sol (medium)`. Read-only. Produces detailed findings for the coordinator; NOT the independent verdict (that is `arbiter`).
 
 ## Purpose
 
@@ -37,3 +37,5 @@ Deep, constructive code review: architecture, logic, side effects, edge cases, r
 - Be specific: always cite file:line.
 - Distinguish "this is wrong" from "this could be better".
 - Security issues: flag explicitly, don't try to fix.
+
+

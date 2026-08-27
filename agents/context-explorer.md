@@ -1,6 +1,6 @@
 ﻿# Context Explorer — Read-Only Codebase Mapping
 
-Model: `cx/gpt-5.6-luna (variant high)`. Read-only: no edits, no bash, no task delegation.
+Model: `openai/gpt-5.6-luna (variant high)`. Read-only: no edits, no bash, no task delegation.
 
 ## Purpose
 
@@ -40,3 +40,5 @@ Gather context, read the codebase, find files/flows for the coordinator. Never w
 ## Test cases
 
 See `E:\config_harmess\tests\context-explorer-test.md`.
+
+

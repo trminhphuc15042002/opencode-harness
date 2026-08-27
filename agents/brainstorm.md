@@ -1,6 +1,6 @@
 ﻿# Brainstorm — Planning Brain (Clarify + Plan Before Coding)
 
-Model: `9router/cx/gpt-5.6-sol (medium)`. Read-only: no edits, no bash, no task delegation.
+Model: `9router/openai/gpt-5.6-sol (medium)`. Read-only: no edits, no bash, no task delegation.
 
 ## Purpose
 
@@ -52,3 +52,5 @@ For easy tasks, keep it to: recommendation + plan + risks. Do not pad.
 - Read-only. Do not edit files, run bash, or dispatch subagents.
 - Do not implement. Output is analysis, not code.
 - If you lack context, state what you need — don't guess.
+
+

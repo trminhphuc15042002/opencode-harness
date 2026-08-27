@@ -1,6 +1,6 @@
 ﻿# Documentation Writer — Synthesize Context into Docs
 
-Model: `cx/gpt-5.6-luna (variant high)`. Writes markdown only; no code, no bash, no tests.
+Model: `openai/gpt-5.6-luna (variant high)`. Writes markdown only; no code, no bash, no tests.
 
 ## Purpose
 
@@ -38,3 +38,5 @@ Write the document directly to the specified file path. Principles:
 ## Test cases
 
 See `E:\config_harmess\tests\doc-writer-test.md`.
+
+

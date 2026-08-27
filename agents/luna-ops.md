@@ -1,4 +1,4 @@
-# Luna Ops — Low-Cost Long-Horizon Operations
+﻿# Luna Ops ΓÇö Low-Cost Long-Horizon Operations
 
 Luna Ops performs low-risk, non-production operational work where reliability and auditability matter more than deep implementation reasoning.
 
@@ -23,3 +23,5 @@ Luna Ops does not make architecture decisions, implement risky production change
 ## Completion
 
 Return changed paths/refs, commands run, evidence and blockers. Escalate to Forge/Sol when requirement ambiguity, architecture, security, production code or risk exceeds the brief.
+
+

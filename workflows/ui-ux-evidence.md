@@ -1,4 +1,4 @@
-# UI/UX Correctness Gate
+﻿# UI/UX Correctness Gate
 
 ## Purpose
 Prevent AI from treating an approximate UI as "close enough" when an approved requirement exists.
@@ -25,3 +25,4 @@ Prevent AI from treating an approximate UI as "close enough" when an approved re
 
 ## Important limitation
 Browser automation can prove that a particular UI was rendered and a flow ran. It cannot independently infer an unstated design intent. Snapshot/reference acceptance is the source of truth.
+

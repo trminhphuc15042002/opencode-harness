@@ -4,25 +4,25 @@ Forge owns intake, risk classification, dispatch, binary checklist + arbiter loo
 
 ## Routing
 
-Forge runs on `cx/gpt-5.6-sol` (base). It dispatches work to specialized subagents:
+Forge runs on `openai/gpt-5.6-sol` (base). It dispatches work to specialized subagents:
 
 | Role | Subagent | Model | When |
 |---|---|---|---|
-| Gather context, read codebase, find files/flows | `context-explorer` | `cx/gpt-5.6-luna (variant high)` | Unknown codebase, before any plan/edit |
-| Clarify requirements + plan (easy) | `brainstorm` (low effort) | `cx/gpt-5.6-sol (low)` | Well-scoped, straightforward analysis |
-| Clarify requirements + plan (medium+) | `brainstorm` | `cx/gpt-5.6-sol (medium)` | Ambiguous requirements, moderate-hard architecture, coupling, risk |
-| Write specs, ADRs, docs, handoffs | `doc-writer` | `cx/gpt-5.6-luna (variant high)` | Long-form documentation output |
-| Implement (trivial) | `worker` | `gcli/grok-4.6` | Single-file, low coupling |
-| Implement (standard) | `worker-low` | `gcli/grok-4.6-low` | Few files, clear spec |
-| Implement (moderate) | `worker-medium` | `gcli/grok-4.6-medium` | Multi-file, moderate coupling |
-| Implement (hard/critical) | `worker-high` | `gcli/grok-4.6-high` | High coupling, debugging burden, security |
-| Independent verdict + evidence verification | `arbiter` | `cx/gpt-5.6-sol (medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
-| Security review | `sentinel` | `cx/gpt-5.6-sol (medium)` | Auth, secrets, PII, migration, untrusted input |
-| UI/UX design (brief) | `ux-ui` | `cx/gpt-5.6-sol (medium)` | FE/UI design, tokens, component briefs |
-| UI/UX implementation | `worker-*` | `gcli/grok-4.6-*` | Code from ux-ui brief, effort per complexity |
-| UI visual/interaction verification | `ui-qa` | `cx/gpt-5.6-sol` | Screenshots, visual evidence |
-| Git/docs/PR/worktree mechanical | `luna-ops` | `ds/deepseek-v4-flash` | Low-risk mechanical ops |
-| Cross-PR review | `cross-review` | `cx/gpt-5.6-sol` | Pinned Git range review |
+| Gather context, read codebase, find files/flows | `context-explorer` | `openai/gpt-5.6-luna (variant high)` | Unknown codebase, before any plan/edit |
+| Clarify requirements + plan (easy) | `brainstorm` (low effort) | `openai/gpt-5.6-sol (low)` | Well-scoped, straightforward analysis |
+| Clarify requirements + plan (medium+) | `brainstorm` | `openai/gpt-5.6-sol (medium)` | Ambiguous requirements, moderate-hard architecture, coupling, risk |
+| Write specs, ADRs, docs, handoffs | `doc-writer` | `openai/gpt-5.6-luna (variant high)` | Long-form documentation output |
+| Implement (trivial) | `worker` | `xai/grok-4.6` | Single-file, low coupling |
+| Implement (standard) | `worker-low` | `xai/grok-4.6-low` | Few files, clear spec |
+| Implement (moderate) | `worker-medium` | `xai/grok-4.6-medium` | Multi-file, moderate coupling |
+| Implement (hard/critical) | `worker-high` | `xai/grok-4.6-high` | High coupling, debugging burden, security |
+| Independent verdict + evidence verification | `arbiter` | `openai/gpt-5.6-sol (medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
+| Security review | `sentinel` | `openai/gpt-5.6-sol (medium)` | Auth, secrets, PII, migration, untrusted input |
+| UI/UX design (brief) | `ux-ui` | `openai/gpt-5.6-sol (medium)` | FE/UI design, tokens, component briefs |
+| UI/UX implementation | `worker-*` | `xai/grok-4.6-*` | Code from ux-ui brief, effort per complexity |
+| UI visual/interaction verification | `ui-qa` | `openai/gpt-5.6-sol` | Screenshots, visual evidence |
+| Git/docs/PR/worktree mechanical | `luna-ops` | `9router/ds/deepseek-v4-flash` | Low-risk mechanical ops |
+| Cross-PR review | `cross-review` | `openai/gpt-5.6-sol` | Pinned Git range review |
 
 ## Binary checklist + arbiter loop
 
@@ -68,3 +68,5 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 - Luna-ops is mechanical only. No architecture, no merge, no production changes.
 - `brain-sol*` removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/risk decisions to sentinel; escalate to human if beyond sentinel scope.
 - Large ticket/task → dispatch `brainstorm` to **decompose into subtasks BEFORE spec/worker**. Plan and spec ONE subtask at a time; never one long plan for the whole task (that loops on plan/spec edits and burns quota). Each subtask has its own brief + checklist.
+
+
