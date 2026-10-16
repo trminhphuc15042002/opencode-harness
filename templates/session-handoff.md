@@ -41,4 +41,4 @@
 1. Read this handoff as context, not proof of completion.
 2. Verify CWD/worktree, branch, HEAD and `git status` independently.
 3. Re-run any required targeted evidence before making a completion claim.
-4. Keep raw review/transcript outside durable memory and Obsidian.
+4. Keep raw review/transcript outside durable memory and OpenChamber Notes.

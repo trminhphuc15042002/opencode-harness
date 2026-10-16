@@ -14,7 +14,7 @@ Push alone does **not** create a lesson. Review evidence exists only after a PR/
 7. **Capture candidate** — `tools/capture-review-feedback.py` → learning-card Markdown under `memory/candidates/review-feedback/`.
 8. **Decision** — reviewer/owner approves, rejects, or asks for more evidence.
 9. **Promote** — `tools/promote-review-lesson.py` with named approver + fix verification.
-10. **Optional Obsidian** — concise cross-project note only with `--human-approved`.
+10. **Optional OpenChamber Note** — concise cross-project note, written by hand after human approval.
 
 ## Commands
 
@@ -35,7 +35,7 @@ python tools/promote-review-lesson.py \
 | Missing tests | Regression test |
 | Secret file committed | `.gitignore` + secret scan + rotate |
 | Repeated project convention | Project rule / `AGENTS.md` |
-| Cross-project pattern | Accepted lesson + optional Obsidian note |
+| Cross-project pattern | Accepted lesson + optional OpenChamber Note |
 
 ## Learning card
 

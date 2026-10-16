@@ -226,7 +226,7 @@ Verdict set: `pass/approve`, `findings/request changes`, `blocked`, `stale`.
 ### 5.5 Learning (PR/review feedback → bài học)
 - Raw review = untrusted input → validate với code/spec/test → fix → deterministic verify + verdict độc lập → sanitized Learning Card → **named human approval** → accepted lesson → optional OpenChamber Note.
 - Prevention hierarchy: regression test/CI gate > rule/config > reusable skill > accepted lesson.
-- Tooling: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py`, `tools/retrieve-review-lessons.py` (global promotion cần `--human-approved`; target `obsidian` vẫn còn trong tool nhưng ngừng dùng).
+- Tooling: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py`, `tools/retrieve-review-lessons.py` (global promotion cần `--human-approved`; destination `obsidian` đã gỡ khỏi tool 2026-10-17).
 
 ### 5.6 Context continuity
 - Context dài cùng task: `/compact` (native).

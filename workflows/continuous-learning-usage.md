@@ -157,28 +157,27 @@ python E:/config_harmess/tools/promote-review-lesson.py \
   --harness-root E:/config_harmess
 ```
 
-`--dry-run` chạy **cùng** pipeline validate (candidate under `memory/candidates/`, secret scan, human-approval theo meta/destination, path Obsidian, no-overwrite accepted/Obsidian, frontmatter scalar control) nhưng **không** ghi file durable.
+`--dry-run` chạy **cùng** pipeline validate (candidate under `memory/candidates/`, secret scan, human-approval theo meta/destination, no-overwrite accepted, frontmatter scalar control) nhưng **không** ghi file durable.
 
-Global hoặc Obsidian chỉ sau explicit human approval và path containment:
+Global chỉ sau explicit human approval:
 
 ```bash
 python E:/config_harmess/tools/promote-review-lesson.py \
   --candidate <CANDIDATE.md> \
   --approver "<human-name>" \
   --fix-verification "<evidence>" \
-  --destination obsidian \
+  --destination global \
   --human-approved \
-  --obsidian-lessons-dir C:/Users/trmin/ObsidianMind/Forge/Lessons \
-  --allowed-obsidian-root C:/Users/trmin/ObsidianMind \
   --harness-root E:/config_harmess
 ```
 
 Lưu ý gates:
 
-- `scope=global` hoặc `proposed_target=global_rule` **hoặc** destination `obsidian`/`global` → bắt buộc `--human-approved` (kể cả khi `--destination accepted`).
-- Refuse overwrite accepted lesson **và** Obsidian note path đã tồn tại.
-- Mọi scalar frontmatter Obsidian/accepted reject control/CR/LF (chống YAML injection) rồi YAML-escape.
-- Validate mọi gate trước khi ghi; rollback accepted nếu Obsidian write thất bại.
+- `scope=global` hoặc `proposed_target=global_rule` **hoặc** destination `global` → bắt buộc `--human-approved` (kể cả khi `--destination accepted`).
+- Refuse overwrite accepted lesson đã tồn tại.
+- Mọi scalar frontmatter accepted reject control/CR/LF (chống YAML injection) rồi YAML-escape.
+- Validate mọi gate trước khi ghi.
+- Destination `obsidian` đã gỡ (2026-10-17). Note cross-project cho người đọc → OpenChamber Notes, ghi thủ công sau khi lesson được accept.
 
 Promotion phải fail closed.
 
@@ -191,7 +190,6 @@ regression test / CI gate
   > project rule / config / .gitignore
   > reusable skill
   > accepted lesson
-  > Obsidian summary
 ```
 
 Ví dụ finding “đã đưa secret vào Git” phải dẫn tới rotate/revoke nếu cần, `.gitignore`, secret scan/pre-commit/CI và Sentinel rule. Một note “đừng làm lại” là chưa đủ.
@@ -219,7 +217,7 @@ Cờ hỗ trợ thêm:
 
 Hành vi ranking: ưu tiên match `project`, cộng điểm `domain`/`tags` overlap và token overlap với `--query`; lesson `scope=global` có thể lọt yếu khi query khớp dù khác project. Output text in `TITLE=`, `PROJECT=`, `SCOPE=`, `FINGERPRINT=`, `PATH=`, `LESSON=`, `PREVENTION=` (cắt ngắn).
 
-Đọc kết quả `LESSON=` và `PREVENTION=` trước khi plan/dispatch; nếu cần lưu local preflight context thì ghi thủ công vào `<WORKTREE>/.forge/relevant-lessons.md`, vốn được local-ignore. Project rule/test hiện hành luôn thắng global/Obsidian summary khi có conflict.
+Đọc kết quả `LESSON=` và `PREVENTION=` trước khi plan/dispatch; nếu cần lưu local preflight context thì ghi thủ công vào `<WORKTREE>/.forge/relevant-lessons.md`, vốn được local-ignore. Project rule/test hiện hành luôn thắng global lesson khi có conflict.
 
 ```text
 Ticket intake
@@ -254,7 +252,7 @@ review finding → fix → reviewer accept → project-scoped card
 ```text
 2+ verified occurrences → dedupe/root-cause synthesis
 → domain/global candidate → human approval
-→ reusable skill + concise Obsidian note
+→ reusable skill + concise OpenChamber Note
 ```
 
 ## 7. Revalidation và cleanup

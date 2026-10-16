@@ -227,11 +227,8 @@ class PromoteTests(unittest.TestCase):
         self.harness = self.tmp / "harness"
         self.candidates = self.harness / "memory" / "candidates" / "review-feedback"
         self.accepted = self.harness / "memory" / "accepted"
-        self.obsidian_root = self.tmp / "ObsidianMind"
-        self.obsidian = self.obsidian_root / "Forge" / "Lessons"
         self.candidates.mkdir(parents=True)
         self.accepted.mkdir(parents=True)
-        self.obsidian.mkdir(parents=True)
         captured = capture_review_feedback(
             _valid_payload(scope="project"),
             harness_root=self.harness,
@@ -286,18 +283,7 @@ class PromoteTests(unittest.TestCase):
         ):
             self.assertIn(heading, text)
 
-    def test_global_or_obsidian_requires_human_approved_flag(self):
-        with self.assertRaises(PromoteError):
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="bob",
-                fix_verification="verified",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=self.obsidian,
-                human_approved=False,
-                allowed_obsidian_root=self.obsidian_root,
-            )
+    def test_global_destination_requires_human_approved_flag(self):
         with self.assertRaises(PromoteError):
             promote_review_lesson(
                 candidate_path=self.candidate_path,
@@ -307,6 +293,19 @@ class PromoteTests(unittest.TestCase):
                 destination="global",
                 human_approved=False,
             )
+
+    def test_obsidian_destination_no_longer_supported(self):
+        with self.assertRaises(PromoteError) as ctx:
+            promote_review_lesson(
+                candidate_path=self.candidate_path,
+                approver="bob",
+                fix_verification="verified",
+                harness_root=self.harness,
+                destination="obsidian",
+                human_approved=True,
+            )
+        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
+        self.assertEqual(list(self.accepted.glob("*.md")), [])
 
     def test_global_scope_candidate_requires_human_approved_even_for_accepted(self):
         """Blocking: scope/global_rule must not bypass via destination=accepted."""
@@ -359,89 +358,6 @@ class PromoteTests(unittest.TestCase):
                 destination="accepted",
                 human_approved=False,
             )
-
-    def test_obsidian_note_is_concise_and_excludes_raw_review(self):
-        raw_phrase = "Please add unit tests covering the new path before merge."
-        result = promote_review_lesson(
-            candidate_path=self.candidate_path,
-            approver="carol",
-            fix_verification="CI green + arbiter pass",
-            harness_root=self.harness,
-            destination="obsidian",
-            obsidian_lessons_dir=self.obsidian,
-            human_approved=True,
-            allowed_obsidian_root=self.obsidian_root,
-        )
-        note = Path(result["obsidian_path"])
-        self.assertTrue(note.is_file())
-        text = note.read_text(encoding="utf-8")
-        self.assertIn("Require test evidence before done", text)
-        self.assertIn("Do not claim done without automated test evidence.", text)
-        self.assertNotIn(raw_phrase, text)
-        self.assertNotIn("source_comments", text.lower())
-        self.assertNotIn("## Source", text)
-        self.assertLessEqual(len(text.splitlines()), 40)
-        self.assertLessEqual(len(text), 2500)
-        self.assertTrue(Path(result["accepted_path"]).is_file())
-
-    def test_obsidian_refuses_path_outside_configured_root(self):
-        outside = self.tmp / "elsewhere"
-        outside.mkdir()
-        with self.assertRaises(PromoteError) as ctx:
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="carol",
-                fix_verification="ok",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=outside,
-                human_approved=True,
-                allowed_obsidian_root=self.obsidian_root,
-            )
-        self.assertEqual(ctx.exception.code, PATH_REJECTED)
-        self.assertEqual(list(self.accepted.glob("*.md")), [])
-
-    def test_obsidian_constrained_by_default_root_without_optional_flag(self):
-        """Writes must stay under default vault root even when flag omitted."""
-        outside = self.tmp / "not-the-vault" / "Lessons"
-        outside.mkdir(parents=True)
-        with self.assertRaises(PromoteError) as ctx:
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="carol",
-                fix_verification="ok",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=outside,
-                human_approved=True,
-                # intentionally omit allowed_obsidian_root — default must still gate
-                default_obsidian_root=self.obsidian_root,
-            )
-        self.assertEqual(ctx.exception.code, PATH_REJECTED)
-        self.assertEqual(list(self.accepted.glob("*.md")), [])
-
-    def test_failed_obsidian_promotion_leaves_no_accepted_artifact(self):
-        """Blocking: non-atomic write must not leave accepted on Obsidian failure."""
-        # Point lessons dir at a file path so mkdir/write fails after validation edge
-        # Use invalid parent that is under allowed root but cannot be created as dir
-        # because a file occupies the path.
-        blocker = self.obsidian_root / "Forge"
-        if blocker.is_dir():
-            shutil.rmtree(blocker)
-        blocker.write_text("not-a-dir", encoding="utf-8")
-        lessons = blocker / "Lessons"
-        with self.assertRaises((PromoteError, OSError)):
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="carol",
-                fix_verification="ok",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=lessons,
-                human_approved=True,
-                allowed_obsidian_root=self.obsidian_root,
-            )
-        self.assertEqual(list(self.accepted.glob("*.md")), [])
 
     def test_candidate_must_live_under_memory_candidates(self):
         outsider = self.harness / "memory" / "accepted" / "sneaky-candidate.md"
@@ -548,7 +464,7 @@ class PromoteTests(unittest.TestCase):
         out.write_text(patched, encoding="utf-8")
         return out
 
-    def test_obsidian_frontmatter_rejects_newline_injection(self):
+    def test_accepted_frontmatter_rejects_newline_injection(self):
         """Blocking: FM scalars must not inject extra YAML keys via CR/LF."""
         cand = self._candidate_with_meta_override(
             project="cfg\ncsrf: injected",
@@ -560,86 +476,10 @@ class PromoteTests(unittest.TestCase):
                 approver="carol",
                 fix_verification="verified",
                 harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=self.obsidian,
-                human_approved=True,
-                allowed_obsidian_root=self.obsidian_root,
+                destination="accepted",
             )
         self.assertIn(ctx.exception.code, {PROMOTE_GATE, PATH_REJECTED})
-        self.assertEqual(list(self.obsidian.glob("*.md")), [])
         self.assertEqual(list(self.accepted.glob("*.md")), [])
-
-    def test_obsidian_rendered_frontmatter_escapes_special_scalars(self):
-        """Even special (non-control) scalars must be YAML-safe in Obsidian FM."""
-        from review_feedback import _render_obsidian_note
-
-        note = _render_obsidian_note(
-            title="Title: with colon",
-            correction="body text",
-            scope="project",
-            project="cfg#hash",
-            ticket="T-1",
-            owner="owner@example.com",
-            expiry="2027-07-31",
-            fingerprint="deadbeefdeadbeef",
-            prevention="pin deps",
-        )
-        # Frontmatter block between first two --- lines
-        parts = note.split("---")
-        self.assertGreaterEqual(len(parts), 3)
-        fm = parts[1]
-        # No unquoted breakout: each logical key once, no injected sibling keys
-        fm_lines = [ln for ln in fm.strip().splitlines() if ln.strip()]
-        keys = [ln.split(":", 1)[0].strip() for ln in fm_lines]
-        self.assertEqual(keys.count("project"), 1)
-        self.assertEqual(keys.count("owner"), 1)
-        self.assertNotIn("csrf", keys)
-        self.assertNotIn("aliases", keys)
-        # Special chars must be quoted/escaped, not raw breakout
-        self.assertTrue(
-            any("cfg#hash" in ln or '"cfg#hash"' in ln or "cfg#hash" in ln for ln in fm_lines)
-        )
-        project_line = next(ln for ln in fm_lines if ln.startswith("project:"))
-        self.assertTrue(
-            project_line.startswith('project: "') or project_line.startswith("project: '")
-            or "#" not in project_line.split(":", 1)[1]
-            or project_line == 'project: "cfg#hash"'
-            or '"cfg#hash"' in project_line
-        )
-
-    def test_obsidian_refuses_overwrite_existing_note(self):
-        """Blocking: existing Obsidian note path must not be overwritten."""
-        first = promote_review_lesson(
-            candidate_path=self.candidate_path,
-            approver="carol",
-            fix_verification="first promote",
-            harness_root=self.harness,
-            destination="obsidian",
-            obsidian_lessons_dir=self.obsidian,
-            human_approved=True,
-            allowed_obsidian_root=self.obsidian_root,
-        )
-        note = Path(first["obsidian_path"])
-        self.assertTrue(note.is_file())
-        original = note.read_text(encoding="utf-8")
-        # Second promote of same title must refuse (accepted also exists — use fresh accepted name
-        # by promoting only after removing accepted to isolate Obsidian overwrite gate, OR
-        # recreate candidate path flow: remove accepted so accepted gate doesn't fire first).
-        Path(first["accepted_path"]).unlink()
-        with self.assertRaises(PromoteError) as ctx:
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="carol",
-                fix_verification="second promote",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=self.obsidian,
-                human_approved=True,
-                allowed_obsidian_root=self.obsidian_root,
-            )
-        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
-        self.assertEqual(note.read_text(encoding="utf-8"), original)
-        self.assertIn("overwrite", str(ctx.exception).lower())
 
     def test_dry_run_accepts_global_scope_only_with_human_approved(self):
         """Dry-run must apply the same human-approval gate as real promote."""
@@ -694,64 +534,6 @@ class PromoteTests(unittest.TestCase):
                 dry_run=True,
             )
         self.assertEqual(ctx.exception.code, PATH_REJECTED)
-
-    def test_dry_run_obsidian_zero_durable_writes_and_overwrite_gate(self):
-        """Dry-run runs path/overwrite/FM gates without writing accepted or Obsidian."""
-        # Pre-create note so overwrite gate fires on dry-run.
-        probe = promote_review_lesson(
-            candidate_path=self.candidate_path,
-            approver="carol",
-            fix_verification="seed",
-            harness_root=self.harness,
-            destination="obsidian",
-            obsidian_lessons_dir=self.obsidian,
-            human_approved=True,
-            allowed_obsidian_root=self.obsidian_root,
-        )
-        note = Path(probe["obsidian_path"])
-        original_note = note.read_text(encoding="utf-8")
-        accepted = Path(probe["accepted_path"])
-        accepted.unlink()
-        before_accepted = set(self.accepted.glob("*.md"))
-        before_obsidian = {p: p.stat().st_mtime_ns for p in self.obsidian.glob("*.md")}
-
-        with self.assertRaises(PromoteError) as ctx:
-            promote_review_lesson(
-                candidate_path=self.candidate_path,
-                approver="carol",
-                fix_verification="dry",
-                harness_root=self.harness,
-                destination="obsidian",
-                obsidian_lessons_dir=self.obsidian,
-                human_approved=True,
-                allowed_obsidian_root=self.obsidian_root,
-                dry_run=True,
-            )
-        self.assertEqual(ctx.exception.code, PROMOTE_GATE)
-        self.assertEqual(note.read_text(encoding="utf-8"), original_note)
-        self.assertEqual(set(self.accepted.glob("*.md")), before_accepted)
-        after_obsidian = {p: p.stat().st_mtime_ns for p in self.obsidian.glob("*.md")}
-        self.assertEqual(after_obsidian, before_obsidian)
-
-        # Clean note so a successful dry-run can pass gates without writes.
-        note.unlink()
-        ok = promote_review_lesson(
-            candidate_path=self.candidate_path,
-            approver="carol",
-            fix_verification="dry ok",
-            harness_root=self.harness,
-            destination="obsidian",
-            obsidian_lessons_dir=self.obsidian,
-            human_approved=True,
-            allowed_obsidian_root=self.obsidian_root,
-            dry_run=True,
-        )
-        self.assertTrue(ok.get("dry_run"))
-        self.assertIn("obsidian_path", ok)
-        self.assertFalse(Path(ok["accepted_path"]).exists())
-        self.assertFalse(Path(ok["obsidian_path"]).exists())
-        self.assertEqual(list(self.accepted.glob("*.md")), [])
-        self.assertEqual(list(self.obsidian.glob("*.md")), [])
 
 
 class RetrieveTests(unittest.TestCase):

@@ -74,9 +74,6 @@ _SECRET_PATTERNS = (
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-# Default Obsidian vault root used when callers omit allowed_obsidian_root.
-DEFAULT_OBSIDIAN_ROOT = Path(r"C:\Users\trmin\ObsidianMind")
-
 
 class CaptureError(Exception):
     def __init__(self, message: str, code: str = "capture_error") -> None:
@@ -369,7 +366,7 @@ def _render_candidate_markdown(
         f"- Proposed target: `{payload['proposed_target']}`",
         "- Counterexample: one-off preference, unanswered question, or nit without reusable rule.",
         "",
-        "## Source (internal — never promote raw review to Obsidian)",
+        "## Source (internal — never promote raw review)",
         "",
         f"- Ticket: {payload['ticket']}",
         f"- PR: {payload['pr_url']}",
@@ -543,59 +540,13 @@ def _extract_section(body: str, heading: str) -> str:
 def _requires_human_approval(
     *, destination: str, scope: str, proposed_target: str
 ) -> bool:
-    if destination in {"obsidian", "global"}:
+    if destination == "global":
         return True
     if scope == "global":
         return True
     if proposed_target == "global_rule":
         return True
     return False
-
-
-def _resolve_obsidian_paths(
-    *,
-    obsidian_lessons_dir: Path | str | None,
-    allowed_obsidian_root: Path | str | None,
-    default_obsidian_root: Path | str | None,
-    slug: str,
-) -> tuple[Path, Path]:
-    if obsidian_lessons_dir is None:
-        raise PromoteError(
-            "obsidian_lessons_dir is required for Obsidian promotion",
-            PROMOTE_GATE,
-        )
-    lessons = Path(obsidian_lessons_dir)
-    # Default vault root always applies when caller does not pass a tighter root.
-    default_root = Path(
-        default_obsidian_root
-        if default_obsidian_root is not None
-        else DEFAULT_OBSIDIAN_ROOT
-    )
-    allowed = (
-        Path(allowed_obsidian_root)
-        if allowed_obsidian_root is not None
-        else default_root
-    )
-    # Resolve allowed first (may not exist yet).
-    allowed_resolved = allowed.resolve(strict=False)
-    # lessons may not exist; resolve via parent chain carefully.
-    lessons_resolved = lessons.resolve(strict=False)
-    try:
-        lessons_resolved.relative_to(allowed_resolved)
-    except ValueError as exc:
-        raise PromoteError(
-            "Obsidian path outside allowed root",
-            PATH_REJECTED,
-        ) from exc
-    note_path = (lessons_resolved / f"{slug}.md").resolve(strict=False)
-    try:
-        note_path.relative_to(allowed_resolved)
-    except ValueError as exc:
-        raise PromoteError(
-            "Obsidian note path outside allowed root",
-            PATH_REJECTED,
-        ) from exc
-    return lessons_resolved, note_path
 
 
 def promote_review_lesson(
@@ -605,10 +556,7 @@ def promote_review_lesson(
     fix_verification: str,
     harness_root: Path | str,
     destination: str = "accepted",
-    obsidian_lessons_dir: Path | str | None = None,
     human_approved: bool = False,
-    allowed_obsidian_root: Path | str | None = None,
-    default_obsidian_root: Path | str | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     if not approver or not str(approver).strip():
@@ -620,7 +568,7 @@ def promote_review_lesson(
     fix_verification = sanitize_text(str(fix_verification).strip())
 
     dest = destination.strip().lower()
-    if dest not in {"accepted", "obsidian", "global"}:
+    if dest not in {"accepted", "global"}:
         raise PromoteError(f"unknown destination: {destination}", PROMOTE_GATE)
 
     root = Path(harness_root).resolve()
@@ -692,7 +640,7 @@ def promote_review_lesson(
     tags = meta.get("tags", "[]")
     pr_url = meta.get("pr_url", "")
 
-    # Frontmatter scalars used in accepted/Obsidian YAML must be control-free.
+    # Frontmatter scalars used in accepted YAML must be control-free.
     # Validate before any durable write (also covers dry-run parity).
     for field_name, field_val in (
         ("title", title),
@@ -734,7 +682,7 @@ def promote_review_lesson(
         destination=dest, scope=scope, proposed_target=proposed_target
     ) and not human_approved:
         raise PromoteError(
-            "global scope/target or global/Obsidian destination requires "
+            "global scope/target or global destination requires "
             "explicit --human-approved",
             PROMOTE_GATE,
         )
@@ -743,7 +691,6 @@ def promote_review_lesson(
         scope = "global"
 
     accepted_dir = (root / "memory" / "accepted").resolve()
-    slug = _slug(title)
     date_part = meta.get("date") or date.today().isoformat()
     if _ISO_DATE_RE.match(str(date_part)):
         try:
@@ -766,60 +713,6 @@ def promote_review_lesson(
             f"refusing to overwrite existing accepted lesson: {accepted_path.name}",
             PROMOTE_GATE,
         )
-
-    # Prepare Obsidian note fully before any durable write.
-    note_path: Path | None = None
-    note_body: str | None = None
-    lessons_dir: Path | None = None
-    if dest == "obsidian":
-        lessons_dir, note_path = _resolve_obsidian_paths(
-            obsidian_lessons_dir=obsidian_lessons_dir,
-            allowed_obsidian_root=allowed_obsidian_root,
-            default_obsidian_root=default_obsidian_root,
-            slug=slug,
-        )
-        if note_path.exists():
-            raise PromoteError(
-                f"refusing to overwrite existing Obsidian note: {note_path.name}",
-                PROMOTE_GATE,
-            )
-        note_body = _render_obsidian_note(
-            title=title,
-            correction=correction,
-            scope=scope,
-            project=project,
-            ticket=ticket,
-            owner=owner,
-            expiry=expiry,
-            fingerprint=fingerprint,
-            lesson=correction,
-            prevention=card["prevention"],
-        )
-        if "source_comments" in note_body.lower() or "## Source" in note_body:
-            raise PromoteError(
-                "refusing Obsidian note with raw review markers",
-                PROMOTE_GATE,
-            )
-        # Pre-validate parents can be directories (atomic gate before accepted write).
-        allowed_check = Path(
-            allowed_obsidian_root
-            if allowed_obsidian_root is not None
-            else (default_obsidian_root or DEFAULT_OBSIDIAN_ROOT)
-        ).resolve(strict=False)
-        cursor = note_path.parent
-        while True:
-            if cursor.exists() and not cursor.is_dir():
-                raise PromoteError(
-                    f"Obsidian path blocked by non-directory: {cursor}",
-                    PATH_REJECTED,
-                )
-            if cursor.resolve(strict=False) == allowed_check or cursor == cursor.parent:
-                break
-            try:
-                cursor.resolve(strict=False).relative_to(allowed_check)
-            except ValueError:
-                break
-            cursor = cursor.parent
 
     accepted_body = "\n".join(
         [
@@ -903,97 +796,15 @@ def promote_review_lesson(
         "approver": approver,
         "fingerprint": fingerprint,
     }
-    if dest == "obsidian":
-        assert note_path is not None
-        result["obsidian_path"] = str(note_path)
-
     if dry_run:
         result["dry_run"] = True
         return result
 
-    # Durable writes only after all gates pass. Roll back accepted if Obsidian fails.
+    # Durable writes only after all gates pass.
     accepted_dir.mkdir(parents=True, exist_ok=True)
     accepted_path.write_text(accepted_body, encoding="utf-8")
 
-    if dest == "obsidian":
-        assert note_path is not None and note_body is not None and lessons_dir is not None
-        try:
-            if note_path.exists():
-                raise PromoteError(
-                    f"refusing to overwrite existing Obsidian note: {note_path.name}",
-                    PROMOTE_GATE,
-                )
-            lessons_dir.mkdir(parents=True, exist_ok=True)
-            if not lessons_dir.is_dir():
-                raise PromoteError(
-                    f"Obsidian lessons path is not a directory: {lessons_dir}",
-                    PATH_REJECTED,
-                )
-            # Re-check confinement after mkdir.
-            _ensure_under(note_path, Path(
-                allowed_obsidian_root
-                if allowed_obsidian_root is not None
-                else (default_obsidian_root or DEFAULT_OBSIDIAN_ROOT)
-            ).resolve(strict=False), label="Obsidian note")
-            note_path.write_text(note_body, encoding="utf-8")
-        except Exception:
-            # Leave no accepted artifact on failed Obsidian promotion.
-            try:
-                accepted_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise
-        result["obsidian_path"] = str(note_path)
-
     return result
-
-
-def _render_obsidian_note(
-    *,
-    title: str,
-    correction: str,
-    scope: str,
-    project: str,
-    ticket: str,
-    owner: str,
-    expiry: str,
-    fingerprint: str,
-    lesson: str = "",
-    prevention: str = "",
-) -> str:
-    body = (correction or lesson).strip()
-    prev = prevention.strip()
-    # Every FM scalar is control-checked + YAML-escaped (blocks newline/CRLF injection).
-    lines = [
-        "---",
-        "tags: [forge, lesson, approved]",
-        f"scope: {_frontmatter_scalar(scope, field='scope')}",
-        f"project: {_frontmatter_scalar(project, field='project')}",
-        f"ticket: {_frontmatter_scalar(ticket, field='ticket')}",
-        f"owner: {_frontmatter_scalar(owner, field='owner')}",
-        f"expiry: {_frontmatter_scalar(expiry, field='expiry')}",
-        f"fingerprint: {_frontmatter_scalar(fingerprint, field='fingerprint')}",
-        "---",
-        "",
-        f"# {title.replace(chr(10), ' ').replace(chr(13), ' ').strip()}",
-        "",
-        body,
-        "",
-    ]
-    if prev:
-        lines.extend(["## Prevention", "", prev, ""])
-    lines.extend(
-        [
-            "## Links",
-            "",
-            f"- Harness accepted lesson fingerprint `{fingerprint}`",
-            f"- Source ticket `{ticket}` / project `{project}`",
-            "",
-            "> Concise approved lesson only. Raw PR review text is not stored here.",
-            "",
-        ]
-    )
-    return "\n".join(lines)
 
 
 def _parse_tags_field(raw: str) -> list[str]:

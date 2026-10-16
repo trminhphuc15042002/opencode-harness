@@ -76,6 +76,6 @@ A handoff indexes durable evidence; it is not a transcript replacement and does 
 | Code state | Git branch/commit/diff/test |
 | Unfinished ticket transfer | ticket handoff |
 | Approved reusable engineering lesson | accepted lesson, test/rule/skill |
-| Cross-project, human-readable summary | optional approved Obsidian note |
+| Cross-project, human-readable summary | optional approved OpenChamber Note |
 | Raw chat/review | session transcript only; not durable knowledge |
 

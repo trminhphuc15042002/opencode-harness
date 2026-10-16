@@ -30,7 +30,7 @@ For PR/MR review feedback, prefer structured intake
 `tools/capture-review-feedback.py` (writes under
 `memory/candidates/review-feedback/`). Promote only via
 `tools/promote-review-lesson.py` with named approver and fix
-verification; global/Obsidian require `--human-approved`.
+verification; global requires `--human-approved`.
 
 At ticket session start, retrieve relevant accepted lessons:
 
