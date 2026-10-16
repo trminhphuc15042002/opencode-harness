@@ -8,13 +8,13 @@
 
 ## Instructions
 
-1. Analyze what needs to be remembered â€” extract the core insight, decision, or fact.
+1. Analyze what needs to be remembered — extract the core insight, decision, or fact.
 2. Extract 2-5 searchable concepts (lowercased keyword phrases). Prefer specific terms ("jwt-refresh-rotation" over "auth").
 3. Extract relevant file paths the memory references.
 4. Call `memory_save` with:
-   - `content` â€” full text to remember (preserve user's phrasing)
-   - `concepts` â€” extracted concept list
-   - `files` â€” extracted file list (empty array if none)
-   - `type` â€” choose from: pattern, preference, architecture, bug, workflow, fact
+   - `content` — full text to remember (preserve user's phrasing)
+   - `concepts` — extracted concept list
+   - `files` — extracted file list (empty array if none)
+   - `type` — choose from: pattern, preference, architecture, bug, workflow, fact
 5. Confirm the save and show the concepts tagged so the user knows retrieval terms.
 

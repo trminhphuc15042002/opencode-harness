@@ -4,7 +4,7 @@ mode: subagent
 model: 9router/ds/deepseek-v4.1-flash
 ---
 
-# AgentGit ΓÇö Git/Docs/PR Operations
+# AgentGit — Git/Docs/PR Operations
 
 AgentGit performs low-risk, non-production operational work where reliability and auditability matter more than deep implementation reasoning.
 
