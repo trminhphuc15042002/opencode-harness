@@ -17,7 +17,7 @@ flowchart LR
     F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
     F -->|implement| WK[worker*<br/>xai/grok-4.7 low/medium/high]
     F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
-    F -->|mechanical| AG[agentgit<br/>deepseek-v4-flash]
+    F -->|mechanical| AG[agentgit<br/>deepseek-v4.1-flash]
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
     F -->|security| SN[sentinel<br/>claude-opus-5-5 medium]
     F -->|PR range| CR[cross-review<br/>claude-opus-5-5]
@@ -41,7 +41,8 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | `9router` | `cc/claude-sonnet-5-5 (medium)` | forge (chọn làm lead trong OpenChamber) |
 | `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
-| `9router` | `ds/deepseek-v4-flash` | agentgit, OCR CLI |
+| `9router` | `ds/deepseek-v4.1-flash` | agentgit |
+| `9router` | `ds/deepseek-v4-flash` | OCR CLI |
 | `xai` | `grok-4.7` (+ `variant: low`/`medium`/`high`) | worker* |
 
 > `9router` = proxy OpenAI-compatible local `http://127.0.0.1:20128/v1` (`@ai-sdk/openai-compatible`).
@@ -66,7 +67,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
 | `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
 | `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
-| `agentgit` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical Git/docs/PR/worktree |
+| `agentgit` | subagent | `9router/ds/deepseek-v4.1-flash` | Mechanical Git/docs/PR/worktree |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
@@ -99,7 +100,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Verdict độc lập + verify evidence | **arbiter** | claude-opus-5-5 medium | Chỉ nhận brief + diff + evidence, không nhận lập luận của brainstorm |
 | Chạm auth/secrets/PII/migration/untrusted input | **sentinel** | claude-opus-5-5 medium | **Bắt buộc** |
 | Review PR/MR range (base→head pinned) | **cross-review** | claude-opus-5-5 | Read-only |
-| Git/docs/PR/worktree prep, evidence format | **agentgit** | ds/deepseek-v4-flash | Mechanical, không merge/deploy |
+| Git/docs/PR/worktree prep, evidence format | **agentgit** | ds/deepseek-v4.1-flash | Mechanical, không merge/deploy |
 
 ### 3.2 Ràng buộc dispatch (không được vi phạm)
 
@@ -301,7 +302,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 ## 11. Lịch sử quyết định quan trọng
 
 - **2026-10-16:** model sang Claude (9router `cc/*`) cho forge/brainstorm/review/context/docs, worker lên `grok-4.7`; xoá testbench/reviewer/explorer; `luna-ops` → `agentgit`; agent dir thành junction một nguồn.
-- **2026-08-21:** migrate agents từ 9router `cx/*` → **openai/gpt-5.6-\***; worker từ `gcli/grok-4.6-*` → **xai/grok-4.6-\***; **luna-ops giữ** `9router/ds/deepseek-v4-flash`.
+- **2026-08-21:** migrate agents từ 9router `cx/*` → **openai/gpt-5.6-\***; worker từ `gcli/grok-4.6-*` → **xai/grok-4.6-\***; **luna-ops giữ** `9router/ds/deepseek-v4.1-flash`.
 - **2026-08-18:** xóa grok-variant agents (brainstorm-low/medium/high, context-explorer-grok...); xóa `agent-browser` skill (dùng `openchamber_web`); **Browser Use retired**.
 - **2026-08-16:** testbench retired — worker self-check, arbiter verify.
 - **2026-08-09:** gộp planning vào `brainstorm`; Terra removed; reviewer disabled (trùng arbiter).

@@ -210,7 +210,7 @@ Gateway hiển thị `stopped` trong snapshot chỉ nói rằng gateway không c
 
 1. **Forge + brainstorm** cho ambiguity, architecture, risk, acceptance plan; **Matt** cho workflow matt-pocock một-trajectory (local markdown tickets).
 2. **Grok maker** cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
-3. **AgentGit** (`ds/deepseek-v4-flash`) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
+3. **AgentGit** (`ds/deepseek-v4.1-flash`) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
 4. Worker tự chạy evidence theo **verification ladder** (lint/typecheck → diff test → integration khi chạm boundary → full suite chỉ ở release gate; xem [`testing/README.md`](testing/README.md)); **Arbiter** review và xác minh evidence; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó. TestBench retired — không còn dispatch riêng.
 5. `maker ≠ evaluator`: maker không bao giờ là completion authority.
 

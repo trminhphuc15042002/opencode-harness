@@ -27,7 +27,7 @@ Forge runs on `9router/cc/claude-sonnet-5-5 (medium)`. It dispatches work to spe
 | UI/UX design (brief) | `ux-ui` | `9router/cc/claude-opus-5-5 (medium)` | FE/UI design, tokens, component briefs |
 | UI/UX implementation | `worker-*` | `xai/grok-4.7` (variant per tier) | Code from ux-ui brief, effort per complexity |
 | UI visual/interaction verification | `ui-qa` | `9router/cc/claude-opus-5-5` | Screenshots, visual evidence |
-| Git/docs/PR/worktree mechanical | `agentgit` | `9router/ds/deepseek-v4-flash` | Low-risk mechanical ops |
+| Git/docs/PR/worktree mechanical | `agentgit` | `9router/ds/deepseek-v4.1-flash` | Low-risk mechanical ops |
 | Cross-PR review | `cross-review` | `9router/cc/claude-opus-5-5` | Pinned Git range review |
 
 ## Binary checklist + arbiter loop

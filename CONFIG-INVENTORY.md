@@ -50,7 +50,7 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 | `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
 | `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
 | `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
-| `agentgit` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical Git/docs/PR/worktree |
+| `agentgit` | subagent | `9router/ds/deepseek-v4.1-flash` | Mechanical Git/docs/PR/worktree |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
