@@ -14,7 +14,7 @@ Forge runs on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatc
 - **Implementation**: `worker*` (`xai/grok-4.7` (variant per tier)) — effort per subtask coupling, changed files, debugging/test burden
 - **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`9router/cc/claude-opus-5-5 (medium)`) — independent verdict + evidence verification; `sentinel` (`9router/cc/claude-opus-5-5 (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
 - **UI/UX**: `ux-ui` (`9router/cc/claude-opus-5-5 (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
-- **Mechanical**: `agentgit` (`9router/ds/deepseek-v4.1-flash`) — Git/docs/PR/worktree ops
+- **Mechanical**: `agentgit` (`9router/ds/deepseek-flash`, DeepSeek V4.1 Flash) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
 
 `brain-sol*` is removed. Planning is `brainstorm-low` / `brainstorm`. Escalate hard security/architecture decisions to `sentinel` or to human.
@@ -60,15 +60,14 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 | Ticket Huly/Jira, worktree, risk classification, planner/worker separated, multi-evaluator | **Forge** |
 | Small-medium self-managed: idea → spec → tickets → implement → review in one flow, local markdown tickets | **Matt** |
 | FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
-| Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-v4.1-flash`) from both |
+| Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-flash`) from both |
 
 Both share infrastructure: worker `grok-4.7` (low/medium/high), review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
 
 ## AgentGit operations lane
 
-`agentgit` (`9router/ds/deepseek-v4.1-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
+`agentgit` (`9router/ds/deepseek-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
 ## No fallback worker
 
 Provider/worker failure is a reported blocker. No automatic or temporary fallback worker is configured or allowed. A Grok/provider failure is reported as a blocker; it does not authorize another maker model.
-

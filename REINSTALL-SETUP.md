@@ -106,7 +106,7 @@ flowchart LR
     F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
     F -->|implement| WK[worker*<br/>xai/grok-4.7 low/medium/high]
     F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
-    F -->|mechanical| AG[agentgit<br/>deepseek-v4.1-flash]
+    F -->|mechanical| AG[agentgit<br/>deepseek-flash - V4.1 Flash]
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
     F -->|security| SN[sentinel<br/>claude-opus-5-5 medium]
     F -->|PR range| CR[cross-review<br/>claude-opus-5-5]
@@ -124,7 +124,7 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | `9router` | `cc/claude-sonnet-5-5 (medium)` | forge (chọn làm lead trong OpenChamber) |
 | `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
-| `9router` | `ds/deepseek-v4.1-flash` | agentgit |
+| `9router` | `ds/deepseek-flash` | agentgit (DeepSeek V4.1 Flash) |
 | `9router` | `ds/deepseek-v4-flash` | OCR CLI |
 | `xai` | `grok-4.7` (+ `variant: low`/`medium`/`high`) | worker* |
 
@@ -160,7 +160,7 @@ API key nằm trong `opencode.json` — **là secret, không đưa vào tài li�
 | `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
 | `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
 | `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
-| `agentgit` | subagent | `9router/ds/deepseek-v4.1-flash` | Mechanical Git/docs/PR/worktree |
+| `agentgit` | subagent | `9router/ds/deepseek-flash` | Mechanical Git/docs/PR/worktree |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 

@@ -1,7 +1,7 @@
 ---
 description: AgentGit - low-risk mechanical Git/docs/PR/ticket work. Worktrees, branches, specs, PR prep. No architecture, no merge.
 mode: subagent
-model: 9router/ds/deepseek-v4.1-flash
+model: 9router/ds/deepseek-flash
 ---
 
 # AgentGit — Git/Docs/PR Operations
@@ -10,7 +10,7 @@ AgentGit performs low-risk, non-production operational work where reliability an
 
 ## Default runtime
 
-- Model: `9router/ds/deepseek-v4.1-flash`
+- Model: `9router/ds/deepseek-flash` (DeepSeek V4.1 Flash; official API ID)
 - Effort: `low`
 
 ## Approved scope
