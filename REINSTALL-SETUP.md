@@ -67,7 +67,7 @@ graph TD
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
-| `C:\Users\trmin\ObsidianMind\` | Obsidian vault (ngừng dùng, giữ lưu trữ) | ⚠️ | ❌ |
+| `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
 | `C:\Users\trmin\.agents\skills\` | `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
@@ -264,10 +264,10 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 ## 7. Skills & Repo cài skills
 
 ### Các thư mục skills opencode quét (để discover qua skill tool)
-1. `~/.opencode/skills/` — 15 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `obsidian-skills` (ngừng dùng), `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
+1. `~/.opencode/skills/` — 14 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
 2. `~/.config/opencode/skills/` — `volt/` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres…), `ponytail/`, `codebase-memory`
 3. `~/.claude/skills/` — synced skills (`pptx`, …)
-4. `~/.agents/skills/` — `codebase-memory`, `diagram-design`, `ppt-master` (junction); `open-code-review` (ngừng dùng)
+4. `~/.agents/skills/` — `codebase-memory`, `diagram-design`, `ppt-master` (junction)
 5. `.opencode/skills/` (per-project)
 
 ### Canonical source: `E:\config_harmess\skills\` (22 dirs)
@@ -347,7 +347,7 @@ flowchart LR
 
 - **Agentmemory** = raw automatic layer (mọi session, injection tự động).
 - **OpenChamber Notes/Plans** = human layer — kiến thức user cần đọc/duyệt.
-- **Obsidian (ngừng dùng từ 2026-10-17):** vault `C:\Users\trmin\ObsidianMind`, skill kepano và OCR CLI (`ocr`, `open-code-review`) vẫn còn trên máy nhưng đã gỡ khỏi global `AGENTS.md`. Review dùng `arbiter`/`sentinel`/`cross-review`.
+- **Obsidian + OCR (gỡ ngày 2026-10-17):** vault chuyển sang `E:\backups\retired-2026-10-17\ObsidianMind`; skill kepano, `open-code-review` và config `.opencodereview` lưu dạng zip cùng thư mục; CLI `@alibaba-group/open-code-review` đã `npm uninstall -g`. Review dùng `arbiter`/`sentinel`/`cross-review`.
 
 ---
 
