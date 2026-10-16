@@ -55,7 +55,6 @@ graph TD
     OCP --> HARNESS
     CHA --> HARNESS
     AM --> AMS
-    OBS --> HARNESS
 ```
 
 ### Bảng vị trí đầy đủ
