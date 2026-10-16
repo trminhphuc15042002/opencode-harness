@@ -401,7 +401,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 
 ## 14. Quy trình tái lập máy
 
-> **Trước khi cài lại máy:** `E:\config_harmess` hiện **chưa có git remote** — đây là repo quan trọng nhất, phải backup (git bundle / remote mới / copy sang ổ khác / đám mây) trước khi mất máy.
+> **Trước khi cài lại máy:** `E:\config_harmess` là repo quan trọng nhất, remote `origin` = `https://github.com/trminhphuc15042002/opencode-harness.git` (branch `main`). Commit + push mọi thay đổi trước khi cài lại. Phần nằm ngoài repo (`~/.config/opencode`, `~/.agentmemory`, `auth.json`, `~/.ssh`...) vẫn phải backup riêng.
 
 ### Bước 1 — Backup trước khi cài lại
 ```powershell
