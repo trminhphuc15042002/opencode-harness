@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+  "revision": "56ea9cf174ed86786187daa9de0e6247cb0747e4",
+  "baseRelease": "v2.15.0",
+  "channel": "pinned post-release commit, not a new stable release",
+  "source": "src/ui-ux-pro-max",
+  "installedDirectory": "~/.opencode/skills/ui-ux-pro-max",
+  "payload": ["data/", "scripts/*.py"],
+  "localGuidance": "Preserved existing generated OpenCode SKILL.md and references; added revision and integration safeguards.",
+  "excluded": ["templates/", "scripts/tests/", "other bundled skills", "installer", "hooks"]
+}
