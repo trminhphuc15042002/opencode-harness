@@ -67,7 +67,7 @@ graph TD
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
-| `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview` | ⚠️ | ❌ |
+| `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
 | `C:\Users\trmin\.agents\skills\` | `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
@@ -420,7 +420,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
 4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
 5. `9router` proxy (`npm i -g 9router@latest`) — bắt buộc: forge, brainstorm, review, context và agentgit đều chạy qua 9router.
-6. Claude Code (`~/.claude`), Open Design app (`E:\opendesign`).
+6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho 9router, codegraph, agentmemory (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
 ### Bước 3 — Phục hồi config
 1. Copy nguyên `E:\config_harmess`, `~/.config/opencode`, `~/.opencode`, `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.

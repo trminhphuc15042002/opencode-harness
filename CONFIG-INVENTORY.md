@@ -30,7 +30,7 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 - **`default_agent`** = `forge`
 - **`provider`** — provider `9router` (16 models: cx gpt-5.6 (4), grok 4.5 (4), deepseek (3), gemini (3), claude (2))
   - Toàn bộ agent GPT dùng qua 9router `cx/*` (quay lại từ native, 2026-08-09 sau update 9router 0.5.50).
-- **`mcp`** — 4 MCP servers: codegraph, claude-mem, open-design, skillspector
+- **`mcp`** — 3 MCP servers: codegraph, claude-mem, skillspector (open-design gỡ 2026-10-17)
 - **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
 | Agent | Mode | Model | Vai trò |
@@ -96,7 +96,7 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
   node_modules (npm i)
   .runtime (venv)
   opencode.db / storage / snapshot
-  binary (.local/bin, codegraph, 9router, Open Design app)
+  binary (.local/bin, codegraph, 9router)
 ```
 
 ## 8. Các thay đổi chính (2026-08-08)
