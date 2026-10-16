@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/pbakaus/impeccable",
+  "release": "skill-v4.6.0",
+  "asset": "universal.zip",
+  "payload": ".opencode/skills/impeccable",
+  "engineRelease": "engine-v0.1.15",
+  "windowsX64Sha256": "981324ea15cc3c107d46b8133b5be77f639dbcd22e671f1eb7d8c69136e9693b",
+  "localChanges": [
+    "Removed unpinned npx impeccable from allowed-tools; use the pinned launcher.",
+    "Preserved Apache 2.0 LICENSE from the previous installation."
+  ]
+}
