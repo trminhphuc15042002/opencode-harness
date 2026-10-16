@@ -5,24 +5,15 @@ Agentmemory (server `http://localhost:3111`, viewer `http://localhost:3113`) aut
 **Routing rule (project vs global):**
 - **Project knowledge** (this repo's architecture, conventions, decisions, bugs): recall/save with `project = <worktree|project dir>` — the plugin sets this automatically from the session cwd. Use `/recall` and `/remember`; they scope to the current project.
 - **Global knowledge** (cross-project rules, tooling, personal workflow, credentials-free facts): recall/save from any session; agentmemory returns both project and global matches via `memory_smart_search`.
-- **Human layer:** durable cross-session knowledge the user must read/review goes to the Obsidian vault (`C:\Users\trmin\ObsidianMind`), not agentmemory. agentmemory = raw automatic layer; Obsidian = curated human layer.
+- **Human layer:** durable knowledge the user must read/review goes to OpenChamber project Notes/Plans (`openchamber_knowledge`); everything else stays in agentmemory.
 
 Manual queries: `/recall <query>` (hybrid BM25 + vector + graph) and `/remember <text>`.
 
 **PM/review feedback → lesson (bắt buộc):** Khi user dán PM feedback, review comment, hoặc kết luận sai lầm của một task → **ngay lập tức** lưu thành bài học bằng `memory_save` (hoặc MCP `memory_remember`): `content` = bài học + ngữ cảnh ngắn, `concepts` = 2-5 từ khóa cụ thể (tên feature/code path), `files` = file liên quan, `type` = `bug`|`pattern`|`preference`. Ghi project hiện tại (cwd) hoặc global nếu bài học áp dụng mọi repo. Xác nhận lại với user đã lưu kèm concepts. Mục đích: session sau agentmemory inject vào system prompt → AI không lặp lại sai lầm. Lesson phải tóm được **phòng tránh** (prevention), không chỉ mô tả lỗi.
 
-## Obsidian Vault
+## Forge routing
 
-See `C:\Users\trmin\ObsidianMind\_index.md` for full vault structure.
-Workflow: `C:\Users\trmin\ObsidianMind\Workflow.md`.
-Combined with the Obsidian Mind section in `C:\Users\trmin\AGENTS.md`.
-
-**Skills (kepano):** `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle`  
-Path: `C:\Users\trmin\.opencode\skills\obsidian-skills\skills\`
-
-**OCR:** skill `open-code-review` (`~/.agents/skills`); CLI `ocr` → 9Router Terra medium. Selective: auto Hard/Critical after Verify; Standard/Moderate skip by default; any tier for explicit review or risk escalation. Loop map: `ObsidianMind/Loop Engineering L13.md`.
-
-**Forge routing:** `forge` is the default primary agent running on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatches:
+`forge` is the default primary agent running on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatches:
 - Planning + brainstorm: `brainstorm-low` (`9router/cc/claude-opus-5-5 (low)`) for easy, `brainstorm` (`9router/cc/claude-opus-5-5 (medium)`) for hard
 - Context: `context-explorer` (`9router/cc/claude-haiku-5-5 (high)`) — read-only
 - Docs: `doc-writer` (`9router/cc/claude-haiku-5-5 (high)`)

@@ -69,7 +69,7 @@ graph TD
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
-| `C:\Users\trmin\ObsidianMind\` | Obsidian vault (human layer) | ✅ | ✅ |
+| `C:\Users\trmin\ObsidianMind\` | Obsidian vault (ngừng dùng, giữ lưu trữ) | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
 | `C:\Users\trmin\.agents\skills\` | `open-code-review` (OCR), `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
@@ -345,13 +345,12 @@ flowchart LR
     P --> AM[Agentmemory SQLite + server :3111]
     AM -->|inject context| SP[System prompt session sau]
     F[PM/review feedback] --> L[memory_save lesson]
-    OK[Accepted knowledge] --> O[ObsidianMind vault - curated human layer]
+    OK[Accepted knowledge] --> O[OpenChamber Notes/Plans - human layer]
 ```
 
 - **Agentmemory** = raw automatic layer (mọi session, injection tự động).
-- **Obsidian** (`C:\Users\trmin\ObsidianMind`) = curated human layer — chỉ ghi khi có human approval, không bao giờ ghi secret/raw transcript.
-- Workflow file: `C:\Users\trmin\ObsidianMind\Workflow.md`, index: `_index.md`.
-- Vault skills (kepano): `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle` tại `~/.opencode/skills/obsidian-skills/skills/`.
+- **OpenChamber Notes/Plans** = human layer — kiến thức user cần đọc/duyệt.
+- **Obsidian (ngừng dùng từ 2026-10-17):** vault `C:\Users\trmin\ObsidianMind`, skill kepano và OCR CLI (`ocr`, `open-code-review`) vẫn còn trên máy nhưng đã gỡ khỏi global `AGENTS.md`. Review dùng `arbiter`/`sentinel`/`cross-review`.
 
 ---
 
