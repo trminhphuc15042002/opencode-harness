@@ -5,7 +5,7 @@
 > **Canonical repository:** `E:\config_harmess`
 > **Ticket worktrees:** `E:\worktrees\<repository>\<TICKET>-<slug>`
 > **Hermes runtime/profile state:** `C:\Users\trmin\AppData\Local\hermes`
-> **Known Obsidian vault:** `C:\Users\trmin\ObsidianMind`
+> **Human knowledge layer:** OpenChamber project Notes/Plans (ObsidianMind retired 2026-10-17, archived at `E:\backups\retired-2026-10-17\ObsidianMind`)
 
 ---
 
@@ -54,7 +54,7 @@ mindmap
     Durable knowledge
       candidate lesson
       accepted prevention
-      optional Obsidian publication
+      optional OpenChamber Note
 ```
 
 ### Source of truth: ai sở hữu cái gì?
@@ -65,7 +65,7 @@ mindmap
 | Product repository | Source code, project ADR, project `AGENTS.md`, CI/test evidence | Harness-wide policy |
 | `E:\config_harmess` | Reusable rules, workflows, templates, harness tooling | Product source code |
 | Hermes state | Profile config, OAuth, sessions, local runtime metadata | Git truth hoặc approved engineering lesson |
-| ObsidianMind | Evergreen human-readable map/rationale/approved cross-project knowledge | Git, ticket, test output, raw review |
+| OpenChamber Notes/Plans | Evergreen human-readable map/rationale/approved cross-project knowledge | Git, ticket, test output, raw review |
 
 ```mermaid
 flowchart LR
@@ -78,7 +78,7 @@ flowchart LR
     E --> R[Independent Arbiter / Sentinel by risk]
     R --> H{Human merge or deploy decision}
     H --> L[Evidence-backed lesson candidate]
-    L --> O[Optional approved Obsidian publication]
+    L --> O[Optional approved OpenChamber Note]
 ```
 
 ---
@@ -87,7 +87,7 @@ flowchart LR
 
 ### MAIN — đang có trên `main`
 
-`main` hiện chứa baseline `9a232c5` cùng HARNESS-1/2/3/4 đã được human-approved qua HARNESS-5: review-learning security tooling, continuity guidance, cross-review workflow và runbook này. Git presence vẫn không tự suy ra profile/skill/plugin/MCP/Obsidian runtime activation.
+`main` hiện chứa baseline `9a232c5` cùng HARNESS-1/2/3/4 đã được human-approved qua HARNESS-5: review-learning security tooling, continuity guidance, cross-review workflow và runbook này. Git presence vẫn không tự suy ra profile/skill/plugin/MCP runtime activation.
 
 ### MAIN — integrated by HARNESS-5
 
@@ -118,7 +118,7 @@ flowchart LR
 | [`mcp/`](mcp/README.md) | Policy, source/provenance và boundary của MCP. | Token/URL credential. |
 | [`tools/`](tools/validate-harness.py) | Script validation/worktree/QA/SkillSpector wrapper. | Package runtime hoặc output debug lớn. |
 | [`memory/`](memory/README.md) | Candidate/accepted lesson và ticket handoff; xem [architecture](memory/ARCHITECTURE.md). | Full transcript, credential, raw review. |
-| [`obsidian/README.md`](obsidian/README.md) | Publication boundary cho Obsidian. | Vault content thật hoặc automation claim. |
+| [`knowledge/README.md`](knowledge/README.md) | Publication boundary cho OpenChamber Notes. | Nội dung note thật hoặc automation claim. |
 | [`plans/`](plans) | Blueprint, ticket brief, implementation plan versioned. | Infinite execution log. |
 | [`sources/`](sources) | Legacy export/provenance đã audit. | Dependency chưa pin/audit. |
 | `.runtime/` | Local isolated runtime, hiện có Browser Use. Git-ignored. | Canonical docs/credential. |
@@ -130,7 +130,7 @@ flowchart LR
 |---|---|
 | `E:\worktrees\<repo>\<TICKET>-<slug>` | Nơi maker thực sự thay đổi code; một ticket/PR có branch + worktree bền. |
 | `C:\Users\trmin\AppData\Local\hermes` | Hermes config/profile/session/auth/runtime. Không hand-edit `config.yaml`; dùng Hermes CLI sau human decision. |
-| `C:\Users\trmin\ObsidianMind` | Vault đọc bởi người cho knowledge cross-project; chưa là runtime database. |
+| `E:\backups\retired-2026-10-17\ObsidianMind` | Vault Obsidian cũ, đã ngừng dùng, chỉ để tra cứu. |
 
 ### Quy ước local metadata
 
@@ -491,7 +491,7 @@ Một ticket chỉ sẵn sàng để **người** quyết định khi:
 
 ---
 
-## 11. Learning, memory và Obsidian
+## 11. Learning, memory và OpenChamber Notes
 
 ### Hermes memory: runtime boundary
 
@@ -508,7 +508,7 @@ flowchart LR
   X --> A{Reviewer or owner approval}
   A --> P[Prevention: regression test, rule or skill]
   P --> L[Accepted scoped lesson]
-  L --> O[Optional concise Obsidian note]
+  L --> O[Optional concise OpenChamber Note]
 ```
 
 Prevention hierarchy:
@@ -518,7 +518,6 @@ regression test or CI gate
 > project rule / ignore / config
 > reusable skill
 > accepted lesson
-> Obsidian summary
 ```
 
 Tạo candidate chỉ cho correction reusable đã verify; cần ticket, scope, evidence, proposed destination, owner, expiry/review date. Global promotion cần explicit human approval. Chi tiết: [learning workflow](workflows/learning.md), [memory README](memory/README.md), [memory architecture](memory/ARCHITECTURE.md).
@@ -535,7 +534,7 @@ flowchart LR
   T --> D[Sanitized Learning Card draft]
   D --> G[Named human approval]
   G --> A[Accepted scoped lesson]
-  A --> O[Optional approved Obsidian publication]
+  A --> O[Optional approved OpenChamber Note]
 ```
 
 Learning Card bắt buộc có:
@@ -550,21 +549,20 @@ Lesson
 Prevention
 ```
 
-H1 intended tools sau merge/gate: `capture-review-feedback.py`, `promote-review-lesson.py`, `retrieve-review-lessons.py`. Các guarantee cần giữ: reject CR/LF frontmatter injection, vault allow-root containment, no default overwrite, dry-run safety parity, human approval cho global/Obsidian promotion và không publish raw review.
+H1 intended tools sau merge/gate: `capture-review-feedback.py`, `promote-review-lesson.py`, `retrieve-review-lessons.py`. Các guarantee cần giữ: reject CR/LF frontmatter injection, candidate path containment, no default overwrite, dry-run safety parity, human approval cho global promotion và không publish raw review.
 
-### ObsidianMind: publication layer, không phải evidence truth
+### OpenChamber Notes: publication layer, không phải evidence truth
 
-| Nên đưa vào vault sau approval | Không bao giờ đưa vào vault |
+| Nên đưa vào note sau approval | Không bao giờ đưa vào note |
 |---|---|
 | Approved stable architecture rationale; evergreen cross-project lesson; project map/runbook; link tới evidence. | Secret, OAuth/API key, raw transcript, raw review, unreviewed lesson, temporary ticket state, copied customer data. |
 
-- Known vault path: `C:\Users\trmin\ObsidianMind`.
-- `OBSIDIAN_VAULT_PATH` chưa được xác minh/set trong snapshot cũ; không tự suy ra vault wiring từ việc folder tồn tại.
-- **Không tự động ghi vào Obsidian.** **No automatic vault write** is enabled by this guide, candidate hay raw feedback; chúng không kích hoạt vault write/index/retrieval.
-- Git/PR/CI/test artifact vẫn là correctness evidence truth. Obsidian là human-readable publication/reference layer.
-- Global promotion hoặc cross-project Obsidian publication cần named human approval; approve raw review không phải approve publication.
+- Vault Obsidian cũ đã gỡ 2026-10-17; `promote-review-lesson.py` không còn destination `obsidian`.
+- **Không tự động ghi note.** **No automatic publication** is enabled by this guide, candidate hay raw feedback.
+- Git/PR/CI/test artifact vẫn là correctness evidence truth. OpenChamber Notes là human-readable publication/reference layer.
+- Global promotion hoặc cross-project note cần named human approval; approve raw review không phải approve publication.
 
-Xem [Obsidian boundary](obsidian/README.md). Quy trình H2 hiện canonical trên `main`: raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
+Xem [knowledge boundary](knowledge/README.md). Quy trình H2 hiện canonical trên `main`: raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
 
 ---
 
@@ -705,7 +703,7 @@ codegraph init
 | MCP/plugin không thấy | `hermes mcp list`, `hermes plugins list`, đúng active profile. | Không tự bật/cài; distinguish configured vs enabled vs credential-ready. |
 | Test/validator lỗi | Giữ raw output, `git diff`, focused test. | Fix minimal cause, rerun exact failed check; không báo pass khi chưa rerun. |
 | H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2 và Git history. | Phân biệt historical ticket branch với current `main`; không suy ra runtime activation từ Git presence. |
-| Obsidian path có nhưng write/index không chạy | `hermes memory status`, env/path policy, explicit approval record. | Không tự động ghi vault; verify containment/approval trước bất kỳ activation nào. |
+| Muốn tự động ghi lesson ra OpenChamber Notes | Explicit approval record. | Không tự động ghi; lesson đã accept được ghi tay qua `openchamber_knowledge`. |
 | Grok/Worker provider capacity lỗi | Capture HTTP/provider error trong evidence. | Mark maker/evaluator as blocked; không biến thành product test failure hoặc tự waive gate. |
 
 ---
@@ -728,7 +726,7 @@ codegraph init
 - [ ] Worker self-check evidence (tests/lint/typecheck/build) có thật; Arbiter đã xác minh.
 - [ ] Arbiter verdict độc lập có thật.
 - [ ] Sentinel verdict có thật nếu risk trigger.
-- [ ] Raw review/secret không đi vào lesson/Obsidian/handoff.
+- [ ] Raw review/secret không đi vào lesson/note/handoff.
 - [ ] Handoff cập nhật nếu ticket sẽ transfer/pause.
 - [ ] Human merge/deploy/promotion gate vẫn được tôn trọng.
 
@@ -737,6 +735,6 @@ codegraph init
 - [Core rules](rules/core.md) · [Security](rules/security.md) · [Ticket worktree](workflows/ticket-to-worktree.md)
 - [Routing](workflows/routing.md) · [Delivery lifecycle](workflows/task-lifecycle.md) · [Context baseline](workflows/context-continuity.md)
 - [Learning](workflows/learning.md) · [UI/UX evidence](workflows/ui-ux-evidence.md) · [MCP policy](mcp/README.md)
-- [Memory architecture](memory/ARCHITECTURE.md) · [Obsidian boundary](obsidian/README.md) · [Task brief template](templates/task-brief.md)
+- [Memory architecture](memory/ARCHITECTURE.md) · [Knowledge boundary](knowledge/README.md) · [Task brief template](templates/task-brief.md)
 
 > Nếu một claim trong guide, ticket brief và runtime output mâu thuẫn: ưu tiên safety/system policy, explicit human instruction, trusted repository instruction, approved ticket brief, rồi mới tới snapshot/default. Dừng và nêu conflict thay vì tự chọn.

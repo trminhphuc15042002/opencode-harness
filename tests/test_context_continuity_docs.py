@@ -37,11 +37,11 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
         self.assertIn("Do not include secrets", content)
         self.assertIn("raw transcript", content)
 
-    def test_obsidian_docs_require_sanitized_human_approved_learning_card(self):
+    def test_knowledge_docs_require_sanitized_human_approved_learning_card(self):
         content = "\n".join(
             [
                 read("OPERATING-GUIDE.md"),
-                read("obsidian/README.md"),
+                read("knowledge/README.md"),
                 read("memory/ARCHITECTURE.md"),
             ]
         )
@@ -54,13 +54,13 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
     def test_each_publication_document_has_its_own_no_raw_no_secret_no_write_boundary(self):
         for path in [
             "OPERATING-GUIDE.md",
-            "obsidian/README.md",
+            "knowledge/README.md",
             "memory/ARCHITECTURE.md",
         ]:
             content = read(path).lower()
             self.assertIn("raw review", content, path)
             self.assertIn("secret", content, path)
-            self.assertIn("no automatic vault write", content, path)
+            self.assertIn("no automatic publication", content, path)
 
 
 if __name__ == "__main__":

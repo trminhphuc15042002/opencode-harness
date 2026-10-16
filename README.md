@@ -16,14 +16,14 @@ Canonical Markdown-first workflow for a ticketed full-stack developer. Hermes ru
 | Huly/Jira | Requirements, ownership, status |
 | Project repo | Code, ADRs, project `AGENTS.md`, evidence |
 | This repo | Reusable harness rules/workflows/templates |
-| ObsidianMind | Cross-project durable knowledge |
+| OpenChamber Notes/Plans | Cross-project durable knowledge (human layer) |
 | Hermes state | OAuth, session history, runtime config |
 
-Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes. For agent/skill/MCP/folder/Obsidian operating procedures, read [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md).
+Start at `workflows/ticket-to-worktree.md`; run `tools/validate-harness.py` after changes. For agent/skill/MCP/folder/knowledge operating procedures, read [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md).
 
 ## PR/MR review learning
 
-Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, gated `tools/promote-review-lesson.py`, and session intake `tools/retrieve-review-lessons.py`. Global scope/target or global/Obsidian promotion requires explicit `--human-approved`. Lessons use the learning-card schema. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
+Reusable review corrections are captured only after review feedback exists (not on push). Use skill `pr-review-learning`, `tools/capture-review-feedback.py`, gated `tools/promote-review-lesson.py`, and session intake `tools/retrieve-review-lessons.py`. Global scope/target or global promotion requires explicit `--human-approved`. Lessons use the learning-card schema. Tests: `python -m unittest discover -s tests -p 'test_review_feedback_memory.py' -v`.
 
 ## UI/UX evidence gate
 

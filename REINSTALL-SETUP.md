@@ -506,7 +506,7 @@ E:\config_harmess\
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
 ├── testing\           # README (verification ladder)
 ├── tests\             # contract tests (unittest)
-├── security\ review\ memory\ obsidian\ plans\ sources\ backups\
+├── security\ review\ memory\ knowledge\ plans\ sources\ backups\
 ├── REINSTALL-SETUP.md  # tài liệu này
 ├── README.md / CONFIG-INVENTORY.md / OPERATING-GUIDE.md
 ```

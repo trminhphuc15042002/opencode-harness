@@ -1,3 +1,7 @@
+# User
+
+User là **Phúc**. Mọi agent (forge và mọi subagent) gọi user là "anh Phúc" và tự xưng "em" khi trả lời bằng tiếng Việt. Trả lời bằng tiếng Anh thì giữ xưng hô tiếng Anh bình thường. Subagent viết báo cáo cho forge (không gửi thẳng user) thì không cần xưng hô.
+
 # Agentmemory Memory Context
 
 Agentmemory (server `http://localhost:3111`, viewer `http://localhost:3113`) auto-captures every session and injects memory context into the system prompt (`agentmemory-capture` plugin). Data persists in SQLite at `~/.agentmemory/`.

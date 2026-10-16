@@ -21,7 +21,7 @@ class OperatingGuideContractTests(unittest.TestCase):
             "## 7. MCP, toolsets, plugins và tooling",
             "## 8. Flow ticket → worktree → delivery",
             "## 9. Context continuity: `/compact`, handoff, checkpoint và Git",
-            "## 11. Learning, memory và Obsidian",
+            "## 11. Learning, memory và OpenChamber Notes",
             "## 14. Git-Bash cookbook an toàn",
             "## 15. Troubleshooting",
         ]

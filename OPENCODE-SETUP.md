@@ -1,7 +1,7 @@
 # OpenCode Setup — Kiến trúc, Workflow, Skills, Rules & Ràng buộc
 
 > **Phạm vi:** tài liệu này chỉ nói về **OpenCode** (agent runtime, models, skills, rules, ràng buộc, testing).
-> Toàn bộ máy (OpenChamber, memory, Obsidian, reinstall) xem [`REINSTALL-SETUP.md`](REINSTALL-SETUP.md).
+> Toàn bộ máy (OpenChamber, memory, reinstall) xem [`REINSTALL-SETUP.md`](REINSTALL-SETUP.md).
 > **Canonical source:** `E:\config_harmess` · **Live config:** `C:\Users\trmin\.config\opencode`
 > Cập nhật: 2026-08-26.
 
@@ -190,8 +190,8 @@ flowchart LR
 
 ### 4.4 Learning (feedback → lesson)
 
-Raw review = untrusted → validate vs code/spec/test → fix → verify + verdict độc lập → **sanitized Learning Card** → human approval → lesson → optional Obsidian.
-Prevention: regression test/CI > rule/config > reusable skill > accepted lesson > Obsidian.
+Raw review = untrusted → validate vs code/spec/test → fix → verify + verdict độc lập → **sanitized Learning Card** → human approval → lesson → optional OpenChamber Note.
+Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 
 ---
 
@@ -200,7 +200,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson 
 | File/Dir | Vai trò |
 |---|---|
 | `opencode.json` | Providers (openai/xai/9router + model variants), default model, `agent.explorer` |
-| `AGENTS.md` | Global instructions: agentmemory, Obsidian, forge routing, skill loading, GitHub routing |
+| `AGENTS.md` | Global instructions: agentmemory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (17) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | volt, ponytail, codebase-memory (+ junction targets ở ~/.opencode/skills) |
@@ -215,9 +215,9 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson 
 ## 6. Skills & Repo cài skills
 
 ### Repo skills (các nơi opencode quét)
-1. `~/.opencode/skills/` — 15 skill: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `obsidian-skills`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
+1. `~/.opencode/skills/` — 14 skill: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
 2. `~/.config/opencode/skills/` — `volt/*` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres...), `ponytail/`, `codebase-memory`
-3. `~/.claude/skills/` — kepano obsidian-skills
+3. `~/.claude/skills/` — synced skills (`pptx`, …)
 4. `~/.agents/skills/` — `open-code-review` (OCR), `codebase-memory`
 5. `.opencode/skills/` (per-project)
 
