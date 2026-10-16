@@ -63,7 +63,7 @@ graph TD
 
 | Khu vực | Vai trò | Backup | Push Git |
 |---|---|---|---|
-| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (17), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ✅ |
+| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (17), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` mirror tại `rules/global-AGENTS.md`) |
 | `C:\Users\trmin\.opencode\` | `skills/` (junction tới `E:\config_harmess\skills`), `agents/` (~60 specialist), `node_modules` | ✅ | ✅ |
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
@@ -71,7 +71,8 @@ graph TD
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
 | `C:\Users\trmin\ObsidianMind\` | Obsidian vault (human layer) | ✅ | ✅ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
-| `C:\Users\trmin\.agents\skills\` | `open-code-review` (OCR), `codebase-memory` | ✅ | ✅ |
+| `C:\Users\trmin\.agents\skills\` | `open-code-review` (OCR), `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
+| `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
 | `E:\opendesign\...\9router\` + `npm i -g 9router` | Local OpenAI-compatible proxy `127.0.0.1:20128` | n/a | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
 
@@ -433,6 +434,15 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
    `~/.opencode/skills/<name>` → `E:\config_harmess\skills\<name>` cho từng skill cần discover.
 4. Xác nhận `opencode.json` provider đúng (openai/xai/9router) — đối chiếu [mục 3](#3-providers--models).
 5. Verify auth: `~/.local/share/opencode/auth.json` (hoặc `opencode auth login` lại cho openai/xai).
+6. Phục hồi global `AGENTS.md` nếu mất: `Copy-Item E:\config_harmess\rules\global-AGENTS.md "$env:USERPROFILE\.config\opencode\AGENTS.md"`.
+7. Cài lại skill bên thứ ba:
+   ```powershell
+   npx skills add cathrynlavery/diagram-design -g   # → ~/.agents/skills/diagram-design
+   git clone --depth 1 https://github.com/hugohe3/ppt-master.git E:\tools\ppt-master
+   pip install -r E:\tools\ppt-master\requirements.txt
+   New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\ppt-master" -Target "E:\tools\ppt-master\skills\ppt-master"
+   # Cập nhật ppt-master: python E:\tools\ppt-master\skills\ppt-master\scripts\update_repo.py
+   ```
 
 ### Bước 4 — Kiểm tra hoạt động
 1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `9router/cc/claude-sonnet-5-5 (medium)` (chọn trong OpenChamber).
