@@ -1,5 +1,5 @@
 ---
-description: Test case for context-explorer subagent (cx/gpt-5.6-luna high)
+description: Test case for context-explorer subagent (9router/cc/claude-haiku-5-5 high)
 ---
 
 # context-explorer Test Cases

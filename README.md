@@ -29,4 +29,4 @@ Reusable review corrections are captured only after review feedback exists (not 
 
 UI work starts only after `templates/ui-evidence-matrix.md` identifies the approved reference, route/state, viewports and visual/interaction acceptance criteria. Use `workflows/ui-ux-evidence.md` for the gate.
 
-`ui-qa` is a dedicated Hermes profile with the Browser Use MCP. It attaches only to the isolated local Chromium CDP endpoint (`127.0.0.1:9223`) launched with `tools/start-ui-qa-chrome`; it never attaches to a personal browser profile. Browser Use evidence supplements deterministic Playwright/a11y checks and independent review—it does not invent missing design intent.
+`ui-qa` verifies in the OpenChamber built-in web browser (`openchamber_web`) — headed, in-app panel, running in the user's live session; it never enters credentials and never touches payment/2FA/production routes. Browser evidence supplements deterministic Playwright/a11y checks and independent review—it does not invent missing design intent.

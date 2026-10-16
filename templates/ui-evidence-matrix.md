@@ -11,7 +11,7 @@
 
 ## Acceptance matrix
 
-| ID | Requirement | State/viewport | Deterministic check | Browser Use exploration | Screenshot artifact | Result |
+| ID | Requirement | State/viewport | Deterministic check | Browser exploration (openchamber_web) | Screenshot artifact | Result |
 |---|---|---|---|---|---|---|
 | UI-01 |  |  |  |  |  | pending |
 

@@ -100,17 +100,17 @@ graph TD
 
 ```mermaid
 flowchart LR
-    U[User / Ticket] --> F{Forge - coordinator<br/>openai/gpt-5.6-sol}
-    F --> CE[context-explorer<br/>openai/gpt-5.6-luna high<br/>read-only]
-    F --> BS[brainstorm<br/>openai/gpt-5.6-sol medium<br/>planning]
-    F --> DW[doc-writer<br/>openai/gpt-5.6-luna high]
-    F --> WK[worker-low/medium/high<br/>xai/grok-4.6-*<br/>implementation]
-    F --> UX[ux-ui<br/>openai/gpt-5.6-sol medium<br/>design brief]
-    F --> LO[luna-ops<br/>9router/ds/deepseek-v4-flash<br/>Git/docs/PR]
-    F --> AR[arbiter<br/>openai/gpt-5.6-sol medium<br/>independent verdict]
-    F --> SN[sentinel<br/>openai/gpt-5.6-sol medium<br/>security]
-    F --> CR[cross-review<br/>openai/gpt-5.6-sol<br/>PR range review]
-    F --> UQ[ui-qa<br/>openai/gpt-5.6-sol<br/>visual verify]
+    U[User] --> F{Forge - coordinator<br/>claude-sonnet-5-5 medium}
+    F -->|context| CE[context-explorer<br/>claude-haiku-5-5 high]
+    F -->|plan| BS[brainstorm-low / brainstorm<br/>claude-opus-5-5 low/medium]
+    F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
+    F -->|implement| WK[worker*<br/>xai/grok-4.7 / grok-4.6-medium]
+    F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
+    F -->|mechanical| AG[agentgit<br/>deepseek-v4-flash]
+    F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
+    F -->|security| SN[sentinel<br/>claude-opus-5-5 medium]
+    F -->|PR range| CR[cross-review<br/>claude-opus-5-5]
+    F -->|UI verify| UQ[ui-qa<br/>claude-opus-5-5]
 ```
 
 ---
@@ -119,52 +119,50 @@ flowchart LR
 
 Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 
-| Provider | Model IDs | Dùng cho |
+| Provider | Model | Cách dùng |
 |---|---|---|
-| `openai` | `gpt-5.6-sol` (base, + low/medium/high qua reasoningEffort), `gpt-5.6-luna` (high) | Coordinator, planning, context, docs, review |
-| `xai` | `grok-4.6`, `grok-4.6-low`, `grok-4.6-medium`, `grok-4.6-high` | Implementation (worker*) |
-| `9router` | `cx/gpt-5.6-*`, `gcli/grok-4.6-*`, `ds/deepseek-v4-flash`, `ds/deepseek-v4-pro`, `ag/gemini-3.7-flash-high` | **Chỉ luna-ops** (deepseek-v4-flash) + OCR CLI |
+| `9router` | `cc/claude-sonnet-5-5 (medium)` | forge (chọn làm lead trong OpenChamber) |
+| `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
+| `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
+| `9router` | `ds/deepseek-v4-flash` | agentgit, OCR CLI |
+| `xai` | `grok-4.7` (+ `variant: low`/`high`), `grok-4.6-medium` | worker* |
 
 **9router** là proxy OpenAI-compatible local (`@ai-sdk/openai-compatible`, `baseURL: http://127.0.0.1:20128/v1`).
 API key nằm trong `opencode.json` — **là secret, không đưa vào tài liệu/Git**.
 > ⚠️ Lưu ý runtime: tại thời điểm khảo sát, port `20128` **không listen** → 9router đang không chạy.
-> Muốn dùng luna-ops/OCR qua 9router thì phải bật proxy trước (`9router` server hoặc E:\opendesign node24).
+> Muốn dùng agent Claude, agentgit hoặc OCR qua 9router thì phải bật proxy trước (`9router` server hoặc E:\opendesign node24).
 
-**Model mapping cho reasoning effort** (định nghĩa trong `opencode.json`):
-- `gpt-5.6-sol (low|medium|high)` = cùng id `gpt-5.6-sol`, khác `reasoningEffort`.
-- `grok-4.6-low|medium|high` = cùng id `grok-4.6`, khác `reasoningEffort`.
+**Model mapping cho reasoning effort:** model 9router `cc/*` ghi effort ngay trong id (`claude-opus-5-5 (medium)`); worker xai dùng `variant: low|high` trong frontmatter.
 
 ---
 
 ## 4. Agents & Subagents
 
-Agent có **2 lớp định nghĩa** (xem chi tiết `OPENCODE-SETUP.md`):
-- **12 doc-contract rich** trong `E:\config_harmess\agents\` (arbiter, brainstorm, context-explorer, cross-review, doc-writer, forge, luna-ops, matt, reviewer, sentinel, testbench, ux-ui) — **canonical source**, live trỏ tới qua dòng "Canonical contract:". **Không** copy ngược live→harness các file này.
-- **5 loadable** (`worker*`, `ui-qa`) — copy thẳng harness→live qua `tools/sync-agents.ps1` (chỉ file có frontmatter `---` dòng đầu).
+**Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 
-### Bảng roster (live 2026-08-26)
+### Bảng roster (2026-10-16)
 
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
-| `forge` | primary | `openai/gpt-5.6-sol` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
-| `matt` | primary | `openai/gpt-5.6-sol` | Workflow matt-pocock một-trajectory (tickets markdown local) |
-| `worker` | subagent | `xai/grok-4.6` | Trivial |
-| `worker-low` | subagent | `xai/grok-4.6-low` | Standard |
+| `forge` | primary | `9router/cc/claude-sonnet-5-5 (medium)` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
+| `brainstorm-low` | subagent (ro) | `9router/cc/claude-opus-5-5 (low)` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `9router/cc/claude-opus-5-5 (medium)` | Planning task vừa-khó, mơ hồ |
+| `context-explorer` | subagent (ro) | `9router/cc/claude-haiku-5-5 (high)` | Quick lookup (paths only) + deep context |
+| `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
+| `worker` | subagent | `xai/grok-4.7` | Trivial |
+| `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
 | `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
-| `worker-high` | subagent | `xai/grok-4.6-high` | Hard/Critical |
-| `brainstorm` | subagent (ro) | `openai/gpt-5.6-sol (medium)` | Planning brain duy nhất (low effort task dễ / medium task khó) |
-| `context-explorer` | subagent (ro) | `openai/gpt-5.6-luna` (variant high) | Gom context, đọc codebase |
-| `doc-writer` | subagent | `openai/gpt-5.6-luna` (variant high) | Specs, ADRs, docs |
-| `ux-ui` | subagent | `openai/gpt-5.6-sol (medium)` | Design brief (không viết production code) |
-| `luna-ops` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical: Git/docs/PR/worktree, evidence format |
-| `arbiter` | subagent | `openai/gpt-5.6-sol (medium)` | Independent verdict + verify evidence |
-| `cross-review` | subagent | `openai/gpt-5.6-sol` | Review PR/MR range (policy-restricted, read-only) |
-| `sentinel` | subagent | `openai/gpt-5.6-sol (medium)` | Security review khi có risk trigger |
-| `ui-qa` | subagent | `openai/gpt-5.6-sol` | UI/UX evidence qua `openchamber_web` |
-| `reviewer` | subagent (**disabled**) | `openai/gpt-5.6-sol (medium)` | Trùng `arbiter` — giữ file không active |
-| `testbench` | subagent (**disabled/retired**) | `openai/gpt-5.6-sol (low)` | Worker self-check thay thế; không dispatch |
+| `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
+| `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |
+| `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
+| `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
+| `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
+| `agentgit` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical Git/docs/PR/worktree |
 
-> Thêm: `explorer` được định nghĩa trong `opencode.json` (subagent, `openai/gpt-5.6-sol`).
+> Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
+
 > Ngoài ra còn ~60 specialist agents trong `~/.opencode/agents/` (design-*, engineering-*, security-*, testing-*).
 
 ### Quy tắc routing (tóm tắt)
@@ -424,7 +422,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 2. `npm i -g opencode` (bản dùng với `@opencode-ai/plugin` 1.14.x).
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
 4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
-5. `9router` proxy (`npm i -g 9router@latest`) — nếu muốn dùng luna-ops/OCR.
+5. `9router` proxy (`npm i -g 9router@latest`) — bắt buộc: forge, brainstorm, review, context và agentgit đều chạy qua 9router.
 6. Claude Code (`~/.claude`), OCR CLI (`ocr`), Open Design app (`E:\opendesign`).
 
 ### Bước 3 — Phục hồi config
@@ -436,8 +434,8 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 5. Verify auth: `~/.local/share/opencode/auth.json` (hoặc `opencode auth login` lại cho openai/xai).
 
 ### Bước 4 — Kiểm tra hoạt động
-1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `openai/gpt-5.6-sol`.
-2. Chạy sync agents nếu cần: `powershell -File E:\config_harmess\tools\sync-agents.ps1 -DryRun` rồi thật.
+1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `9router/cc/claude-sonnet-5-5 (medium)` (chọn trong OpenChamber).
+2. Dựng lại junction agent: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 3. Test memory: `/recall test` → agentmemory :3111 phải trả context.
 4. Test OpenChamber: mở project, snapshot browser panel.
 5. Test harness: `python tools/validate-harness.py`; `python -m unittest discover -s tests -v` trong `E:\config_harmess`.
@@ -458,8 +456,8 @@ cd E:/config_harmess && python -m unittest discover -s tests -v
 Get-ChildItem "$env:USERPROFILE\.config\opencode\agent" -Filter *.md   # 17 agents
 Select-String -Path "$env:USERPROFILE\.config\opencode\agent\*.md" -Pattern '^model:'
 
-# Sync agents harness -> live
-powershell -File E:\config_harmess\tools\sync-agents.ps1 -DryRun
+# Agent dir phải là junction -> E:\config_harmess\agents
+(Get-Item "$env:USERPROFILE\.config\opencode\agent").Target
 
 # Runtime services
 Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3111,3113,20128,57123
@@ -498,7 +496,7 @@ E:\config_harmess\
 ├── rules\             # core.md, security.md, working-principles.md
 ├── skills\            # 22 skill dirs (impeccable, huly, matt-pocock, forge-fullstack, ui-ux-pro-max junction targets...)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
-├── tools\             # validate-harness.py, sync-agents.ps1, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, grok_worker_dispatch.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
+├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, grok_worker_dispatch.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
 ├── testing\           # README (verification ladder)
 ├── tests\             # contract tests (unittest)

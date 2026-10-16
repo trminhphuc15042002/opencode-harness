@@ -113,7 +113,7 @@ flowchart LR
 | [`rules/`](rules/core.md) | Quy tắc compact, security, evidence, completion. Xem [core](rules/core.md), [security](rules/security.md). | Ticket state tạm thời. |
 | [`workflows/`](workflows/task-lifecycle.md) | Trình tự delivery/review/learning/UI QA/continuity. | Product implementation. |
 | [`templates/`](templates/task-brief.md) | Task brief, handoff, dispatch, verdict, UI evidence matrix, lesson candidate. | Artifact hoàn tất của ticket khác. |
-| [`agents/`](agents/forge.md) | Role contract của Forge, Luna, TestBench (retired), Arbiter, Sentinel. | Prompt temporary hoặc secrets. |
+| [`agents/`](agents/forge.md) | Role contract + frontmatter OpenCode của mọi agent (Forge, AgentGit, Arbiter, Sentinel, ...). Live `~/.config/opencode/agent` là junction tới đây. | Prompt temporary hoặc secrets. |
 | [`skills/`](skills/forge-fullstack/SKILL.md) | Quy trình tái sử dụng, có YAML frontmatter. | Data dự án/ticket cụ thể. |
 | [`mcp/`](mcp/README.md) | Policy, source/provenance và boundary của MCP. | Token/URL credential. |
 | [`tools/`](tools/validate-harness.py) | Script validation/worktree/QA/SkillSpector wrapper. | Package runtime hoặc output debug lớn. |
@@ -202,19 +202,19 @@ hermes checkpoints status
 | `arbiter` | `gpt-5.6-sol` | Fresh-context diff/reliability review. | Không implement output mình phê. |
 | `cross-review` | `gpt-5.6-sol` (`openai-codex`) | Policy-restricted review chéo local PR/MR của maker khác bằng range Git đã pin. | Configuration-isolated, không phải OS sandbox; không execute reviewed code hoặc remote comment/approve/merge/push. |
 | `sentinel` | `gpt-5.6-sol` | Security review khi có risk trigger. | Không auto-approve sensitive change. |
-| `ui-qa` | `gpt-5.6-sol` | UI/UX evidence với browser cô lập. | Không vào browser profile cá nhân/credential/2FA. |
+| `ui-qa` | `gpt-5.6-sol` | UI/UX evidence với OpenChamber web browser (`openchamber_web`). | Không tự nhập credential; không chạm payment/2FA/production routes. |
 
 Gateway hiển thị `stopped` trong snapshot chỉ nói rằng gateway không chạy lúc kiểm tra; profile tồn tại không chứng minh gateway đang chạy hoặc capability đã enabled.
 
 ### Routing rule
 
-1. **Sol/Forge** cho ambiguity, architecture, risk, acceptance plan; **Matt** cho workflow matt-pocock một-trajectory (local markdown tickets).
+1. **Forge + brainstorm** cho ambiguity, architecture, risk, acceptance plan; **Matt** cho workflow matt-pocock một-trajectory (local markdown tickets).
 2. **Grok maker** cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
-3. **Luna Ops** (`ds/deepseek-v4-flash`) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
-4. Worker tự chạy evidence (self-check tests/lint/typecheck/build); **Arbiter** review và xác minh evidence; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó. TestBench retired — không còn dispatch riêng.
+3. **AgentGit** (`ds/deepseek-v4-flash`) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
+4. Worker tự chạy evidence theo **verification ladder** (lint/typecheck → diff test → integration khi chạm boundary → full suite chỉ ở release gate; xem [`testing/README.md`](testing/README.md)); **Arbiter** review và xác minh evidence; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó. TestBench retired — không còn dispatch riêng.
 5. `maker ≠ evaluator`: maker không bao giờ là completion authority.
 
-Xem role source: [Forge](agents/forge.md), [Luna](agents/luna-ops.md), [TestBench](agents/testbench.md) (retired), [Arbiter](agents/arbiter.md), [Sentinel](agents/sentinel.md), [routing policy](workflows/routing.md).
+Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbiter](agents/arbiter.md), [Sentinel](agents/sentinel.md), [routing policy](workflows/routing.md).
 
 ---
 
@@ -270,7 +270,7 @@ hermes skills list --source local
 | Capability | State | Dùng để làm gì | Boundary |
 |---|---|---|---|
 | CodeGraph MCP | **RUNTIME-SNAPSHOT: enabled** trong profile kiểm tra. | Symbol/call graph, impact và affected-test discovery cho codebase lạ/cross-module. | Mỗi repo/worktree cần index; enabled không có nghĩa repo hiện tại đã index. Telemetry phải tắt nếu chưa opt-in. |
-| Browser Use local MCP | Integration record có tại [mcp/browser-use.md](mcp/browser-use.md); runtime chỉ dành `ui-qa`. | Screenshot/interaction evidence trên dedicated QA Chromium CDP. | Privileged UI capability; không dùng browser cá nhân, account thật, credential hay 2FA. Global bundled plugin listing không chứng minh `ui-qa` MCP đang live. |
+| Browser Use local MCP | **RETIRED (2026-08-18)** — thay bằng OpenChamber web browser (`openchamber_web`); record tại [mcp/browser-use.md](mcp/browser-use.md). | Trước đây: screenshot/interaction evidence trên dedicated QA Chromium CDP. | Không re-activate; không dùng browser cá nhân, account thật, credential hay 2FA. |
 | Huly/Jira MCP | **DEFERRED**. | Mục tiêu chỉ read-only ticket retrieval. | Cần workspace URL, fresh rotated least-privilege credential trong secure runtime storage, reviewed connector, non-mutating smoke test. Không status/comment/assign tự động. |
 
 MCP policy đầy đủ: [README](mcp/README.md), [CodeGraph](mcp/codegraph.md), [Browser Use](mcp/browser-use.md), [Huly/Jira](mcp/huly-jira.md).
@@ -321,7 +321,7 @@ hermes plugins list
 | `tools/validate-harness.py` | MAIN | Validate structure/frontmatter/reference và secret-pattern scan. |
 | `tools/new-ticket-worktree.py` | MAIN | Tạo persistent ticket worktree; không dùng `hermes -w` cho ticket lifecycle dài. |
 | `tools/skillspector-clean` | MAIN | Wrapper scan skill/MCP source, loại xung đột `PYTHONPATH`. |
-| Browser Use `0.13.7` | `E:\config_harmess\.runtime\browser-use`, Git-ignored. | Chỉ qua `ui-qa` policy; telemetry disabled; CDP `127.0.0.1:9223`. |
+| Browser Use `0.13.7` | **RETIRED (2026-08-18)** — `E:\config_harmess\.runtime\browser-use`, Git-ignored. Giữ để tham chiếu. | Không dùng nữa; `ui-qa` dùng `openchamber_web`. |
 
 ---
 
@@ -568,7 +568,7 @@ Xem [Obsidian boundary](obsidian/README.md). Quy trình H2 hiện canonical trê
 
 ---
 
-## 12. UI/UX evidence gate và Browser Use
+## 12. UI/UX evidence gate và browser verification
 
 ### Trước khi code UI
 
@@ -583,21 +583,12 @@ Tạo [UI evidence matrix](templates/ui-evidence-matrix.md) và điền:
 
 Không có approved reference thì output đúng là `proposal` hoặc `blocked`; automation không có quyền bịa “khớp design”. Xem [UI/UX workflow](workflows/ui-ux-evidence.md).
 
-### Browser Use boundary
+### Browser verification boundary
 
-- Isolated runtime record: Browser Use `0.13.7` dưới `E:\config_harmess\.runtime\browser-use`.
-- Only intended for `ui-qa`, local stdio MCP, dedicated CDP `127.0.0.1:9223`; Chrome nếu có, Edge Chromium fallback.
-- Telemetry đã được record là disabled; không có Browser Use cloud/API key configured in integration record.
-- Browser Use có Python-execution browser capability nên không là global general-purpose tool.
-- Không attach browser profile mặc định/cá nhân, không login account thật, không payment/password/2FA.
-
-```bash
-# Side effect: khởi chạy dedicated QA browser cục bộ. Chỉ dùng trong approved UI QA scope.
-E:/config_harmess/tools/start-ui-qa-chrome
-
-# Sau đó mở session/profile ui-qa theo human-approved workflow, rồi kiểm tra state profile.
-hermes profile show ui-qa
-```
+- Browser = OpenChamber built-in web browser (`openchamber_web`): headed, in-app panel visible cho user, chạy trong live session đã đăng nhập.
+- `ui-qa` không tự nhập credential; không chạm payment/password/2FA hoặc production routes chưa được approve.
+- Evidence screenshot qua `browser.capture` (trả path lưu trong project); viewport qua `browser.resize` (`mobile`/`tablet`/`desktop`/`fill`).
+- Browser Use MCP/CDP và `tools/start-ui-qa-chrome` đã **RETIRED** — không dùng lại.
 
 Browser screenshot/interaction chỉ bổ sung deterministic Playwright/a11y/component/E2E evidence và Arbiter verdict; nó không thay source requirement.
 
@@ -710,7 +701,7 @@ codegraph init
 | Context quá dài | `/status`, `/compact --preview`. | Compact same session; không `/clear` khi chưa có handoff. |
 | Cần khôi phục file | `/rollback diff <N>` trước. | Restore có chủ đích, rồi Git/test verify. |
 | CodeGraph tool có nhưng repo không query được | Check `.codegraph/`, `codegraph` command và đúng CWD. | Xin approval trước `codegraph init`; enabled MCP ≠ indexed repo. |
-| Browser UI QA không như kỳ vọng | `hermes profile show ui-qa`, dedicated QA browser status, evidence matrix. | Không chuyển qua browser cá nhân; missing reference = `blocked/proposal`. |
+| Browser UI QA không như kỳ vọng | Kiểm tra OpenChamber browser panel (headed, đã đăng nhập), evidence matrix. | Không chuyển qua browser cá nhân hoặc tự nhập credential; missing reference = `blocked/proposal`. |
 | MCP/plugin không thấy | `hermes mcp list`, `hermes plugins list`, đúng active profile. | Không tự bật/cài; distinguish configured vs enabled vs credential-ready. |
 | Test/validator lỗi | Giữ raw output, `git diff`, focused test. | Fix minimal cause, rerun exact failed check; không báo pass khi chưa rerun. |
 | H1/H2/H3 doc mâu thuẫn với main | Check branch/commit table ở phần 2 và Git history. | Phân biệt historical ticket branch với current `main`; không suy ra runtime activation từ Git presence. |

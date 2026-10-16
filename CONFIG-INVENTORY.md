@@ -31,43 +31,38 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 - **`provider`** — provider `9router` (16 models: cx gpt-5.6 (4), grok 4.5 (4), deepseek (3), gemini (3), claude (2))
   - Toàn bộ agent GPT dùng qua 9router `cx/*` (quay lại từ native, 2026-08-09 sau update 9router 0.5.50).
 - **`mcp`** — 4 MCP servers: codegraph, claude-mem, open-design, skillspector
-- **`agent`** — 16 agent active (2 primary + 14 subagent; `reviewer` disabled):
+- **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
-| Agent | Mode | Model | Note |
+| Agent | Mode | Model | Vai trò |
 |---|---|---|---|
-| `forge` | primary | `9router/cx/gpt-5.6-sol` | Coordinator |
-| `matt` | primary | `9router/cx/gpt-5.6-sol` | workflow matt-pocock |
-| `worker` | subagent | `9router/gcli/grok-4.6` | |
-| `worker-low` | subagent | `9router/gcli/grok-4.6-low` | |
-| `worker-medium` | subagent | `9router/gcli/grok-4.6-medium` | |
-| `worker-high` | subagent | `9router/gcli/grok-4.6-high` | |
-| `brainstorm` | subagent (ro) | `9router/cx/gpt-5.6-sol (medium)` | Planning brain duy nhất |
-| `context-explorer` | subagent (ro) | `openai/gpt-5.6-luna` + variant high | **MỚI** — gom context, đọc codebase (native, luna qua 9router bị lỗi) |
-| `doc-writer` | subagent | `openai/gpt-5.6-luna` + variant high | **MỚI** — viết tài liệu (native) |
-| `ux-ui` | subagent | `9router/cx/gpt-5.6-sol (medium)` | **MỚI** — UI/UX design brief, worker implement |
-| `luna-ops` | subagent | `9router/ds/deepseek-v4-flash` | |
-| `arbiter` | subagent | `9router/cx/gpt-5.6-sol (medium)` | |
-| `cross-review` | subagent | `9router/cx/gpt-5.6-sol` | |
-| `sentinel` | subagent | `9router/cx/gpt-5.6-sol (medium)` | |
-| `testbench` | subagent | `9router/cx/gpt-5.6-sol (low)` | **RETIRED (2026-08-16)** — worker self-check + arbiter verifies evidence |
-| `ui-qa` | subagent | `9router/cx/gpt-5.6-sol` | |
+| `forge` | primary | `9router/cc/claude-sonnet-5-5 (medium)` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
+| `brainstorm-low` | subagent (ro) | `9router/cc/claude-opus-5-5 (low)` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `9router/cc/claude-opus-5-5 (medium)` | Planning task vừa-khó, mơ hồ |
+| `context-explorer` | subagent (ro) | `9router/cc/claude-haiku-5-5 (high)` | Quick lookup (paths only) + deep context |
+| `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
+| `worker` | subagent | `xai/grok-4.7` | Trivial |
+| `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
+| `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
+| `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
+| `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |
+| `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
+| `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
+| `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
+| `agentgit` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical Git/docs/PR/worktree |
 
-> Disabled: `reviewer` (2026-08-09) — trùng với `arbiter`. File `.md` + entry JSON còn nhưng `disable: true`.
-> Disabled: `testbench` (2026-08-16) — worker tự chạy tests/lint/typecheck/build (self-check); `arbiter` xác minh evidence trong verdict. File `.md` + skill giữ, đánh retired.
-> Đã xóa: `brain-sol*` (3), `brain-sol-high`, `explorer`, `terra-worker*` (3), `brain-terra-medium`, `operator-luna`, `operator-luna-fallback`.
-> Thay `explorer` = `context-explorer` (Luna high, read-only, mạnh hơn).
-> Planning brain gộp vào `brainstorm` (2026-08-09).
-> Terra removed hoàn toàn khỏi workflow (2026-08-09) — không còn fallback tự động.
+> Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
-### 2.2 `agent\*.md` — 17 file prompt agent (16 active + reviewer disabled)
+### 2.2 `agent\*.md` — junction tới `E:\config_harmess\agents`
 
-Danh sách đầy đủ: arbiter, brainstorm (mới), context-explorer (mới), cross-review,
-doc-writer (mới), forge, luna-ops, matt, reviewer (disabled), sentinel, testbench (disabled/retired),
-ui-qa, ux-ui (mới), worker, worker-low, worker-medium, worker-high.
+**Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 
 ### 2.3 `skills\` — thư mục skills
 
 Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI viết text tự nhiên hơn.
+
+> **Quan trọng (2026-08-18):** opencode **không đọc `skills.paths` trong config** — nó chỉ quét các thư mục cố định (`~/.opencode/skills/`, `~/.config/opencode/skills/`, `~/.claude/skills/`, `~/.agents/skills/`, và `.opencode/skills/` của project). Skill trong `E:\config_harmess\skills` **không được discover** qua skill tool. Các skill mà agent load qua skill tool (`ux-ui` load `impeccable`, `emil-design-eng`, `apple-design`, `pick-ui-library`) được expose bằng **directory junction** trỏ từ `C:\Users\trmin\.opencode\skills\<name>` → `E:\config_harmess\skills\<name>` (single source of truth, không copy/drift). Khi thêm skill mới cần discover: tạo junction tương tự, đừng thêm vào `skills.paths`.
 
 ---
 

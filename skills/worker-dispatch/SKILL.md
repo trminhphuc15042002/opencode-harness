@@ -19,9 +19,9 @@ Dispatch only from a human-approved plan in its ticket worktree. State worktree,
 Immediately before each implementation dispatch, show this exact shape, replacing placeholders with the approved planner selection and the selected worker effort:
 
 ```text
-Route — Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: brainstorm / <low|medium>
-Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
+Route - Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
+Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 ```
 
 Choose Difficulty and Worker effort independently for each subtask from implementation coupling, changed files, debugging and test burden; give a brief rationale when the choice is not obvious. The worker must use only the stated worktree and allowed paths.

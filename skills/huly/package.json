@@ -1,0 +1,15 @@
+{
+  "name": "huly-harness-skill",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "huly": "node scripts/huly.mjs"
+  },
+  "dependencies": {
+    "@hcengineering/api-client": "0.7.423",
+    "@hcengineering/core": "0.7.423",
+    "@hcengineering/task": "0.7.423",
+    "@hcengineering/tracker": "0.7.423",
+    "ws": "8.21.3"
+  }
+}

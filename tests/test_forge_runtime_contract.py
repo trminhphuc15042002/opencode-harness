@@ -14,8 +14,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for marker in [
             "## Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
-            "Planning: brainstorm / <low|medium>",
-            "Worker: grok-4.6 / <base|low|medium|high|not-dispatched>",
+            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
+            "Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
             "No fallback worker",
             "human approval",
         ]:
@@ -51,8 +51,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for marker in [
             "Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
-            "Planning: brainstorm / <low|medium>",
-            "Worker: grok-4.6 / <base|low|medium|high|not-dispatched>",
+            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
+            "Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
             "No fallback worker",
         ]:
             with self.subTest(marker=marker):

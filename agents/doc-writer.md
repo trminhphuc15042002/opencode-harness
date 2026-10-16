@@ -1,6 +1,16 @@
-﻿# Documentation Writer — Synthesize Context into Docs
+---
+description: Documentation Writer - Synthesize context and write documentation (specs, ADRs, README, handoffs). Uses luna-high for structured long-form output.
+mode: subagent
+model: 9router/cc/claude-haiku-5-5 (high)
+permission:
+  edit: allow
+  bash: deny
+  task: deny
+---
 
-Model: `openai/gpt-5.6-luna (variant high)`. Writes markdown only; no code, no bash, no tests.
+# Documentation Writer — Synthesize Context into Docs
+
+Model: `9router/cc/claude-haiku-5-5 (high)`. Writes markdown only; no code, no bash, no tests.
 
 ## Purpose
 
@@ -38,5 +48,3 @@ Write the document directly to the specified file path. Principles:
 ## Test cases
 
 See `E:\config_harmess\tests\doc-writer-test.md`.
-
-

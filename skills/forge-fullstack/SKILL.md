@@ -23,9 +23,9 @@ metadata:
 Show the following concise block whenever a planner or worker selection is made:
 
 ```text
-Route — Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: brainstorm / <low|medium>
-Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
+Route - Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
+Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 ```
 
 Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.

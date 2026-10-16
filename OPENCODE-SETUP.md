@@ -11,26 +11,24 @@
 
 ```mermaid
 flowchart LR
-    U[User] --> F{Forge — primary agent<br/>openai/gpt-5.6-sol}
-    F -->|context| CE[context-explorer<br/>openai/gpt-5.6-luna high]
-    F -->|plan| BS[brainstorm<br/>openai/gpt-5.6-sol medium]
-    F -->|docs| DW[doc-writer<br/>openai/gpt-5.6-luna high]
-    F -->|implement| WK[worker-low/medium/high<br/>xai/grok-4.6-*]
-    F -->|design brief| UX[ux-ui<br/>openai/gpt-5.6-sol medium]
-    F -->|mechanical| LO[luna-ops<br/>9router/ds/deepseek-v4-flash]
-    F -->|verdict| AR[arbiter<br/>openai/gpt-5.6-sol medium]
-    F -->|security| SN[sentinel<br/>openai/gpt-5.6-sol medium]
-    F -->|PR range| CR[cross-review<br/>openai/gpt-5.6-sol]
-    F -->|UI verify| UQ[ui-qa<br/>openai/gpt-5.6-sol]
+    U[User] --> F{Forge - coordinator<br/>claude-sonnet-5-5 medium}
+    F -->|context| CE[context-explorer<br/>claude-haiku-5-5 high]
+    F -->|plan| BS[brainstorm-low / brainstorm<br/>claude-opus-5-5 low/medium]
+    F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
+    F -->|implement| WK[worker*<br/>xai/grok-4.7 / grok-4.6-medium]
+    F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
+    F -->|mechanical| AG[agentgit<br/>deepseek-v4-flash]
+    F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
+    F -->|security| SN[sentinel<br/>claude-opus-5-5 medium]
+    F -->|PR range| CR[cross-review<br/>claude-opus-5-5]
+    F -->|UI verify| UQ[ui-qa<br/>claude-opus-5-5]
 ```
 
 **Hai lớp agents:**
 - **`primary`** (chạy trực tiếp trong TUI): `forge` (default), `matt`.
 - **`subagent`** (dispatch qua Task tool): mọi agent còn lại.
 
-**Hai nguồn định nghĩa agent:**
-1. `~/.config/opencode/agent/*.md` (17 file, có frontmatter `model`/`mode`) — **live loadable**.
-2. `E:\config_harmess\agents\*.md` — **canonical contract** (12 file rich không frontmatter mà live *trỏ tới* qua dòng "Canonical contract"; 5 file loadable được copy thẳng).
+**Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 
 ---
 
@@ -40,35 +38,37 @@ Nguồn: `~/.config/opencode/opencode.json`.
 
 | Provider | Model | Cách dùng |
 |---|---|---|
-| `openai` | `gpt-5.6-sol` (base + low/medium/high qua `reasoningEffort`) | forge, brainstorm, arbiter, sentinel, ux-ui, ui-qa, cross-review, reviewer, testbench |
-| `openai` | `gpt-5.6-luna` (variant high) | context-explorer, doc-writer |
-| `xai` | `grok-4.6`, `grok-4.6-low/medium/high` (cùng id, khác effort) | worker* |
-| `9router` | `ds/deepseek-v4-flash`, `ds/deepseek-v4-pro`, `cx/gpt-5.6-*`, `gcli/grok-4.6-*`, `ag/gemini-3.7-flash-high` | **chỉ luna-ops** dùng `9router/ds/deepseek-v4-flash` |
+| `9router` | `cc/claude-sonnet-5-5 (medium)` | forge (chọn làm lead trong OpenChamber) |
+| `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
+| `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
+| `9router` | `ds/deepseek-v4-flash` | agentgit, OCR CLI |
+| `xai` | `grok-4.7` (+ `variant: low`/`high`), `grok-4.6-medium` | worker* |
 
 > `9router` = proxy OpenAI-compatible local `http://127.0.0.1:20128/v1` (`@ai-sdk/openai-compatible`).
-> ⚠️ Port `20128` không chạy lúc khảo sát → luna-ops/OCR lỗi cho tới khi bật proxy.
+> ⚠️ Port `20128` không chạy lúc khảo sát → agentgit/OCR và mọi agent Claude lỗi cho tới khi bật proxy.
 
 ### Model → agent (bảng đầy đủ)
 
-| Agent | Mode | Model |
-|---|---|---|
-| forge | primary | `openai/gpt-5.6-sol` |
-| matt | primary | `openai/gpt-5.6-sol` |
-| worker | subagent | `xai/grok-4.6` |
-| worker-low | subagent | `xai/grok-4.6-low` |
-| worker-medium | subagent | `xai/grok-4.6-medium` |
-| worker-high | subagent | `xai/grok-4.6-high` |
-| brainstorm | subagent (ro) | `openai/gpt-5.6-sol (medium)` |
-| context-explorer | subagent (ro) | `openai/gpt-5.6-luna` (high) |
-| doc-writer | subagent | `openai/gpt-5.6-luna` (high) |
-| ux-ui | subagent | `openai/gpt-5.6-sol (medium)` |
-| luna-ops | subagent | `9router/ds/deepseek-v4-flash` |
-| arbiter | subagent | `openai/gpt-5.6-sol (medium)` |
-| cross-review | subagent | `openai/gpt-5.6-sol` |
-| sentinel | subagent | `openai/gpt-5.6-sol (medium)` |
-| ui-qa | subagent | `openai/gpt-5.6-sol` |
-| reviewer | subagent (disabled) | `openai/gpt-5.6-sol (medium)` |
-| testbench | subagent (retired) | `openai/gpt-5.6-sol (low)` |
+| Agent | Mode | Model | Vai trò |
+|---|---|---|---|
+| `forge` | primary | `9router/cc/claude-sonnet-5-5 (medium)` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
+| `brainstorm-low` | subagent (ro) | `9router/cc/claude-opus-5-5 (low)` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `9router/cc/claude-opus-5-5 (medium)` | Planning task vừa-khó, mơ hồ |
+| `context-explorer` | subagent (ro) | `9router/cc/claude-haiku-5-5 (high)` | Quick lookup (paths only) + deep context |
+| `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
+| `worker` | subagent | `xai/grok-4.7` | Trivial |
+| `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
+| `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
+| `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
+| `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |
+| `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
+| `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
+| `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
+| `agentgit` | subagent | `9router/ds/deepseek-v4-flash` | Mechanical Git/docs/PR/worktree |
+
+> Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
 ---
 
@@ -81,45 +81,46 @@ Nguồn: `~/.config/opencode/opencode.json`.
 
 | Tình huống | Agent | Model / Effort | Vì sao |
 |---|---|---|---|
-| Task ticketed, cần worktree, phân tầng planner/worker, multi-reviewer | **forge** (coordinator) | gpt-5.6-sol base | Orchestrate, không tự code |
-| Idea → spec → implement → review 1 mạch, ticket markdown local, task nhỏ-vừa | **matt** | gpt-5.6-sol | Single trajectory matt-pocock |
-| Codebase lạ, cần map symbol/flow trước khi làm | **context-explorer** | gpt-5.6-luna high | Read-only, mạnh |
-| Requirement mơ hồ / kiến trúc trung bình-khó / risk | **brainstorm** | gpt-5.6-sol medium | Planning brain duy nhất |
-| Requirement rõ, phân tích đơn giản | **brainstorm** | gpt-5.6-sol low | Tiết kiệm |
-| Task quá lớn | **brainstorm** → **decompose** | medium | 1 brief/subtask, plan 1 subtask 1 lúc |
-| Viết spec/ADR/doc dài | **doc-writer** | gpt-5.6-luna high | Long-form output |
-| Implement trivial (1 file, ít coupling) | **worker** | xai/grok-4.6 | Rẻ nhất |
-| Implement standard (vài file, spec rõ) | **worker-low** | xai/grok-4.6-low | |
+| Task ticketed, cần worktree, phân tầng planner/worker, multi-reviewer | **forge** (coordinator) | claude-sonnet-5-5 medium | Orchestrate, không tự code |
+| Idea → spec → implement → review 1 mạch | **matt** | (chưa đổi) | Single trajectory matt-pocock |
+| Chỉ cần biết file/symbol nằm ở đâu | **context-explorer** (`Quick lookup:`) | claude-haiku-5-5 high | Trả path, không phân tích |
+| Codebase lạ, cần map flow/blast radius | **context-explorer** (deep) | claude-haiku-5-5 high | Read-only, codegraph first |
+| Requirement rõ, phân tích đơn giản | **brainstorm-low** | claude-opus-5-5 low | Tiết kiệm |
+| Requirement mơ hồ / kiến trúc vừa-khó / risk | **brainstorm** | claude-opus-5-5 medium | Planning đầy đủ |
+| Task quá lớn | **brainstorm** → **decompose** | medium | 1 brief/subtask |
+| Viết spec/ADR/doc dài | **doc-writer** | claude-haiku-5-5 high | Long-form output |
+| Implement trivial (1 file, ít coupling) | **worker** | xai/grok-4.7 | Rẻ nhất |
+| Implement standard (vài file, spec rõ) | **worker-low** | xai/grok-4.7 low | |
 | Implement moderate (multi-file, coupling vừa) | **worker-medium** | xai/grok-4.6-medium | |
-| Implement hard/critical (security, money, data loss, refactor lớn) | **worker-high** | xai/grok-4.6-high | Không fallback |
-| FE/UI design → brief | **ux-ui** | gpt-5.6-sol medium | Loads ui-ux-pro-max + impeccable |
-| UI implement (từ brief ux-ui) | **worker-\*** | xai/grok-4.6-* | Effort theo độ khó UI |
-| UI visual verify | **ui-qa** | gpt-5.6-sol | openchamber_web browser |
-| Verdict độc lập + verify evidence | **arbiter** | gpt-5.6-sol medium | Fresh context, approve/request-changes/blocked |
-| Chạm auth/secrets/PII/migration/untrusted input | **sentinel** | gpt-5.6-sol medium | **Bắt buộc**, không optional |
-| Review PR/MR range (base→head pinned) | **cross-review** | gpt-5.6-sol | Read-only, policy-restricted |
-| Git/docs/PR/worktree prep, evidence format | **luna-ops** | 9router/ds/deepseek-v4-flash | Mechanical, không merge/deploy |
+| Implement hard/critical (security, money, data loss) | **worker-high** | xai/grok-4.7 high | Không fallback |
+| FE/UI design → brief | **ux-ui** | claude-opus-5-5 medium | ui-ux-pro-max + impeccable |
+| UI implement (từ brief ux-ui) | **worker-\*** | theo độ khó | |
+| UI visual verify | **ui-qa** | claude-opus-5-5 | openchamber_web browser |
+| Verdict độc lập + verify evidence | **arbiter** | claude-opus-5-5 medium | Chỉ nhận brief + diff + evidence, không nhận lập luận của brainstorm |
+| Chạm auth/secrets/PII/migration/untrusted input | **sentinel** | claude-opus-5-5 medium | **Bắt buộc** |
+| Review PR/MR range (base→head pinned) | **cross-review** | claude-opus-5-5 | Read-only |
+| Git/docs/PR/worktree prep, evidence format | **agentgit** | ds/deepseek-v4-flash | Mechanical, không merge/deploy |
 
 ### 3.2 Ràng buộc dispatch (không được vi phạm)
 
 1. **Chọn worker effort độc lập với planner effort** — không ghép máy móc:
-   - Sol medium plan → Grok low: analysis khó, patch nhỏ.
-   - Sol low plan → Grok medium: requirement rõ, UI/test cơ học rộng.
-   - Sol medium plan → mixed workers: mỗi task phân loại riêng.
+   - Opus medium plan → Grok low: analysis khó, patch nhỏ.
+   - Opus low plan → Grok medium: requirement rõ, UI/test cơ học rộng.
+   - Opus medium plan → mixed workers: mỗi task phân loại riêng.
 2. **No fallback worker** — provider/worker fail = blocker (sau 1 retry cùng tier); **tuyệt đối không** thay model khác tự động.
 3. **Concurrency cap:** dispatch **tuần tự** mặc định; song song tối đa **3 subagent**; không bao giờ bắn hết review/planning cùng lúc.
 4. **Review on-demand, đúng 1 con/task** — chỉ dispatch agent review mà task cần; không dispatch tất cả.
 5. **maker ≠ evaluator** — worker không tự certify; completion cần evidence + independent verdict.
 6. **Non-trivial spec/plan cần human approval** trước khi dispatch worker.
-7. **`testbench` retired, `reviewer` disabled** — worker tự self-check; arbiter verify evidence.
+7. **Không có agent test riêng** — worker tự self-check; arbiter verify evidence.
 8. **Large task → decompose trước spec** — không bao giờ 1 plan khổng lồ cho cả task (loop plan-edit, đốt quota).
 9. **Skill loading:** forge không load implementation skills; mỗi subagent load **1-2 skills, đúng lúc, on-demand** (xem mục 6).
 10. **Emit Route notice** trước mọi dispatch:
 
 ```text
-Route — Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: brainstorm / <low|medium>
-Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
+Route - Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
+Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
@@ -284,8 +285,8 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Targ
 Get-ChildItem "$env:USERPROFILE\.config\opencode\agent" -Filter *.md
 Select-String -Path "$env:USERPROFILE\.config\opencode\agent\*.md" -Pattern '^model:'
 
-# Sync canonical → live (chỉ file có frontmatter)
-powershell -File E:\config_harmess\tools\sync-agents.ps1 -DryRun
+# Agent dir phải là junction -> E:\config_harmess\agents
+(Get-Item "$env:USERPROFILE\.config\opencode\agent").Target
 
 # Validate harness
 python E:/config_harmess/tools/validate-harness.py
@@ -299,6 +300,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 
 ## 11. Lịch sử quyết định quan trọng
 
+- **2026-10-16:** model sang Claude (9router `cc/*`) cho forge/brainstorm/review/context/docs, worker lên `grok-4.7`; xoá testbench/reviewer/explorer; `luna-ops` → `agentgit`; agent dir thành junction một nguồn.
 - **2026-08-21:** migrate agents từ 9router `cx/*` → **openai/gpt-5.6-\***; worker từ `gcli/grok-4.6-*` → **xai/grok-4.6-\***; **luna-ops giữ** `9router/ds/deepseek-v4-flash`.
 - **2026-08-18:** xóa grok-variant agents (brainstorm-low/medium/high, context-explorer-grok...); xóa `agent-browser` skill (dùng `openchamber_web`); **Browser Use retired**.
 - **2026-08-16:** testbench retired — worker self-check, arbiter verify.
@@ -309,7 +311,4 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 
 ## 12. Source-of-truth & phòng tránh sai lầm
 
-- **`E:\config_harmess\agents\` = canonical (12 doc-contract rich + 5 loadable)**; **live `agent/*.md` = loadable trỏ tới canonical**.
-- Slash command `routing.md` là **wrapper** — nội dung policy đầy đủ nằm ở `E:\config_harmess\workflows\routing.md`.
-- Khi sync, đừng copy ngược live → harness cho 12 doc-contract (sẽ thay rich bằng stub).
-- Sync đúng chiều: `tools/sync-agents.ps1` (harness → live, chỉ file frontmatter).
+- **Agent:** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.

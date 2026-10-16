@@ -1,4 +1,4 @@
-﻿# Routing Policy
+# Routing Policy
 
 ```text
 Brain effort  = ambiguity, architecture, risk, blast radius, rollback difficulty
@@ -7,17 +7,17 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge runs on `openai/gpt-5.6-sol` (base) as coordinator. It dispatches:
-- **Planning + brainstorm**: `brainstorm` (`openai/gpt-5.6-sol`) — low effort for easy tasks, medium for medium-hard
-- **Context**: `context-explorer` (`openai/gpt-5.6-luna (variant high)`) — read-only, no coding
-- **Docs**: `doc-writer` (`openai/gpt-5.6-luna (variant high)`) — long-form documentation
-- **Implementation**: `worker*` (`xai/grok-4.6-*`) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`openai/gpt-5.6-sol (medium)`) — independent verdict + evidence verification; `sentinel` (`openai/gpt-5.6-sol (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
-- **UI/UX**: `ux-ui` (`openai/gpt-5.6-sol (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
-- **Mechanical**: `luna-ops` (`9router/ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
-- **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it (testbench retired — no separate test-evidence subagent)
+Forge runs on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatches:
+- **Planning + brainstorm**: `brainstorm-low` (`9router/cc/claude-opus-5-5 (low)`) for easy tasks, `brainstorm` (`9router/cc/claude-opus-5-5 (medium)`) for medium-hard
+- **Context**: `context-explorer` (`9router/cc/claude-haiku-5-5 (high)`) — read-only, no coding
+- **Docs**: `doc-writer` (`9router/cc/claude-haiku-5-5 (high)`) — long-form documentation
+- **Implementation**: `worker*` (`xai/grok-4.7 / grok-4.6-medium`) — effort per subtask coupling, changed files, debugging/test burden
+- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`9router/cc/claude-opus-5-5 (medium)`) — independent verdict + evidence verification; `sentinel` (`9router/cc/claude-opus-5-5 (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`9router/cc/claude-opus-5-5 (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Mechanical**: `agentgit` (`9router/ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
+- **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
 
-`brain-sol*` is removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture decisions to `sentinel` or to human.
+`brain-sol*` is removed. Planning is `brainstorm-low` / `brainstorm`. Escalate hard security/architecture decisions to `sentinel` or to human.
 
 ## Large task decomposition
 
@@ -27,9 +27,9 @@ Task/ticket too large → **decompose before spec**. `brainstorm` splits it into
 
 Do not pair levels mechanically:
 
-- Sol medium plan → Grok low: hard analysis, tiny patch.
-- Sol low plan → Grok medium: clear requirement, broad mechanical UI/test work.
-- Sol medium plan → mixed workers: each task classified independently.
+- Opus medium plan → Grok low: hard analysis, tiny patch.
+- Opus low plan → Grok medium: clear requirement, broad mechanical UI/test work.
+- Opus medium plan → mixed workers: each task classified independently.
 
 ## Concurrency cap
 
@@ -47,9 +47,9 @@ Forge replaces numeric scoring with:
 ## Route notice
 
 ```text
-Route — Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: brainstorm / <low|medium>
-Worker: grok-4.6 / <base|low|medium|high|not-dispatched>
+Route - Difficulty: <trivial|standard|moderate|hard|critical>
+Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
+Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
@@ -60,13 +60,13 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 | Ticket Huly/Jira, worktree, risk classification, planner/worker separated, multi-evaluator | **Forge** |
 | Small-medium self-managed: idea → spec → tickets → implement → review in one flow, local markdown tickets | **Matt** |
 | FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
-| Mechanical docs/Git/PR prep | **Luna Ops** (`9router/ds/deepseek-v4-flash`) from both |
+| Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-v4-flash`) from both |
 
-Both share infrastructure: worker `grok-4.6-*`, review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `luna-ops`. `reviewer` and `testbench` are disabled (redundant — arbiter absorbs deep review and evidence verification).
+Both share infrastructure: worker `grok-4.7` / `grok-4.6-medium`, review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
 
-## Luna operations lane
+## AgentGit operations lane
 
-`luna-ops` (`9router/ds/deepseek-v4-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
+`agentgit` (`9router/ds/deepseek-v4-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
 ## No fallback worker
 
