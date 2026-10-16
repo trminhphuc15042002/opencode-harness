@@ -21,7 +21,7 @@
 8. [Plugins](#8-plugins)
 9. [MCP](#9-mcp)
 10. [OpenChamber](#10-openchamber)
-11. [Memory: Agentmemory + Obsidian](#11-memory-agentmemory--obsidian)
+11. [Memory: Agentmemory + OpenChamber](#11-memory-agentmemory--openchamber)
 12. [Testing — Test theo tầng](#12-testing--test-theo-tầng)
 13. [GitHub account routing](#13-github-account-routing)
 14. [Quy trình tái lập máy (từng bước)](#14-quy-trình-tái-lập-máy)
@@ -41,11 +41,10 @@ graph TD
         CHA[".config/openchamber — OpenChamber"]
         AM[".agentmemory — SQLite memory"]
         CLAUD[".claude — Claude Code config"]
-        AGSK[".agents/skills — OCR + codebase-memory"]
+        AGSK[".agents/skills — codebase-memory, diagram-design, ppt-master"]
     end
     subgraph LAYER2["SOURCE OF TRUTH / DOCS"]
         HARNESS["E:\config_harmess — Forge Harness repo"]
-        OBS["ObsidianMind — human knowledge layer"]
     end
     subgraph LAYER3["RUNTIME SERVICES"]
         AMS["agentmemory server :3111 / viewer :3113"]
@@ -71,7 +70,7 @@ graph TD
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
 | `C:\Users\trmin\ObsidianMind\` | Obsidian vault (ngừng dùng, giữ lưu trữ) | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
-| `C:\Users\trmin\.agents\skills\` | `open-code-review` (OCR), `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
+| `C:\Users\trmin\.agents\skills\` | `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
 | `E:\opendesign\...\9router\` + `npm i -g 9router` | Local OpenAI-compatible proxy `127.0.0.1:20128` | n/a | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
@@ -94,7 +93,7 @@ graph TD
 | Huly/Jira | Requirement, owner, status |
 | Product repo | Code, ADR, project `AGENTS.md`, evidence |
 | `E:\config_harmess` | Reusable rules/workflows/templates (không chứa product code) |
-| ObsidianMind | Durable cross-project knowledge |
+| OpenChamber Notes/Plans | Durable cross-project knowledge (human layer) |
 | Hermes/opencode state | OAuth, sessions, runtime config |
 
 ### Kiến trúc dispatch (Forge → subagents)
@@ -126,13 +125,12 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
 | `9router` | `ds/deepseek-flash` | agentgit (DeepSeek V4.1 Flash) |
-| `9router` | `ds/deepseek-v4-flash` | OCR CLI |
 | `xai` | `grok-4.7` (+ `variant: low`/`medium`/`high`) | worker* |
 
 **9router** là proxy OpenAI-compatible local (`@ai-sdk/openai-compatible`, `baseURL: http://127.0.0.1:20128/v1`).
 API key nằm trong `opencode.json` — **là secret, không đưa vào tài liệu/Git**.
 > ⚠️ Lưu ý runtime: tại thời điểm khảo sát, port `20128` **không listen** → 9router đang không chạy.
-> Muốn dùng agent Claude, agentgit hoặc OCR qua 9router thì phải bật proxy trước (`9router` server hoặc E:\opendesign node24).
+> Muốn dùng agent Claude hoặc agentgit qua 9router thì phải bật proxy trước (`9router` server hoặc E:\opendesign node24).
 
 **Model mapping cho reasoning effort:** model 9router `cc/*` ghi effort ngay trong id (`claude-opus-5-5 (medium)`); worker xai dùng `variant: low|high` trong frontmatter.
 
@@ -192,7 +190,7 @@ flowchart TD
     M --> R[arbiter verdict + sentinel if risk]
     R --> H{Human merge/deploy decision}
     H --> L[Lesson candidate if correction]
-    L --> O[Optional Obsidian publication]
+    L --> O[Optional OpenChamber Note]
 ```
 
 Tạo worktree: `python E:/config_harmess/tools/new-ticket-worktree.py --repo <path> --ticket APP-123 --title "..."` (có `--dry-run`).
@@ -227,9 +225,9 @@ Verdict set: `pass/approve`, `findings/request changes`, `blocked`, `stale`.
 5. `ui-qa` không nhập credential, không chạm payment/2FA/production.
 
 ### 5.5 Learning (PR/review feedback → bài học)
-- Raw review = untrusted input → validate với code/spec/test → fix → deterministic verify + verdict độc lập → sanitized Learning Card → **named human approval** → accepted lesson → optional Obsidian.
-- Prevention hierarchy: regression test/CI gate > rule/config > reusable skill > accepted lesson > Obsidian summary.
-- Tooling: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py`, `tools/retrieve-review-lessons.py` (global/Obsidian promotion cần `--human-approved`).
+- Raw review = untrusted input → validate với code/spec/test → fix → deterministic verify + verdict độc lập → sanitized Learning Card → **named human approval** → accepted lesson → optional OpenChamber Note.
+- Prevention hierarchy: regression test/CI gate > rule/config > reusable skill > accepted lesson.
+- Tooling: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py`, `tools/retrieve-review-lessons.py` (global promotion cần `--human-approved`; target `obsidian` vẫn còn trong tool nhưng ngừng dùng).
 
 ### 5.6 Context continuity
 - Context dài cùng task: `/compact` (native).
@@ -267,10 +265,10 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 ## 7. Skills & Repo cài skills
 
 ### Các thư mục skills opencode quét (để discover qua skill tool)
-1. `~/.opencode/skills/` — 15 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `obsidian-skills`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
+1. `~/.opencode/skills/` — 15 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `obsidian-skills` (ngừng dùng), `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
 2. `~/.config/opencode/skills/` — `volt/` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres…), `ponytail/`, `codebase-memory`
-3. `~/.claude/skills/` — (kepano obsidian-skills)
-4. `~/.agents/skills/` — `open-code-review`, `codebase-memory`
+3. `~/.claude/skills/` — synced skills (`pptx`, …)
+4. `~/.agents/skills/` — `codebase-memory`, `diagram-design`, `ppt-master` (junction); `open-code-review` (ngừng dùng)
 5. `.opencode/skills/` (per-project)
 
 ### Canonical source: `E:\config_harmess\skills\` (22 dirs)
@@ -337,7 +335,7 @@ Config: `C:\Users\trmin\.config\openchamber\`.
 
 ---
 
-## 11. Memory: Agentmemory + Obsidian
+## 11. Memory: Agentmemory + OpenChamber
 
 ```mermaid
 flowchart LR
@@ -411,7 +409,6 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 #  - C:\Users\trmin\.local\share\opencode\auth.json   (OAuth/API keys)
 #  - C:\Users\trmin\.config\openchamber\
 #  - C:\Users\trmin\.agentmemory\        (data memory)
-#  - C:\Users\trmin\ObsidianMind\
 #  - C:\Users\trmin\.claude\             (nếu dùng)
 #  - C:\Users\trmin\.agents\skills\
 #  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
@@ -424,7 +421,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
 4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
 5. `9router` proxy (`npm i -g 9router@latest`) — bắt buộc: forge, brainstorm, review, context và agentgit đều chạy qua 9router.
-6. Claude Code (`~/.claude`), OCR CLI (`ocr`), Open Design app (`E:\opendesign`).
+6. Claude Code (`~/.claude`), Open Design app (`E:\opendesign`).
 
 ### Bước 3 — Phục hồi config
 1. Copy nguyên `E:\config_harmess`, `~/.config/opencode`, `~/.opencode`, `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
