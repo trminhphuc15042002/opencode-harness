@@ -378,7 +378,7 @@ Chạy tuần tự mặc định.
 
 ### Test harness repo (`E:\config_harmess`)
 - `python tools/validate-harness.py` — validate structure/frontmatter/references + secret-pattern scan.
-- `python -m unittest discover -s tests -v` — contract tests (`test_operating_guide_contract.py`, `test_cross_pr_review_contract.py`, `test_grok_worker_dispatch.py`, `test_forge_runtime_contract.py`, `test_review_feedback_memory.py`, ...).
+- `python -m unittest discover -s tests -v` — contract tests (`test_operating_guide_contract.py`, `test_cross_pr_review_contract.py`, `test_forge_runtime_contract.py`, `test_review_feedback_memory.py`, ...).
 - `tools/verify_cross_review_profile.py` — preflight runtime cho cross-review.
 
 ### Test các layer (theo tầng cho production app)
@@ -497,7 +497,7 @@ E:\config_harmess\
 ├── rules\             # core.md, security.md, working-principles.md
 ├── skills\            # 22 skill dirs (impeccable, huly, matt-pocock, forge-fullstack, ui-ux-pro-max junction targets...)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
-├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, grok_worker_dispatch.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
+├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
 ├── testing\           # README (verification ladder)
 ├── tests\             # contract tests (unittest)

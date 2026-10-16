@@ -26,16 +26,17 @@ Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-
 
 Choose Difficulty and Worker effort independently for each subtask from implementation coupling, changed files, debugging and test burden; give a brief rationale when the choice is not obvious. The worker must use only the stated worktree and allowed paths.
 
-## Explicit-effort launcher
+## Dispatch
 
-For an approved Grok implementation dispatch, use `tools/grok_worker_dispatch.py`, not `delegate_task`, so the requested effort is an actual Hermes child-process argument:
+Dispatch through the coordinator's `subagent` tool, one worker per subtask, with the bounded brief as the prompt:
 
-```bash
-python tools/grok_worker_dispatch.py \
-  --ticket <TICKET> --worktree <ticket-worktree> \
-  --effort <low|medium|high> --prompt <bounded-worker-brief>
-```
+| Difficulty | Agent | Model |
+|---|---|---|
+| trivial | `worker` | `xai/grok-4.7` |
+| standard | `worker-low` | `xai/grok-4.7` + `variant: low` |
+| moderate | `worker-medium` | `xai/grok-4.7` + `variant: medium` |
+| hard/critical | `worker-high` | `xai/grok-4.7` + `variant: high` |
 
-The launcher fixes `grok-4.6` / `xai-oauth`, passes `--reasoning <effort>`, uses the existing durable ticket worktree (never `hermes -w`), and writes a local ignored record under `.forge/evidence/`. That record proves the requested invocation, not correctness of the implementation or provider-side effective reasoning. A non-zero worker/provider exit is blocked after exactly one invocation.
+The worker's returned text is the dispatch record: it must carry the exact commands it ran and their raw output. A non-zero worker or provider exit is blocked after exactly one retry at the same tier.
 
 No fallback worker: failure of the selected worker or provider is reported as blocked. Do not replace it with another model automatically or temporarily.

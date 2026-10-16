@@ -40,8 +40,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "Route notice",
             "human-approved",
             "No fallback worker",
-            "gpt-5.6-sol",
-            "grok-4.6",
+            "brainstorm",
+            "xai/grok-4.7",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
