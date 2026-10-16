@@ -104,7 +104,7 @@ flowchart LR
     F -->|context| CE[context-explorer<br/>claude-haiku-5-5 high]
     F -->|plan| BS[brainstorm-low / brainstorm<br/>claude-opus-5-5 low/medium]
     F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
-    F -->|implement| WK[worker*<br/>xai/grok-4.7 / grok-4.6-medium]
+    F -->|implement| WK[worker*<br/>xai/grok-4.7 low/medium/high]
     F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
     F -->|mechanical| AG[agentgit<br/>deepseek-v4-flash]
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
@@ -125,7 +125,7 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | `9router` | `cc/claude-opus-5-5` (`low`/`medium`/base) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `9router` | `cc/claude-haiku-5-5 (high)` | context-explorer, doc-writer |
 | `9router` | `ds/deepseek-v4-flash` | agentgit, OCR CLI |
-| `xai` | `grok-4.7` (+ `variant: low`/`high`), `grok-4.6-medium` | worker* |
+| `xai` | `grok-4.7` (+ `variant: low`/`medium`/`high`) | worker* |
 
 **9router** là proxy OpenAI-compatible local (`@ai-sdk/openai-compatible`, `baseURL: http://127.0.0.1:20128/v1`).
 API key nằm trong `opencode.json` — **là secret, không đưa vào tài liệu/Git**.
@@ -152,7 +152,7 @@ API key nằm trong `opencode.json` — **là secret, không đưa vào tài li�
 | `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
 | `worker` | subagent | `xai/grok-4.7` | Trivial |
 | `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
-| `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
+| `worker-medium` | subagent | `xai/grok-4.7` + `variant: medium` | Moderate |
 | `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |

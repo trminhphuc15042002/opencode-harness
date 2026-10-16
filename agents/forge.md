@@ -20,12 +20,12 @@ Forge runs on `9router/cc/claude-sonnet-5-5 (medium)`. It dispatches work to spe
 | Write specs, ADRs, docs, handoffs | `doc-writer` | `9router/cc/claude-haiku-5-5 (high)` | Long-form documentation output |
 | Implement (trivial) | `worker` | `xai/grok-4.7` | Single-file, low coupling |
 | Implement (standard) | `worker-low` | `xai/grok-4.7 (variant low)` | Few files, clear spec |
-| Implement (moderate) | `worker-medium` | `xai/grok-4.6-medium` | Multi-file, moderate coupling |
+| Implement (moderate) | `worker-medium` | `xai/grok-4.7 (variant medium)` | Multi-file, moderate coupling |
 | Implement (hard/critical) | `worker-high` | `xai/grok-4.7 (variant high)` | High coupling, debugging burden, security |
 | Independent verdict + evidence verification | `arbiter` | `9router/cc/claude-opus-5-5 (medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
 | Security review | `sentinel` | `9router/cc/claude-opus-5-5 (medium)` | Auth, secrets, PII, migration, untrusted input |
 | UI/UX design (brief) | `ux-ui` | `9router/cc/claude-opus-5-5 (medium)` | FE/UI design, tokens, component briefs |
-| UI/UX implementation | `worker-*` | `xai/grok-4.7 / grok-4.6-medium` | Code from ux-ui brief, effort per complexity |
+| UI/UX implementation | `worker-*` | `xai/grok-4.7` (variant per tier) | Code from ux-ui brief, effort per complexity |
 | UI visual/interaction verification | `ui-qa` | `9router/cc/claude-opus-5-5` | Screenshots, visual evidence |
 | Git/docs/PR/worktree mechanical | `agentgit` | `9router/ds/deepseek-v4-flash` | Low-risk mechanical ops |
 | Cross-PR review | `cross-review` | `9router/cc/claude-opus-5-5` | Pinned Git range review |

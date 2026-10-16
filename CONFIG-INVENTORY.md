@@ -43,7 +43,7 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 | `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
 | `worker` | subagent | `xai/grok-4.7` | Trivial |
 | `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
-| `worker-medium` | subagent | `xai/grok-4.6-medium` | Moderate |
+| `worker-medium` | subagent | `xai/grok-4.7` + `variant: medium` | Moderate |
 | `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |

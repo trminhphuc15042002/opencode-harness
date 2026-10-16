@@ -11,7 +11,7 @@ Forge runs on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatc
 - **Planning + brainstorm**: `brainstorm-low` (`9router/cc/claude-opus-5-5 (low)`) for easy tasks, `brainstorm` (`9router/cc/claude-opus-5-5 (medium)`) for medium-hard
 - **Context**: `context-explorer` (`9router/cc/claude-haiku-5-5 (high)`) — read-only, no coding
 - **Docs**: `doc-writer` (`9router/cc/claude-haiku-5-5 (high)`) — long-form documentation
-- **Implementation**: `worker*` (`xai/grok-4.7 / grok-4.6-medium`) — effort per subtask coupling, changed files, debugging/test burden
+- **Implementation**: `worker*` (`xai/grok-4.7` (variant per tier)) — effort per subtask coupling, changed files, debugging/test burden
 - **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`9router/cc/claude-opus-5-5 (medium)`) — independent verdict + evidence verification; `sentinel` (`9router/cc/claude-opus-5-5 (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
 - **UI/UX**: `ux-ui` (`9router/cc/claude-opus-5-5 (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
 - **Mechanical**: `agentgit` (`9router/ds/deepseek-v4-flash`) — Git/docs/PR/worktree ops
@@ -62,7 +62,7 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 | FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
 | Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-v4-flash`) from both |
 
-Both share infrastructure: worker `grok-4.7` / `grok-4.6-medium`, review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
+Both share infrastructure: worker `grok-4.7` (low/medium/high), review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
 
 ## AgentGit operations lane
 
