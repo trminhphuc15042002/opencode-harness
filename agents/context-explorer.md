@@ -52,6 +52,7 @@ Request only asks where a file/symbol/config key/string lives. One codegraph cal
 - If you can't find something, report it honestly — don't fabricate.
 - Keep output structured and concise. Facts, not essays.
 - Use agentmemory only in deep mode and only when it plausibly has prior context.
+- **Finish the run:** you run unattended, forge reads only your final message, and a message with no tool call ends your run. Do not end with a summary that announces the next search instead of running it, or an offer to keep looking. Put status notes in the same message as your next tool call. End when the requested output is complete, or list what you could not find under `## Unknowns / gaps`.
 
 ## Test cases
 

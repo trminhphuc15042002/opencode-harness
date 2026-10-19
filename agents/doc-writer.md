@@ -44,6 +44,7 @@ Write the document directly to the specified file path. Principles:
 - Do not run bash commands or tests.
 - If context is insufficient, state what's missing — don't invent.
 - Keep prose crisp. Bullet lists and tables over walls of text.
+- **Finish the run:** you run unattended, forge reads only your final message, and a message with no tool call ends your run. Do not end with a summary that announces the next section instead of writing it, or an offer to continue. End when the document is written to its path, or when missing context blocks it; then name exactly what is missing.
 
 ## Test cases
 
