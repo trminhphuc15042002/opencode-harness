@@ -45,7 +45,6 @@ flowchart TB
 
     subgraph G3["③ Viết code + tự chạy test"]
         direction TB
-        W0[worker]
         W1[worker-low]
         W2[worker-medium]
         W3[worker-high]
@@ -86,12 +85,11 @@ Forge gọi subagent **tuần tự** theo mặc định. Khi các phần việc 
 
 | Agent | Dùng khi |
 |---|---|
-| `worker` | **Trivial:** sửa nhỏ, ít liên đới. |
-| `worker-low` | **Standard:** vài file, spec rõ. |
-| `worker-medium` | **Moderate:** nhiều file, cần tích hợp hoặc test. |
-| `worker-high` | **Hard/Critical:** nhiều liên đới, lỗi khó, rủi ro cao. |
+| `worker-low` | **Trivial/Standard:** sửa nhỏ đến vài file, spec rõ (effort low). |
+| `worker-medium` | **Moderate:** nhiều file, cần tích hợp hoặc test (effort medium). |
+| `worker-high` | **Hard/Critical:** nhiều liên đới, lỗi khó, rủi ro cao (effort high). |
 
-Cả bốn đều trả về diff, lệnh kiểm tra và output thật. Worker tự chạy test nhưng **tự test không có nghĩa là tự chứng nhận hoàn thành**. Nếu worker lỗi, forge báo blocker chứ không âm thầm đổi sang agent khác.
+Cả ba đều trả về diff, lệnh kiểm tra và output thật. Worker tự chạy test nhưng **tự test không có nghĩa là tự chứng nhận hoàn thành**. Nếu worker lỗi, forge báo blocker chứ không âm thầm đổi sang agent khác.
 
 ### ④ Kiểm tra độc lập — chỉ gọi đúng cái cần
 

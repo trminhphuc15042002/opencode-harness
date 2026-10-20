@@ -103,7 +103,7 @@ flowchart LR
     F -->|context| CE[context-explorer<br/>claude-haiku-5-5 high]
     F -->|plan| BS[brainstorm-low / brainstorm<br/>claude-opus-5-5 low/medium]
     F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
-    F -->|implement| WK[worker*<br/>claude-sonnet-5-5 low/medium/high/xhigh]
+    F -->|implement| WK[worker-low/medium/high<br/>claude-sonnet-5-5 low/medium/high]
     F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
     F -->|mechanical| AG[agentgit<br/>claude-haiku-5-5 low]
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
@@ -121,7 +121,7 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | Provider | Model | Cách dùng |
 |---|---|---|
 | `claude-code` | `claude-sonnet-5-5` (`variant: medium`) | forge (lead trong OpenChamber), model mặc định |
-| `claude-code` | `claude-sonnet-5-5` (`variant: low`/`medium`/`high`/`xhigh`) | worker / worker-low / worker-medium / worker-high |
+| `claude-code` | `claude-sonnet-5-5` (`variant: low`/`medium`/`high`) | worker-low / worker-medium / worker-high |
 | `claude-code` | `claude-opus-5-5[1m]` (`low`/`medium`/mặc định) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `claude-code` | `claude-haiku-5-5` (`high`/`low`) | context-explorer, doc-writer (high); agentgit (low) |
 
@@ -145,10 +145,9 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
 | `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
 | `doc-writer` | subagent | `claude-code/claude-haiku-5-5` + `variant: high` | Specs, ADRs, docs |
-| `worker` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial |
-| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Standard |
-| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Moderate |
-| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: xhigh` | Hard/Critical |
+| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial/Standard |
+| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Moderate |
+| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Security review khi có risk trigger |
 | `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` (effort mặc định) | Review PR/MR range pinned |
@@ -162,9 +161,9 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 
 ### Quy tắc routing (tóm tắt)
 - **Sol/Forge** cho ambiguity/architecture/risk/acceptance.
-- **Grok worker** cho implementation sau plan/gate; effort theo coupling/debug/test burden — **không** map máy móc theo planner effort.
+- **Sonnet worker** (`worker-low`/`worker-medium`/`worker-high`) cho implementation sau plan/gate; effort theo coupling/debug/test burden — **không** map máy móc theo planner effort.
 - **Luna Ops** cho low-risk markdown/Git prep.
-- **No fallback worker** — Grok fail là blocker sau 1 retry cùng tier, **không** thay model khác tự động.
+- **No fallback worker** — Worker fail là blocker sau 1 retry cùng tier, **không** thay model khác tự động.
 - **maker ≠ evaluator** — worker không bao giờ là completion authority.
 - **Binary checklist + arbiter loop** thay numeric scoring; max 3 iterations.
 
@@ -484,7 +483,7 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 | Skill không discover được | Đã tạo junction `~/.opencode/skills/<name>` chưa | Tạo junction; opencode không đọc `skills.paths` |
 | Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |
 | OpenChamber tool lỗi "url is required" | Gọi action đúng schema, params trong `parameters` | Truyền đủ param; dùng `session.status` + `wait` khi cần kết quả |
-| Grok worker fail | Ghi lại provider error | Blocker sau 1 retry cùng tier; không thay model khác |
+| Worker fail | Ghi lại provider error | Blocker sau 1 retry cùng tier; không thay model khác |
 | Repo git không remote | `git remote -v` | Thêm remote/backup để không mất config_harmess |
 
 ---

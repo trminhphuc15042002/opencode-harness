@@ -14,7 +14,7 @@ metadata:
 
 1. Read ticket and project rules; dispatch `agentgit` to create the ticket worktree/branch. **Done:** brief records path/branch.
 2. Classify in Forge and immediately emit a Route notice; use `brainstorm-low` (easy) or `brainstorm` (medium-hard) for decision, spec and plan. **Done:** the non-trivial plan is human-approved.
-3. Only after human-approved plan, dispatch scoped `worker` / `worker-low` / `worker-medium` / `worker-high` (`xai/grok-4.7`, variant per tier). Emit a Route notice immediately before every dispatch. **Done:** each brief has verification.
+3. Only after human-approved plan, dispatch scoped `worker-low` / `worker-medium` / `worker-high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high). Emit a Route notice immediately before every dispatch. **Done:** each brief has verification.
 4. Dispatch `agentgit` for low-risk Git/PR execution: stage only approved paths, commit, push, read/create/update PRs, and send an explicitly approved PR/ticket comment or ping. **Done:** exact remote mutation has a human gate and `agentgit` returns the remote reference/evidence.
 5. Worker self-checks (tests/lint/typecheck/build) and returns raw evidence; attach it with the required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
 
@@ -25,7 +25,7 @@ Show the following concise block whenever a planner or worker selection is made:
 ```text
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 ```
 
 Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.

@@ -11,7 +11,7 @@ Forge runs on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatc
 - **Planning + brainstorm**: `brainstorm-low` (`9router/cc/claude-opus-5-5 (low)`) for easy tasks, `brainstorm` (`9router/cc/claude-opus-5-5 (medium)`) for medium-hard
 - **Context**: `context-explorer` (`9router/cc/claude-haiku-5-5 (high)`) — read-only, no coding
 - **Docs**: `doc-writer` (`9router/cc/claude-haiku-5-5 (high)`) — long-form documentation
-- **Implementation**: `worker*` (`xai/grok-4.7` (variant per tier)) — effort per subtask coupling, changed files, debugging/test burden
+- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
 - **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`9router/cc/claude-opus-5-5 (medium)`) — independent verdict + evidence verification; `sentinel` (`9router/cc/claude-opus-5-5 (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
 - **UI/UX**: `ux-ui` (`9router/cc/claude-opus-5-5 (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
 - **Mechanical**: `agentgit` (`9router/ds/deepseek-flash`, DeepSeek V4.1 Flash) — Git/docs/PR/worktree ops
@@ -49,7 +49,7 @@ Forge replaces numeric scoring with:
 ```text
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
@@ -62,7 +62,7 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 | FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
 | Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-flash`) from both |
 
-Both share infrastructure: worker `grok-4.7` (low/medium/high), review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
+Both share infrastructure: worker `claude-sonnet-5-5` (worker-low/medium/high = low/medium/high), review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
 
 ## AgentGit operations lane
 

@@ -28,7 +28,7 @@ Matt runs the [matt-pocock engineering workflow](https://github.com/mattpocock/s
 
 Matt never writes production code directly. It:
 - builds the plan, acceptance and task briefs itself;
-- dispatches implementation to `worker-low|medium|high` (`claude-code/claude-sonnet-5-5` (variant medium/high/xhigh)) chosen by implementation coupling, changed files, debugging and test burden;
+- dispatches implementation to `worker-low|medium|high` (`claude-code/claude-sonnet-5-5` (variant low/medium/high)) chosen by implementation coupling, changed files, debugging and test burden;
 - returns worker output for review; it does not silently accept a worker's `done` without verification.
 
 Trivial edits with no coupling may be made inline, but any non-trivial code, testcase or behavior change goes through a Sonnet worker.
@@ -41,11 +41,11 @@ Trivial edits with no coupling may be made inline, but any non-trivial code, tes
 | Context gathering / codebase exploration | `context-explorer` | `openai/gpt-5.6-luna (variant high)` |
 | Documentation / specs / ADRs | `doc-writer` | `openai/gpt-5.6-luna (variant high)` |
 | Deep code review + independent verdict | `arbiter` | `openai/gpt-5.6-sol (medium)` |
-| Implementation / coding / testcase writing | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant medium/high/xhigh) |
+| Implementation / coding / testcase writing | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant low/medium/high) |
 | Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` |
 | Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `openai/gpt-5.6-sol (medium)` |
 | UI/UX design (brief) | `ux-ui` | `openai/gpt-5.6-sol (medium)` |
-| UI/UX implementation | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant medium/high/xhigh) |
+| UI/UX implementation | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant low/medium/high) |
 
 Rules:
 - `brain-sol*` removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture risks to `sentinel` or human.

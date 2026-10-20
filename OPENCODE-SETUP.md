@@ -15,7 +15,7 @@ flowchart LR
     F -->|context| CE[context-explorer<br/>claude-haiku-5-5 high]
     F -->|plan| BS[brainstorm-low / brainstorm<br/>claude-opus-5-5 low/medium]
     F -->|docs| DW[doc-writer<br/>claude-haiku-5-5 high]
-    F -->|implement| WK[worker*<br/>claude-sonnet-5-5 low/medium/high/xhigh]
+    F -->|implement| WK[worker-low/medium/high<br/>claude-sonnet-5-5 low/medium/high]
     F -->|design brief| UX[ux-ui<br/>claude-opus-5-5 medium]
     F -->|mechanical| AG[agentgit<br/>claude-haiku-5-5 low]
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
@@ -39,7 +39,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Provider | Model | Cách dùng |
 |---|---|---|
 | `claude-code` | `claude-sonnet-5-5` (`variant: medium`) | forge (lead trong OpenChamber), model mặc định |
-| `claude-code` | `claude-sonnet-5-5` (`variant: low`/`medium`/`high`/`xhigh`) | worker / worker-low / worker-medium / worker-high |
+| `claude-code` | `claude-sonnet-5-5` (`variant: low`/`medium`/`high`) | worker-low / worker-medium / worker-high |
 | `claude-code` | `claude-opus-5-5[1m]` (`low`/`medium`/mặc định) | brainstorm-low, brainstorm, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `claude-code` | `claude-haiku-5-5` (`high`/`low`) | context-explorer, doc-writer (high); agentgit (low) |
 
@@ -56,10 +56,9 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
 | `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
 | `doc-writer` | subagent | `claude-code/claude-haiku-5-5` + `variant: high` | Specs, ADRs, docs |
-| `worker` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial |
-| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Standard |
-| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Moderate |
-| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: xhigh` | Hard/Critical |
+| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial/Standard |
+| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Moderate |
+| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Security review khi có risk trigger |
 | `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` (effort mặc định) | Review PR/MR range pinned |
@@ -88,10 +87,9 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Requirement mơ hồ / kiến trúc vừa-khó / risk | **brainstorm** | claude-opus-5-5 medium | Planning đầy đủ |
 | Task quá lớn | **brainstorm** → **decompose** | medium | 1 brief/subtask |
 | Viết spec/ADR/doc dài | **doc-writer** | claude-haiku-5-5 high | Long-form output |
-| Implement trivial (1 file, ít coupling) | **worker** | claude-sonnet-5-5 low | Rẻ nhất |
-| Implement standard (vài file, spec rõ) | **worker-low** | claude-sonnet-5-5 medium | |
-| Implement moderate (multi-file, coupling vừa) | **worker-medium** | claude-sonnet-5-5 high | |
-| Implement hard/critical (security, money, data loss) | **worker-high** | claude-sonnet-5-5 xhigh | Không fallback |
+| Implement trivial/standard (vài file, spec rõ) | **worker-low** | claude-sonnet-5-5 low | |
+| Implement moderate (multi-file, coupling vừa) | **worker-medium** | claude-sonnet-5-5 medium | |
+| Implement hard/critical (security, money, data loss) | **worker-high** | claude-sonnet-5-5 high | Không fallback |
 | FE/UI design → brief | **ux-ui** | claude-opus-5-5 medium | ui-ux-pro-max + impeccable |
 | UI implement (từ brief ux-ui) | **worker-\*** | theo độ khó | |
 | UI visual verify | **ui-qa** | claude-opus-5-5 low | openchamber_web browser |
@@ -119,7 +117,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 ```text
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
@@ -299,7 +297,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 
 ## 11. Lịch sử quyết định quan trọng
 
-- **2026-10-20:** chuyển toàn bộ agent Claude từ 9router `cc/*` sang provider `claude-code` (Claude CLI), effort qua `variant:`; worker* từ `xai/grok-4.7` sang `claude-sonnet-5-5` (low→medium→high→xhigh); agentgit sang `claude-haiku-5-5` low; gỡ provider 9router khỏi `opencode.json`.
+- **2026-10-20:** chuyển toàn bộ agent Claude từ 9router `cc/*` sang provider `claude-code` (Claude CLI), effort qua `variant:`; worker* từ `xai/grok-4.7` sang `claude-sonnet-5-5`; gộp `worker` vào `worker-low` (worker-low/medium/high = low/medium/high); agentgit sang `claude-haiku-5-5` low; gỡ provider 9router khỏi `opencode.json`.
 - **2026-10-16:** model sang Claude (9router `cc/*`) cho forge/brainstorm/review/context/docs, worker lên `grok-4.7`; xoá testbench/reviewer/explorer; `luna-ops` → `agentgit`; agent dir thành junction một nguồn.
 - **2026-08-21:** migrate agents từ 9router `cx/*` → **openai/gpt-5.6-\***; worker từ `gcli/grok-4.6-*` → **xai/grok-4.6-\***; **luna-ops giữ** `9router/ds/deepseek-v4.1-flash`.
 - **2026-08-18:** xóa grok-variant agents (brainstorm-low/medium/high, context-explorer-grok...); xóa `agent-browser` skill (dùng `openchamber_web`); **Browser Use retired**.

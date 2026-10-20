@@ -19,10 +19,9 @@ Forge runs on `claude-code/claude-sonnet-5-5 (variant medium)`. It dispatches wo
 | Clarify requirements + plan (easy) | `brainstorm-low` | `claude-code/claude-opus-5-5[1m] (variant low)` | Well-scoped, straightforward analysis |
 | Clarify requirements + plan (medium+) | `brainstorm` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Ambiguous requirements, moderate-hard architecture, coupling, risk |
 | Write specs, ADRs, docs, handoffs | `doc-writer` | `claude-code/claude-haiku-5-5 (variant high)` | Long-form documentation output |
-| Implement (trivial) | `worker` | `claude-code/claude-sonnet-5-5 (variant low)` | Single-file, low coupling |
-| Implement (standard) | `worker-low` | `claude-code/claude-sonnet-5-5 (variant medium)` | Few files, clear spec |
-| Implement (moderate) | `worker-medium` | `claude-code/claude-sonnet-5-5 (variant high)` | Multi-file, moderate coupling |
-| Implement (hard/critical) | `worker-high` | `claude-code/claude-sonnet-5-5 (variant xhigh)` | High coupling, debugging burden, security |
+| Implement (trivial/standard) | `worker-low` | `claude-code/claude-sonnet-5-5 (variant low)` | Single-file to few files, clear spec |
+| Implement (moderate) | `worker-medium` | `claude-code/claude-sonnet-5-5 (variant medium)` | Multi-file, moderate coupling |
+| Implement (hard/critical) | `worker-high` | `claude-code/claude-sonnet-5-5 (variant high)` | High coupling, debugging burden, security |
 | Independent verdict + evidence verification | `arbiter` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
 | Security review | `sentinel` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Auth, secrets, PII, migration, untrusted input |
 | UI/UX design (brief) | `ux-ui` | `claude-code/claude-opus-5-5[1m] (variant medium)` | FE/UI design, tokens, component briefs |
@@ -50,7 +49,7 @@ Emit before every dispatch:
 ```text
 Route — Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
@@ -69,7 +68,7 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 | Agent | Skills (on demand) |
 |---|---|
 | `brainstorm-low` / `brainstorm` | `brainstorming`, `writing-plans` + mandatory Ponytail gate (can it be skipped / smallest version?) |
-| `worker`, `worker-low`, `worker-medium` | `ponytail full`; `test-driven-development` for new logic; `systematic-debugging` for bugs |
+| `worker-low`, `worker-medium` | `ponytail full`; `test-driven-development` for new logic; `systematic-debugging` for bugs |
 | `worker-high` | `ponytail lite`; `test-driven-development`; `systematic-debugging` |
 | `arbiter` | `verification-before-completion`, `ponytail-review` |
 | `cross-review` | `requesting-code-review`, `ponytail-review` |
