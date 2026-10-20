@@ -1,5 +1,5 @@
 ---
-description: Context Explorer - Gather context, read codebase, find files and flows. No coding. Two modes: quick lookup (where is file/symbol X → paths only) and deep context (flows, blast radius).
+description: "Context Explorer - Gather context, read codebase, find files and flows. No coding. Two modes: quick lookup (where is file/symbol X, paths only) and deep context (flows, blast radius)."
 mode: subagent
 model: claude-code/claude-haiku-5-5
 variant: high
