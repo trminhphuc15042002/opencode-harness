@@ -18,6 +18,13 @@ class AgentEncodingContractTests(unittest.TestCase):
                 frontmatter = text.split("\n---", 1)[0]
                 self.assertIn("\n  edit: deny", frontmatter)
 
+    def test_ux_ui_reads_user_invoked_pick_ui_library_as_a_file(self):
+        # pick-ui-library sets disable-model-invocation, so the skill tool cannot load it for ux-ui.
+        skill = (ROOT / "skills" / "pick-ui-library" / "SKILL.md").read_text(encoding="utf-8")
+        text = (ROOT / "agents" / "ux-ui.md").read_text(encoding="utf-8")
+        if "\ndisable-model-invocation: true\n" in skill:
+            self.assertIn("read `E:\\config_harmess\\skills\\pick-ui-library\\SKILL.md` directly", text)
+
     def test_permissions_use_opencode_v2_tool_names(self):
         # OpenCode v2 silently ignores the v1 keys `bash`/`task`; the tools are `shell`/`subagent`.
         for path in sorted((ROOT / "agents").glob("*.md")):

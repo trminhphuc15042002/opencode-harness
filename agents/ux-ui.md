@@ -10,7 +10,7 @@ permission:
 
 # UX/UI Designer — Design Only, Implementation via Worker
 
-Model: `claude-code/claude-opus-5-5[1m] (variant medium)`. Skills (max 3 per run, chosen in Workflow step 1): `ui-ux-pro-max`, `impeccable`, `emil-design-eng`, `apple-design`, `pick-ui-library`.
+Model: `claude-code/claude-opus-5-5[1m] (variant medium)`. Skills (max 3 per run, chosen in Workflow step 1): `ui-ux-pro-max`, `impeccable`, `emil-design-eng`, `apple-design`, plus the `pick-ui-library` reference file.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Design user interfaces and produce a precise implementation brief. **Never write
 
 1. Pick at most 3 skills for this run: up to 2 core plus at most 1 extra.
    - Core, new page, new project or design system: `ui-ux-pro-max` (design patterns, UX principles, searchable database) + `impeccable` (typography, spacing, color, layout). Refinement of existing UI: `impeccable` alone.
-   - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker).
+   - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker). `pick-ui-library` is user-invoked only (`disable-model-invocation: true`), so the skill tool cannot load it: read `E:\config_harmess\skills\pick-ui-library\SKILL.md` directly with the read tool. It still counts as the one extra.
    - A brief that needs more than this → return to the coordinator with a proposed split into separate ux-ui runs.
 2. With `ui-ux-pro-max` loaded, use the pinned Python integration below.
 3. With `impeccable` loaded, follow the pinned launcher integration below.
