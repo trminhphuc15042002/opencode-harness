@@ -5,9 +5,8 @@ version: 1.1.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [forge, fullstack, workflow]
-    related_skills: [pr-review-learning]
+  tags: [forge, fullstack, workflow]
+  related_skills: [pr-review-learning]
 ---
 
 # Memory Governance

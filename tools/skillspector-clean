@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Hermes injects PYTHONPATH for its own venv; clear it before SkillSpector.
+# Some agent runtimes inject PYTHONPATH for their own venv; clear it before SkillSpector.
 unset PYTHONPATH
 exec skillspector "$@"

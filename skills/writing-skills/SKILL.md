@@ -5,18 +5,17 @@ version: 1.0.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [skills, tdd, behavior, governance]
-    related_skills: [hermes-agent-skill-authoring, test-driven-development]
+  tags: [skills, tdd, behavior, governance]
+  related_skills: [skill-creator, test-driven-development]
 ---
 
 # Writing Skills — Behavioral TDD
 
 ## Scope
 
-Use this skill to make a reusable skill change agent behavior predictably. It complements `hermes-agent-skill-authoring`:
+Use this skill to make a reusable skill change agent behavior predictably. It complements `skill-creator`:
 
-- `hermes-agent-skill-authoring` owns frontmatter, placement, structure and discovery.
+- `skill-creator` owns frontmatter, placement, structure and discovery.
 - `writing-skills` owns behavioral requirements, pressure scenarios and regression evidence.
 
 Method adapted from [`obra/superpowers`](https://github.com/obra/superpowers), `skills/writing-skills/SKILL.md`, reviewed at commit `44c9b2d6e889982ac18c27d05a19fefe335194e1`. It is an adapted method, not an imported runtime dependency.
@@ -27,7 +26,7 @@ Method adapted from [`obra/superpowers`](https://github.com/obra/superpowers), `
 - Updating a skill after a verified failure, loophole or user correction.
 - Testing whether a skill activates only for its intended trigger.
 
-Do not use for one-off ticket notes or for format-only frontmatter changes with no behavioral effect; use `hermes-agent-skill-authoring` for those.
+Do not use for one-off ticket notes or for format-only frontmatter changes with no behavioral effect; use `skill-creator` for those.
 
 ## RED — pressure scenario before wording
 
@@ -58,7 +57,7 @@ Do not use for one-off ticket notes or for format-only frontmatter changes with 
 
 ## Verification checklist
 
-- [ ] Structural validation from `hermes-agent-skill-authoring` passes.
+- [ ] Structural validation (`python tools/validate-harness.py`) passes.
 - [ ] A RED pressure scenario or verified historical failure is recorded.
 - [ ] GREEN behavior has a focused check.
 - [ ] REFACTOR re-check covers a rationalization or adversarial prompt.

@@ -18,8 +18,7 @@ Toàn bộ setup được rải ở **5 khu vực chính**:
 | `E:\config_harmess\` | Harness chuẩn (forge rules/workflows/skills) + memory | ✅ | ✅ |
 | `C:\Users\trmin\.claude\` | Claude Code (plugin marketplaces, mcp) | ⚠️ phụ thuộc | một phần |
 
-Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin\` (binary),
-`E:\opendesign\node24\...\9router\` (server proxy 9router).
+Khu vực phụ: `~\.agents\skills\` (OCR), `~\.local\bin\` (binary).
 
 ---
 
@@ -28,7 +27,7 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 ### 2.1 `opencode.json` — file cấu hình trung tâm
 
 - **`default_agent`** = `forge`
-- **`provider`** — không khai báo (openai/xai gỡ 2026-10-20). Agent Claude dùng provider `claude-code` (plugin `@openchamber/opencode-claude`, Claude CLI); 9router đã gỡ 2026-10-20.
+- **`provider`** — không khai báo (openai/xai gỡ 2026-10-20). Agent Claude dùng provider `claude-code` (plugin `@openchamber/opencode-claude`, Claude CLI).
 - **`mcp`** — 3 MCP servers: codegraph, claude-mem, skillspector (open-design gỡ 2026-10-17)
 - **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
@@ -87,13 +86,12 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
 🔐 BACKUP RIÊNG (KHÔNG push Git):
   .local/share/opencode/auth.json
   .claude/plugins/marketplaces/**
-  .grok/**                                (auth grok)
 
 ♻️ CÀI LẠI (không cần backup):
   node_modules (npm i)
   .runtime (venv)
   opencode.db / storage / snapshot
-  binary (.local/bin, codegraph, 9router)
+  binary (.local/bin, codegraph)
 ```
 
 ## 8. Các thay đổi chính (2026-08-08)

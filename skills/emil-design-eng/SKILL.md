@@ -5,10 +5,9 @@ version: 1.0.0
 author: emilkowalski/skills (MIT)
 license: MIT
 metadata:
-  hermes:
-    source: https://github.com/emilkowalski/skills/blob/main/skills/emil-design-eng/SKILL.md
-    tags: [ui, animation, polish, design-engineering, ux]
-    related_skills: [ui-ux-pro-max, impeccable, apple-design, pick-ui-library]
+  source: https://github.com/emilkowalski/skills/blob/main/skills/emil-design-eng/SKILL.md
+  tags: [ui, animation, polish, design-engineering, ux]
+  related_skills: [ui-ux-pro-max, impeccable, apple-design, pick-ui-library]
 ---
 
 # Design Engineering

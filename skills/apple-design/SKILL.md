@@ -5,10 +5,9 @@ version: 1.0.0
 author: emilkowalski/skills (MIT)
 license: MIT
 metadata:
-  hermes:
-    source: https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md
-    tags: [ui, motion, apple, springs, gestures, ux]
-    related_skills: [emil-design-eng, ui-ux-pro-max, impeccable, pick-ui-library]
+  source: https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md
+  tags: [ui, motion, apple, springs, gestures, ux]
+  related_skills: [emil-design-eng, ui-ux-pro-max, impeccable, pick-ui-library]
 ---
 
 # Apple Design

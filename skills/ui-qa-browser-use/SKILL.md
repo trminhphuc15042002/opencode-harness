@@ -5,9 +5,8 @@ version: 1.1.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [ui, ux, visual-regression, browser, qa]
-    related_skills: [arbiter-review, context-handoff]
+  tags: [ui, ux, visual-regression, browser, qa]
+  related_skills: [arbiter-review, context-handoff]
 ---
 
 # UI/UX Evidence QA with the OpenChamber Web Browser

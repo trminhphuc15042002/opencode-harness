@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TDD tests: durable ticket worktree + optional Hermes Project registration."""
+"""TDD tests: durable ticket worktree creation."""
 from __future__ import annotations
 
 import os
@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import List, Sequence
+from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -18,7 +18,6 @@ from ticket_session import (  # noqa: E402
     create_ticket_session_worktree,
     ensure_local_forge_ignore,
     format_session_metadata,
-    register_hermes_project_folder,
 )
 
 
@@ -41,24 +40,6 @@ def _init_repo(path: Path) -> None:
         pass
 
 
-class FakeHermes:
-    """Records hermes invocations; never touches real Hermes state."""
-
-    def __init__(self) -> None:
-        self.calls: List[List[str]] = []
-
-    def __call__(self, args: Sequence[str]) -> str:
-        cmd = list(args)
-        self.calls.append(cmd)
-        if cmd[:2] == ["project", "add-folder"]:
-            return "ok-add-folder"
-        if cmd[:2] == ["project", "use"]:
-            return "ok-use"
-        if cmd and cmd[0] == "-w":
-            raise AssertionError("native hermes -w must not be used for ticket sessions")
-        return "ok"
-
-
 class EnsureForgeIgnoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -79,72 +60,6 @@ class EnsureForgeIgnoreTests(unittest.TestCase):
         self.assertIn(".forge", ignored)
 
 
-class RegisterHermesProjectTests(unittest.TestCase):
-    def test_register_calls_add_folder_with_label(self) -> None:
-        fake = FakeHermes()
-        wt = Path(tempfile.mkdtemp()) / "wt"
-        wt.mkdir()
-        meta = register_hermes_project_folder(
-            project="config-harmess",
-            worktree=wt,
-            label="HARNESS-1",
-            activate=False,
-            dry_run=False,
-            hermes_runner=fake,
-        )
-        self.assertEqual(
-            fake.calls,
-            [["project", "add-folder", "config-harmess", str(wt.resolve()), "--label", "HARNESS-1"]],
-        )
-        self.assertEqual(meta["project"], "config-harmess")
-        self.assertEqual(meta["activated"], False)
-
-    def test_activate_only_with_explicit_flag(self) -> None:
-        fake = FakeHermes()
-        wt = Path(tempfile.mkdtemp()) / "wt"
-        wt.mkdir()
-        register_hermes_project_folder(
-            project="p1",
-            worktree=wt,
-            label="T-1",
-            activate=True,
-            dry_run=False,
-            hermes_runner=fake,
-        )
-        self.assertEqual(fake.calls[0][:2], ["project", "add-folder"])
-        self.assertEqual(fake.calls[1], ["project", "use", "p1"])
-
-    def test_without_activate_flag_does_not_call_use(self) -> None:
-        fake = FakeHermes()
-        wt = Path(tempfile.mkdtemp()) / "wt"
-        wt.mkdir()
-        register_hermes_project_folder(
-            project="p1",
-            worktree=wt,
-            label="T-1",
-            activate=False,
-            dry_run=False,
-            hermes_runner=fake,
-        )
-        self.assertEqual(len(fake.calls), 1)
-        self.assertNotIn("use", fake.calls[0])
-
-    def test_dry_run_register_does_not_call_hermes(self) -> None:
-        fake = FakeHermes()
-        wt = Path(tempfile.mkdtemp()) / "wt"
-        wt.mkdir()
-        meta = register_hermes_project_folder(
-            project="p1",
-            worktree=wt,
-            label="T-1",
-            activate=True,
-            dry_run=True,
-            hermes_runner=fake,
-        )
-        self.assertEqual(fake.calls, [])
-        self.assertTrue(meta["dry_run"])
-
-
 class CreateTicketSessionWorktreeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -152,7 +67,6 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
         self.repo = self.base / "demo-app"
         self.root = self.base / "worktrees"
         _init_repo(self.repo)
-        self.fake = FakeHermes()
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -164,29 +78,21 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
             title="Session adapter",
             worktree_root=self.root,
             dry_run=True,
-            hermes_project="demo",
-            activate_project=True,
-            hermes_runner=self.fake,
         )
         self.assertTrue(result["dry_run"])
         self.assertFalse(Path(result["worktree"]).exists())
-        self.assertEqual(self.fake.calls, [])
         text = format_session_metadata(result)
         self.assertIn("SESSION_CWD=", text)
         self.assertIn("BRANCH=", text)
-        self.assertIn("PROJECT=demo", text)
         self.assertIn("WORKTREE=", text)
 
-    def test_create_registers_project_and_ignores_forge(self) -> None:
+    def test_create_ignores_forge(self) -> None:
         result = create_ticket_session_worktree(
             repo=self.repo,
             ticket="APP-10",
-            title="Bind hermes project",
+            title="Bind project",
             worktree_root=self.root,
             dry_run=False,
-            hermes_project="demo-app",
-            activate_project=False,
-            hermes_runner=self.fake,
         )
         wt = Path(result["worktree"])
         self.assertTrue(wt.is_dir())
@@ -194,56 +100,20 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
         status = _run(["git", "status", "--porcelain"], wt)
         self.assertNotIn(".forge", status)
         self.assertEqual(result["session_cwd"], str(wt.resolve()))
-        self.assertEqual(result["branch"], "ticket/app-10-bind-hermes-project")
-        self.assertEqual(result["project"], "demo-app")
-        self.assertEqual(
-            self.fake.calls,
-            [
-                [
-                    "project",
-                    "add-folder",
-                    "demo-app",
-                    str(wt.resolve()),
-                    "--label",
-                    "APP-10",
-                ]
-            ],
-        )
-        # Never use disposable hermes -w for ticket lifecycle.
-        for call in self.fake.calls:
-            self.assertNotIn("-w", call)
-
-    def test_without_hermes_project_skips_registration(self) -> None:
-        result = create_ticket_session_worktree(
-            repo=self.repo,
-            ticket="APP-11",
-            title="No project bind",
-            worktree_root=self.root,
-            dry_run=False,
-            hermes_project=None,
-            activate_project=False,
-            hermes_runner=self.fake,
-        )
-        self.assertIsNone(result["project"])
-        self.assertEqual(self.fake.calls, [])
-        self.assertTrue(Path(result["worktree"]).is_dir())
-
+        self.assertEqual(result["branch"], "ticket/app-10-bind-project")
     def test_one_worktree_backs_multiple_sessions_same_cwd(self) -> None:
-        """Multiple Hermes sessions share the durable ticket worktree CWD."""
+        """Multiple sessions share the durable ticket worktree CWD."""
         first = create_ticket_session_worktree(
             repo=self.repo,
             ticket="APP-12",
             title="Shared cwd",
             worktree_root=self.root,
             dry_run=False,
-            hermes_project=None,
-            hermes_runner=self.fake,
         )
         # Second "session" is metadata-only: same worktree path, no new worktree.
         second_meta = {
             "session_cwd": first["session_cwd"],
             "branch": first["branch"],
-            "project": first["project"],
             "worktree": first["worktree"],
             "ticket": first["ticket"],
         }
@@ -260,7 +130,6 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
             title="Dup",
             worktree_root=self.root,
             dry_run=False,
-            hermes_runner=self.fake,
         )
         with self.assertRaises(TicketSessionError):
             create_ticket_session_worktree(
@@ -269,23 +138,7 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
                 title="Dup",
                 worktree_root=self.root,
                 dry_run=False,
-                hermes_runner=self.fake,
             )
-
-    def test_activate_flag_calls_project_use_after_add(self) -> None:
-        create_ticket_session_worktree(
-            repo=self.repo,
-            ticket="APP-14",
-            title="Activate",
-            worktree_root=self.root,
-            dry_run=False,
-            hermes_project="demo",
-            activate_project=True,
-            hermes_runner=self.fake,
-        )
-        self.assertEqual(self.fake.calls[0][0:2], ["project", "add-folder"])
-        self.assertEqual(self.fake.calls[1], ["project", "use", "demo"])
-
 
 class CliSmokeTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -315,8 +168,6 @@ class CliSmokeTests(unittest.TestCase):
                 "--root",
                 str(self.root),
                 "--dry-run",
-                "--hermes-project",
-                "cli-proj",
             ],
             cwd=str(ROOT),
             text=True,
@@ -326,7 +177,6 @@ class CliSmokeTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
         self.assertIn("SESSION_CWD=", proc.stdout)
         self.assertIn("BRANCH=", proc.stdout)
-        self.assertIn("PROJECT=cli-proj", proc.stdout)
         # dry-run must not create the worktree root tree
         if self.root.exists():
             self.assertEqual(list(self.root.rglob("*")), [])

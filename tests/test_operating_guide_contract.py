@@ -15,14 +15,14 @@ class OperatingGuideContractTests(unittest.TestCase):
         required = [
             "# Forge Harness — Hướng Dẫn Vận Hành",
             "## 1. Cách đọc guide và trạng thái triển khai",
-            "## 4. Cấu hình Hermes đã xác minh",
-            "## 5. Roles, profiles và model routing",
+            "## 4. Cấu hình OpenCode/OpenChamber",
+            "## 5. Roles và model routing",
             "## 6. Skills",
-            "## 7. MCP, toolsets, plugins và tooling",
+            "## 7. MCP, plugins và tooling",
             "## 8. Flow ticket → worktree → delivery",
-            "## 9. Context continuity: `/compact`, handoff, checkpoint và Git",
+            "## 9. Context continuity: `/compact`, handoff và Git",
             "## 11. Learning, memory và OpenChamber Notes",
-            "## 14. Git-Bash cookbook an toàn",
+            "## 14. Cookbook an toàn",
             "## 15. Troubleshooting",
         ]
         for marker in required:
@@ -60,8 +60,8 @@ class OperatingGuideContractTests(unittest.TestCase):
         forbidden = [
             "git push",
             "git merge",
-            "hermes plugins enable",
-            "hermes mcp install",
+            "hermes",
+            "9router",
             "BEGIN PRIVATE KEY",
         ]
         lowered = self.content.lower()

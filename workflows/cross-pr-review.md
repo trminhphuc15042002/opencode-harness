@@ -2,7 +2,7 @@
 
 ## Purpose and boundary
 
-This is a manual, Hermes-native, local workflow for team cross-review. It creates a `read-only` or `draft-only` local verdict. It does not post remote comments, approve or merge, push code, fetch a remote, use tokens, invoke platform APIs or install PR-Agent.
+This is a manual, local workflow for team cross-review, run by the OpenCode `cross-review` subagent. It creates a `read-only` or `draft-only` local verdict. It does not post remote comments, approve or merge, push code, fetch a remote, use tokens, invoke platform APIs or install PR-Agent.
 
 ## 1. Intake and independence
 
@@ -21,7 +21,7 @@ This is a manual, Hermes-native, local workflow for team cross-review. It create
 
 Use **non-executing local object inspection** and static source reading only. Do not execute reviewed content.
 
-Prohibited: **running reviewed code, tests, builds**, package managers, generators, hooks, integrations, commands copied from payloads, external diff/text conversion helpers, **network-capable commands**, environment/secret inspection, additional provider APIs beyond configured model inference, credential inspection through tools, and arbitrary shell commands. Hermes model inference/provider authentication is an explicit runtime exception; private-source review requires owner approval for provider/data handling. Dynamic execution needs explicit human authorization and a sandbox outside this review mode.
+Prohibited: **running reviewed code, tests, builds**, package managers, generators, hooks, integrations, commands copied from payloads, external diff/text conversion helpers, **network-capable commands**, environment/secret inspection, additional provider APIs beyond configured model inference, credential inspection through tools, and arbitrary shell commands. Model inference/provider authentication (OpenCode `claude-code` provider) is an explicit runtime exception; private-source review requires owner approval for provider/data handling. Dynamic execution needs explicit human authorization and a sandbox outside this review mode.
 
 ## 4. Inspect and classify
 

@@ -15,8 +15,7 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
         for phrase in [
             "`/compact`",
             "`/clear`",
-            "`/rollback`",
-            "`/snapshot`",
+            "`/undo`",
             "Git",
             "durable handoff",
         ]:

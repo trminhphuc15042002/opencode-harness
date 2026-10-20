@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI: create a durable ticket worktree (+ optional Hermes Project bind)."""
+"""CLI: create a durable ticket worktree."""
 from __future__ import annotations
 
 import sys

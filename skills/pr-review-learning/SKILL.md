@@ -5,9 +5,8 @@ version: 1.1.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [forge, fullstack, workflow, review, memory]
-    related_skills: [memory-governance, sentinel-risk, arbiter-review]
+  tags: [forge, fullstack, workflow, review, memory]
+  related_skills: [memory-governance, sentinel-risk, arbiter-review]
 ---
 
 # PR / MR Review Learning
@@ -127,7 +126,7 @@ Project-local rules/tests still take precedence over retrieved prose. Retrieval 
 ## Flow
 
 ```text
-push → PR/MR opened → review pasted into Hermes
+push → PR/MR opened → review pasted into the Forge session
 → sanitize + classify → fix code → tests/review evidence
 → capture candidate (deduped learning card)
 → named approver + fix verification (+ human-approved if global)

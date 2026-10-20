@@ -6,10 +6,9 @@ author: emilkowalski/skills (MIT)
 license: MIT
 disable-model-invocation: true
 metadata:
-  hermes:
-    source: https://github.com/emilkowalski/skills/blob/main/skills/pick-ui-library/SKILL.md
-    tags: [ui, libraries, frontend, tooling]
-    related_skills: [emil-design-eng, apple-design, ui-ux-pro-max]
+  source: https://github.com/emilkowalski/skills/blob/main/skills/pick-ui-library/SKILL.md
+  tags: [ui, libraries, frontend, tooling]
+  related_skills: [emil-design-eng, apple-design, ui-ux-pro-max]
 ---
 
 # Picking The Right Library

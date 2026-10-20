@@ -35,7 +35,7 @@ class CrossPrReviewContractTests(unittest.TestCase):
         self.assertRegex(content, r"\A---\nname: writing-skills\n")
         for phrase in [
             "RED", "GREEN", "REFACTOR", "pressure scenario",
-            "hermes-agent-skill-authoring", "obra/superpowers",
+            "skill-creator", "obra/superpowers",
         ]:
             self.assertIn(phrase, content)
 

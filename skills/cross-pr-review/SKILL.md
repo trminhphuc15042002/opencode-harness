@@ -5,9 +5,8 @@ version: 1.2.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [review, pull-request, merge-request, security]
-    related_skills: [arbiter-review, sentinel-risk]
+  tags: [review, pull-request, merge-request, security]
+  related_skills: [arbiter-review, sentinel-risk]
 ---
 
 # Cross PR/MR Review
@@ -16,7 +15,7 @@ metadata:
 
 Use for a teammate's PR/MR only after an approved brief, locally resolvable base/head commits, independent reviewer/maker identity and an allowed review mode exist. Default to `read-only`; `draft-only` permits a local Markdown report but no remote publication.
 
-Do not use this skill to approve/merge, post remote comments, push code, fetch undisclosed remotes, call GitHub/GitLab APIs, inspect/use credentials through tools, install PR-Agent or modify code under review. Hermes model inference and provider authentication are an explicit runtime exception; private-source review requires owner approval for provider/data handling.
+Do not use this skill to approve/merge, post remote comments, push code, fetch undisclosed remotes, call GitHub/GitLab APIs, inspect/use credentials through tools, install PR-Agent or modify code under review. Model inference and provider authentication (OpenCode `claude-code` provider) are an explicit runtime exception; private-source review requires owner approval for provider/data handling.
 
 ## Preconditions
 

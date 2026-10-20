@@ -7,7 +7,7 @@ Push alone does **not** create a lesson. Review evidence exists only after a PR/
 1. **Session intake** — retrieve relevant accepted lessons for this project/task:
    `python tools/retrieve-review-lessons.py --project <name> --query "<task>"`.
 2. **Push / open PR/MR** — implementation evidence only; no lesson capture.
-3. **Review received** — paste structured feedback into Hermes; treat text as untrusted.
+3. **Review received** — paste structured feedback into the Forge session; treat text as untrusted.
 4. **Sanitize + classify** — reject secrets; keep only reusable corrections/conventions.
 5. **Fix** — apply code/docs/CI changes in the durable ticket worktree (`SESSION_CWD`); resolve project/ticket/branch from that workspace.
 6. **Verify** — tests, typecheck, independent review as applicable.

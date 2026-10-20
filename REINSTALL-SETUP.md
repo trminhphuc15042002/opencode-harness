@@ -48,7 +48,6 @@ graph TD
     end
     subgraph LAYER3["RUNTIME SERVICES"]
         AMS["agentmemory server :3111 / viewer :3113"]
-        R9["9router proxy :20128 (deepseek/gemini/cx fallback)"]
         OCB2["OpenChamber desktop :57123"]
     end
     OC --> HARNESS
@@ -71,7 +70,6 @@ graph TD
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
 | `C:\Users\trmin\.agents\skills\` | `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
-| `E:\opendesign\...\9router\` + `npm i -g 9router` | Local OpenAI-compatible proxy `127.0.0.1:20128` | n/a | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
 
 ---
@@ -93,7 +91,7 @@ graph TD
 | Product repo | Code, ADR, project `AGENTS.md`, evidence |
 | `E:\config_harmess` | Reusable rules/workflows/templates (không chứa product code) |
 | OpenChamber Notes/Plans | Durable cross-project knowledge (human layer) |
-| Hermes/opencode state | OAuth, sessions, runtime config |
+| OpenCode/OpenChamber state | OAuth, sessions, runtime config |
 
 ### Kiến trúc dispatch (Forge → subagents)
 
@@ -126,7 +124,6 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | `claude-code` | `claude-haiku-5-5` (`high`/`low`) | context-explorer, doc-writer (high); agentgit (low) |
 
 > `claude-code` = provider của plugin `@openchamber/opencode-claude`, chạy qua Claude CLI đã login (`claude`). Effort đặt bằng `variant:` trong frontmatter agent (low/medium/high/xhigh/max). Opus 5.5 chỉ có bản `[1m]`.
-> Provider `9router` đã gỡ khỏi `opencode.json` (2026-10-20); không agent nào còn dùng 9router.
 
 
 ---
@@ -318,7 +315,7 @@ Config: `C:\Users\trmin\.config\openchamber\`.
 - `projects/` — 8 projects: `trmin` (C:\Users\trmin), `Nexora-Management-System`, `agentpet`, `html_loginFB`, `zed_dev`, `block-layout-group_1`, `NTL-repo`, `cellphones`.
 - `sessions-directories.json`, `discovered-apps.json`, `jwt-secret`, `ui-passkeys.json` (runtime).
 - **Scheduled tasks:** hiện tại **không có** (schedule.list = 0).
-- Recent models trong OpenChamber: `deepseek/deepseek-v4-flash`, `openai/gpt-5.6-sol`, `9router/cx/gpt-5.6-sol`, `xai/grok-4.6-high`, `openai/gpt-5.6-sol (medium)`.
+- Recent models trong OpenChamber: `claude-code/claude-sonnet-5-5`, `claude-code/claude-opus-5-5[1m]`, `claude-code/claude-haiku-5-5`.
 
 ---
 
@@ -408,7 +405,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
 4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
 5. Claude CLI đã login (`claude`) — bắt buộc: mọi agent Claude (forge, subagents, worker*, agentgit) chạy qua provider `claude-code`.
-6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho 9router, codegraph, agentmemory (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
+6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho codegraph, agentmemory (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
 ### Bước 3 — Phục hồi config
 1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
@@ -457,8 +454,8 @@ Select-String -Path "$env:USERPROFILE\.config\opencode\agent\*.md" -Pattern '^mo
 (Get-Item "$env:USERPROFILE\.config\opencode\agent").Target
 
 # Runtime services
-Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3111,3113,20128,57123
-# agentmemory: 3111 (server), 3113 (viewer); OpenChamber: 57123; 9router: 20128
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3111,3113,57123
+# agentmemory: 3111 (server), 3113 (viewer); OpenChamber: 57123
 
 # OpenChamber từ agent
 #  - openchamber session.list / session.status / session.messages
@@ -474,7 +471,7 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 
 | Triệu chứng | Kiểm tra | Hành động |
 |---|---|---|
-| Agent vẫn hiện 9router | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
+| Agent vẫn hiện model cũ | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
 | Agent lỗi auth/quota | Claude CLI còn login không (`claude` chạy được) | Login lại Claude CLI; lỗi provider = blocker, không fallback |
 | Skill không discover được | Đã tạo junction `~/.opencode/skills/<name>` chưa | Tạo junction; opencode không đọc `skills.paths` |
 | Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |

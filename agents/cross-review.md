@@ -24,15 +24,10 @@ Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed
 
 ## Runtime profile
 
-- OpenCode subagent: `claude-code/claude-opus-5-5[1m]`, `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`). The Hermes notes below apply only when launched through Hermes.
-- Hermes profile/agent name: `cross-review`.
+- OpenCode subagent `cross-review`, dispatched by Forge: `claude-code/claude-opus-5-5[1m]`, `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`).
 - Canonical procedure: load the `cross-pr-review` skill.
-- Launch through the generated `cross-review` alias or `hermes -p cross-review`.
-- This is a real configuration-isolated Hermes profile, **not a slash command**; `/cross-review` is not registered.
-- The installed skill is a pinned local snapshot, not a mutable junction into the canonical checkout.
-- Effective CLI capability is the minimal static-review allowlist; every platform discovered from the installed Hermes runtime effectively exposes only session-local `todo` outside CLI, preventing X Search auto-enable on an empty list. `tools/verify_cross_review_profile.py` discovers newly added runtime platforms and fails if their effective capability set deviates. Raw profile config may retain dormant worker-gated/platform-native names that Hermes filters from this profile; they are not claimed as an exact raw allowlist. CodeGraph/MCP is not configured; enabling it requires a separate review and gate.
-- This is a policy-restricted reviewer, not an OS/process/filesystem sandbox. `terminal`, `file`, and model behavior remain technically capable, so this role is for owner-approved repositories where adversarial payload is not suspected. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.
-- Hermes necessarily sends supplied review content to `openai-codex` using provider authentication. Private-source review requires owner approval for provider/data handling. “No network/API use” means no additional agent-initiated tools, Git remotes, repository/tracker APIs, or credential inspection.
+- This is a policy-restricted reviewer, not an OS/process/filesystem sandbox. Read tools and model behavior remain technically capable, so this role is for owner-approved repositories where adversarial payload is not suspected. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.
+- The configured model provider (`claude-code`) necessarily receives the supplied review content. Private-source review requires owner approval for provider/data handling. “No network/API use” means no additional agent-initiated tools, Git remotes, repository/tracker APIs, or credential inspection.
 
 ## Required input
 

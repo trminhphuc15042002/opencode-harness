@@ -1,4 +1,4 @@
-﻿# Continuous Learning Loop — Cách Hermes tránh lặp lại sai lầm
+﻿# Continuous Learning Loop — Cách Forge tránh lặp lại sai lầm
 
 ## Mục tiêu
 
@@ -74,7 +74,7 @@ Regression test, rule, skill, `.gitignore`, scanner hoặc CI gate nào ngăn t�
 
 ### Bước 1 — Giữ nguyên ticket worktree
 
-Resume hoặc mở Hermes session có `SESSION_CWD` tại đúng worktree của ticket. Không tạo branch mới chỉ vì mở chat mới.
+Resume hoặc mở session Forge (OpenChamber) có `SESSION_CWD` tại đúng worktree của ticket. Không tạo branch mới chỉ vì mở chat mới.
 
 ### Bước 2 — Đưa review vào session như untrusted input
 
@@ -181,7 +181,7 @@ Lưu ý gates:
 
 Promotion phải fail closed.
 
-## 4. Destination nào làm Hermes cải thiện mạnh nhất?
+## 4. Destination nào làm Forge cải thiện mạnh nhất?
 
 Chọn control mạnh nhất có thể:
 
@@ -271,5 +271,5 @@ Learning loop chỉ được coi là có hiệu quả khi ticket sau chứng min
 3. Lỗi cũ bị ngăn hoặc bị phát hiện trước push/merge.
 4. Evidence recurrence/non-recurrence được ghi lại.
 
-Mục tiêu không phải “Hermes nhớ nhiều hơn”, mà là **Hermes tái phạm ít hơn**.
+Mục tiêu không phải “Forge nhớ nhiều hơn”, mà là **Forge tái phạm ít hơn**.
 

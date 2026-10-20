@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Durable ticket worktree + optional Hermes Project session binding (stdlib).
+"""Durable ticket worktree creation (stdlib).
 
-One repository may be a Hermes Project. One ticket/PR maps to one persistent
-named Git worktree + branch. Multiple Hermes chat sessions may share that
-worktree CWD. Native `hermes -w` is intentionally not used for ticket lifecycle.
+One ticket/PR maps to one persistent named Git worktree + branch.
 """
 from __future__ import annotations
 
@@ -13,7 +11,6 @@ import sys
 from pathlib import Path
 from typing import Callable, Mapping, MutableMapping, Optional, Sequence
 
-HermesRunner = Callable[[Sequence[str]], str]
 GitRunner = Callable[..., str]
 
 TICKET_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*-\d+$")
@@ -34,20 +31,6 @@ def _default_git(*args: str, cwd: Path) -> str:
     except subprocess.CalledProcessError as exc:
         out = (exc.output or "").strip()
         raise TicketSessionError(out or str(exc)) from exc
-
-
-def _default_hermes(args: Sequence[str]) -> str:
-    try:
-        return subprocess.check_output(
-            ["hermes", *args],
-            text=True,
-            stderr=subprocess.STDOUT,
-        ).strip()
-    except FileNotFoundError as exc:
-        raise TicketSessionError("hermes CLI not found on PATH") from exc
-    except subprocess.CalledProcessError as exc:
-        out = (exc.output or "").strip()
-        raise TicketSessionError(out or f"hermes failed: {args}") from exc
 
 
 def slug(title: str) -> str:
@@ -108,45 +91,6 @@ def write_task_metadata(
     return path
 
 
-def register_hermes_project_folder(
-    *,
-    project: str,
-    worktree: Path,
-    label: str,
-    activate: bool = False,
-    dry_run: bool = False,
-    hermes_runner: Optional[HermesRunner] = None,
-) -> MutableMapping[str, object]:
-    """Register a durable ticket worktree folder on a Hermes Project.
-
-    Activation is opt-in via ``activate=True`` only.
-    """
-    if not project or not str(project).strip():
-        raise TicketSessionError("hermes project slug is required for registration")
-    worktree = Path(worktree).resolve()
-    runner = hermes_runner or _default_hermes
-    meta: MutableMapping[str, object] = {
-        "project": project,
-        "worktree": str(worktree),
-        "label": label,
-        "activated": bool(activate),
-        "dry_run": bool(dry_run),
-        "commands": [
-            ["project", "add-folder", project, str(worktree), "--label", label],
-        ],
-    }
-    if activate:
-        meta["commands"] = list(meta["commands"]) + [["project", "use", project]]  # type: ignore[operator]
-    if dry_run:
-        return meta
-    for cmd in meta["commands"]:  # type: ignore[assignment]
-        # Never pass hermes -w here — disposable session worktrees are out of scope.
-        if cmd and cmd[0] == "-w":
-            raise TicketSessionError("refusing native hermes -w for ticket sessions")
-        runner(cmd)
-    return meta
-
-
 def infer_base(repo: Path, *, git_runner: Optional[GitRunner] = None, base: Optional[str] = None) -> str:
     git = git_runner or _default_git
     if base:
@@ -177,12 +121,9 @@ def create_ticket_session_worktree(
     base: Optional[str] = None,
     allow_dirty: bool = False,
     dry_run: bool = False,
-    hermes_project: Optional[str] = None,
-    activate_project: bool = False,
-    hermes_runner: Optional[HermesRunner] = None,
     git_runner: Optional[GitRunner] = None,
 ) -> MutableMapping[str, object]:
-    """Create a persistent ticket worktree and optional Hermes Project binding."""
+    """Create a persistent ticket worktree."""
     git = git_runner or _default_git
     repo = Path(repo).resolve()
     if not (repo / ".git").exists():
@@ -208,8 +149,6 @@ def create_ticket_session_worktree(
         "session_cwd": str(dest.resolve()) if not dry_run else str(dest),
         "ticket": ticket,
         "title": title,
-        "project": hermes_project,
-        "activated": bool(activate_project and hermes_project),
         "dry_run": bool(dry_run),
         "created": False,
     }
@@ -232,19 +171,6 @@ def create_ticket_session_worktree(
     result["session_cwd"] = str(dest.resolve())
     result["worktree"] = str(dest.resolve())
     result["created"] = True
-
-    if hermes_project:
-        reg = register_hermes_project_folder(
-            project=hermes_project,
-            worktree=dest,
-            label=ticket,
-            activate=activate_project,
-            dry_run=False,
-            hermes_runner=hermes_runner,
-        )
-        result["project"] = reg["project"]
-        result["activated"] = reg["activated"]
-
     return result
 
 
@@ -257,8 +183,6 @@ def format_session_metadata(meta: Mapping[str, object]) -> str:
         f"WORKTREE={meta.get('worktree', '')}",
         f"SESSION_CWD={meta.get('session_cwd', meta.get('worktree', ''))}",
         f"TICKET={meta.get('ticket', '')}",
-        f"PROJECT={meta.get('project') or ''}",
-        f"ACTIVATED={'yes' if meta.get('activated') else 'no'}",
         f"DRY_RUN={'yes' if meta.get('dry_run') else 'no'}",
         f"CREATED={'yes' if meta.get('created') else 'no'}",
     ]
@@ -270,8 +194,7 @@ def build_arg_parser():
 
     p = argparse.ArgumentParser(
         description=(
-            "Create one safe ticket-specific Git worktree and optionally register "
-            "it on a Hermes Project (durable session CWD; not hermes -w)."
+            "Create one safe, durable ticket-specific Git worktree."
         )
     )
     p.add_argument("--repo", required=True)
@@ -281,16 +204,6 @@ def build_arg_parser():
     p.add_argument("--root", default=r"E:\worktrees")
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument(
-        "--hermes-project",
-        default=None,
-        help="Optional Hermes Project slug/id to register the worktree folder",
-    )
-    p.add_argument(
-        "--activate-project",
-        action="store_true",
-        help="After add-folder, run hermes project use <project> (explicit opt-in)",
-    )
     return p
 
 
@@ -306,8 +219,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             base=a.base,
             allow_dirty=a.allow_dirty,
             dry_run=a.dry_run,
-            hermes_project=a.hermes_project,
-            activate_project=a.activate_project,
         )
     except TicketSessionError as exc:
         print(str(exc), file=sys.stderr)

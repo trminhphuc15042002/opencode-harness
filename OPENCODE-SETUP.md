@@ -46,7 +46,6 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | `claude-code` | `claude-haiku-5-5` (`high`/`low`) | context-explorer, doc-writer (high); agentgit (low) |
 
 > `claude-code` = provider của plugin `@openchamber/opencode-claude`, chạy qua Claude CLI đã login (`claude`). Effort đặt bằng `variant:` trong frontmatter agent (low/medium/high/xhigh/max). Opus 5.5 chỉ có bản `[1m]`.
-> Provider `9router` đã gỡ khỏi `opencode.json` (2026-10-20); không agent nào còn dùng 9router.
 
 ### Model → agent (bảng đầy đủ)
 
@@ -297,6 +296,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 
 ## 11. Lịch sử quyết định quan trọng
 
+- **2026-10-20 (gỡ Hermes + 9router):** bỏ mọi tích hợp Hermes (ticket tool `--hermes-project`, verifier cross-review profile, integration agentpet-hermes, metadata `hermes:` trong skill, OPERATING-GUIDE viết lại theo OpenCode); bỏ 9router khỏi docs, tắt autostart và skill `harness` (oh-wrapper/orchestration.ps1). Đồ gỡ ngoài repo lưu ở `E:\backups\retired-2026-10-20`.
 - **2026-10-20 (sau review):** gỡ agent `matt` + skill `matt-pocock` (chỉ dùng forge); gỡ provider `openai`/`xai` và `agent.explorer` khỏi `opencode.json`; reviewer/forge bị `edit: deny`; routing docs cập nhật sang Claude.
 - **2026-10-20:** chuyển toàn bộ agent Claude từ 9router `cc/*` sang provider `claude-code` (Claude CLI), effort qua `variant:`; worker* từ `xai/grok-4.7` sang `claude-sonnet-5-5`; gộp `worker` vào `worker-low` (worker-low/medium/high = low/medium/high); agentgit sang `claude-haiku-5-5` low; gỡ provider 9router khỏi `opencode.json`.
 - **2026-10-16:** model sang Claude (9router `cc/*`) cho forge/brainstorm/review/context/docs, worker lên `grok-4.7`; xoá testbench/reviewer/explorer; `luna-ops` → `agentgit`; agent dir thành junction một nguồn.

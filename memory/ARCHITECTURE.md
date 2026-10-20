@@ -1,11 +1,10 @@
-# Memory Architecture — Hermes × Forge × OpenChamber
+# Memory Architecture — agentmemory × Forge × OpenChamber
 
 ## Current state (verified)
 
 | Layer | State | Automation | Source of truth |
 |---|---|---|---|
-| Hermes built-in memory | Active | Agent-assisted persistence of durable user/memory facts; not every turn is a lesson | Hermes `MEMORY.md` / `USER.md` state |
-| Hermes external-memory provider | Not active | None | No provider selected |
+| agentmemory | Active | `agentmemory-capture` plugin captures every OpenCode session and injects recalled context; explicit lessons via `memory_save` | SQLite at `~/.agentmemory/` (server `:3111`) |
 | Legacy Forge Memory System | Not running | None | Historical export only |
 | Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
 | OpenChamber Notes/Plans | Active, written by hand | None | Human-readable cross-project knowledge (ObsidianMind retired 2026-10-17) |
@@ -45,9 +44,9 @@ An OpenChamber Note is **not raw review**. It never contains raw comments, trans
 
 ## What "automatic" means
 
-### 1. Hermes built-in memory: partly automatic
+### 1. agentmemory: automatic capture, deliberate lessons
 
-Hermes can retain concise durable facts such as user preferences, recurring conventions, and stable environment facts. With `write_approval: false`, a qualifying memory write does not need a separate approval prompt.
+agentmemory records session observations automatically and recalls project/global matches into the system prompt. Prevention lessons (PM/review feedback) are saved deliberately with `memory_save`.
 
 It is **not** an evidence-aware lesson engine:
 
@@ -115,7 +114,7 @@ It should not contain raw transcripts, raw review, secrets, automatic every-sess
 
 ```text
                     ┌───────────────────────────────┐
-                    │ Hermes built-in memory          │
+                    │ agentmemory (auto-capture)      │
                     │ stable user/environment facts   │
                     └──────────────┬────────────────┘
                                    │ context only
@@ -135,7 +134,7 @@ Ticket/worktree → tests/review → candidate lesson → reviewer/human gate
 
 Do **not** turn on direct transcript-to-global-memory automation. If automation is wanted later, use proposal-only stages:
 
-1. A durable Hermes cron/job reads only ticket handoff, test output and reviewer verdicts—not unrestricted transcripts.
+1. A scheduled OpenChamber task reads only ticket handoff, test output and reviewer verdicts—not unrestricted transcripts.
 2. It may create a markdown candidate with evidence links and expiry.
 3. TestBench/Arbiter or a human approves/rejects it.
 4. Only an accepted lesson can update canonical rule/skill/OpenChamber Note.

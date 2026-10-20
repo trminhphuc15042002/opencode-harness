@@ -5,9 +5,8 @@ version: 1.0.0
 author: Forge Harness
 license: MIT
 metadata:
-  hermes:
-    tags: [luna, operations, documentation, git]
-    related_skills: [ticket-worktree, context-handoff]
+  tags: [luna, operations, documentation, git]
+  related_skills: [ticket-worktree, context-handoff]
 ---
 
 # Luna Operations
