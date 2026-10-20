@@ -6,7 +6,7 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [ui, ux, visual-regression, browser, qa]
-  related_skills: [arbiter-review, context-handoff]
+  related_skills: [context-handoff]
 ---
 
 # UI/UX Evidence QA with the OpenChamber Web Browser

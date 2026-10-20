@@ -25,6 +25,7 @@ Show the following concise block whenever a planner or worker selection is made:
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
 Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
 Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.

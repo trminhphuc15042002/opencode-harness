@@ -12,7 +12,7 @@ class AgentEncodingContractTests(unittest.TestCase):
         self.assertIn("\nmodel: claude-code/claude-haiku-5-5\n", text)
 
     def test_read_only_roles_deny_edits(self):
-        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer"):
+        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "ui-qa", "ux-ui"):
             with self.subTest(agent=name):
                 text = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8")
                 frontmatter = text.split("\n---", 1)[0]

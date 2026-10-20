@@ -21,6 +21,7 @@ Immediately before each implementation dispatch, show this exact shape, replacin
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
 Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
 Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
+Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
 Choose Difficulty and Worker effort independently for each subtask from implementation coupling, changed files, debugging and test burden; give a brief rationale when the choice is not obvious. The worker must use only the stated worktree and allowed paths.

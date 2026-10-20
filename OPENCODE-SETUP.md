@@ -199,7 +199,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 | `agent/*.md` (14) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | volt, ponytail, codebase-memory (+ junction targets ở ~/.opencode/skills) |
-| `plugins/` (5) | agentmemory-capture.ts, agentpet.js, checkpoint.mjs, claude-mem.js, gk-hooks.js |
+| `plugins/` (4) | agentmemory-capture.ts, agentpet.js, claude-mem.js, gk-hooks.js |
 | `package.json` | `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` |
 | `~/.local/share/opencode/auth.json` | OAuth/API keys (secret, không push git) |
 
@@ -216,8 +216,8 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 4. `~/.agents/skills/` — `open-code-review` (OCR), `codebase-memory`
 5. `.opencode/skills/` (per-project)
 
-### Canonical `E:\config_harmess\skills\` (27)
-`apple-design`, `arbiter-review`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
+### Canonical `E:\config_harmess\skills\` (23)
+`apple-design`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **Quan trọng:** opencode **không đọc `skills.paths` trong config** — chỉ quét các thư mục cố định trên.
 > Skill trong `E:\config_harmess\skills` muốn discover → tạo **directory junction**:
@@ -243,7 +243,6 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Targ
 |---|---|---|
 | Agentmemory capture | `agentmemory-capture.ts` | Auto-capture session → server :3111; inject context + memory instructions vào system prompt |
 | AgentPet | `agentpet.js` | Pet/tracking |
-| Checkpoint | `checkpoint.mjs` | Shadow checkpoint trước write/patch/terminal |
 | Claude-Mem | `claude-mem.js` | Memo/continuity |
 | GK Hooks | `gk-hooks.js` | Hooks/gate |
 

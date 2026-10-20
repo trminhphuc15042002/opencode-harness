@@ -6,7 +6,7 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [ponytail, yagni, simplicity, architecture]
-  related_skills: [forge-fullstack, arbiter-review]
+  related_skills: [forge-fullstack]
 ---
 
 # Boring Solution Guardrail

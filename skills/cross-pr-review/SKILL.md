@@ -6,7 +6,7 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [review, pull-request, merge-request, security]
-  related_skills: [arbiter-review, sentinel-risk]
+  related_skills: [sentinel-risk]
 ---
 
 # Cross PR/MR Review

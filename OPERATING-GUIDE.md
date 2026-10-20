@@ -176,18 +176,16 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 | [`forge-fullstack`](skills/forge-fullstack/SKILL.md) | Task full-stack/ticket không trivial. | Ticket brief, plan, evaluator/reviewer evidence. |
 | [`ticket-worktree`](skills/ticket-worktree/SKILL.md) | Bắt đầu Huly/Jira ticket có branch/worktree. | Base sạch, worktree bền và path rõ. |
 | [`worker-dispatch`](skills/worker-dispatch/SKILL.md) | Giao subtask implementation đã approved. | Scope/verification/stop conditions cho worker. |
-| [`testbench-evidence`](skills/testbench-evidence/SKILL.md) | **RETIRED** — worker self-check; arbiter xác minh. | File giữ để tham chiếu. |
-| [`arbiter-review`](skills/arbiter-review/SKILL.md) | Review độc lập diff/evidence. | `approve`, `request changes`, hoặc `blocked`. |
 | [`sentinel-risk`](skills/sentinel-risk/SKILL.md) | Bề mặt security-sensitive. | Risk severity/remediation/accepted risk. |
 | [`context-handoff`](skills/context-handoff/SKILL.md) | Hard reset, pause dài, ticket transfer. | Sanitized handoff có evidence/next action. |
 | [`memory-governance`](skills/memory-governance/SKILL.md) | Đề xuất lesson từ correction đã verify. | Prevention artefact, scope, owner/expiry. |
-| [`luna-ops`](skills/luna-ops/SKILL.md) | Quy trình của `agentgit`: docs/Git/ticket thao tác ít rủi ro. | Bằng chứng chuẩn, không merge/deploy. |
-| [`superpowers-adapter`](skills/superpowers-adapter/SKILL.md) | Discovery → plan → focused TDD → fresh review. | Minimal, test-first khi có behavior code. |
 | [`impeccable`](skills/impeccable/SKILL.md) | FE/UI design: shape, critique, audit, polish, typeset, live iteration (vendored, Apache-2.0). | Chỉ khi task FE/UI. |
 | [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
 | [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
 | [`pr-review-learning`](skills/pr-review-learning/SKILL.md) | Biến PR/MR review đã verify thành lesson. | Sanitized Learning Card. |
 | [`cross-pr-review`](skills/cross-pr-review/SKILL.md) | Subagent `cross-review` review range Git đã pin. | `pass`/`findings`/`blocked`/`stale`. |
+
+> Đã gỡ (2026-10-20): `testbench-evidence` (đã nghỉ), `arbiter-review` (trùng `agents/arbiter.md`), `luna-ops` (trùng `agents/agentgit.md`), `superpowers-adapter` (không agent nào dùng). Bản cũ nằm trong lịch sử git và `backups/retired-skills-20261020/` (local).
 
 **Quy tắc:** skill load theo nhu cầu, tối đa 1-2 skill mỗi lượt chạy (xem `rules/global-AGENTS.md`). Không import skill bên thứ ba trước khi pin source/license, scan bằng `skillspector`, review network/subprocess/env access và có human approval.
 

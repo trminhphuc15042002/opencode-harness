@@ -6,7 +6,7 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [forge, fullstack, workflow, review, memory]
-  related_skills: [memory-governance, sentinel-risk, arbiter-review]
+  related_skills: [memory-governance, sentinel-risk]
 ---
 
 # PR / MR Review Learning

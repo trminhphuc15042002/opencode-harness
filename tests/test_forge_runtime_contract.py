@@ -22,6 +22,32 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
 
+    def test_forge_diagnoses_before_last_iteration_and_records_git_baseline(self):
+        content = read("agents/forge.md")
+        for marker in [
+            "Diagnosis before the last iteration",
+            "dispatch a **new** `brainstorm` session",
+            "the diagnosis never goes to arbiter",
+            "record `git rev-parse HEAD` and `git status --short`",
+            "best effort, not a backup",
+            "Use it only when all hold",
+        ]:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, content)
+
+    def test_low_and_medium_workers_require_a_real_check(self):
+        for name in ("worker-low", "worker-medium"):
+            with self.subTest(agent=name):
+                self.assertIn(
+                    "A syntax-only check, or a check command that failed to start, does not count",
+                    read(f"agents/{name}.md"),
+                )
+
+    def test_retired_skills_stay_out_of_the_live_skill_dir(self):
+        for name in ("testbench-evidence", "arbiter-review", "luna-ops", "superpowers-adapter"):
+            with self.subTest(skill=name):
+                self.assertFalse((ROOT / "skills" / name).exists())
+
     def test_routing_policy_has_short_user_visible_notice_and_no_fallback(self):
         content = read("workflows/routing.md")
         for marker in [

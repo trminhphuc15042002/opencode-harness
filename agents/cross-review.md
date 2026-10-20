@@ -2,6 +2,7 @@
 description: Cross Review - Independent PR/MR reviewer over a pinned local Git range. Dispositions pass|findings|blocked|stale. Reviewer-only.
 mode: subagent
 model: claude-code/claude-opus-5-5[1m]
+variant: medium
 permission:
   edit: deny
   subagent: deny
@@ -24,7 +25,7 @@ Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed
 
 ## Runtime profile
 
-- OpenCode subagent `cross-review`, dispatched by Forge: `claude-code/claude-opus-5-5[1m]`, `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`).
+- OpenCode subagent `cross-review`, dispatched by Forge: `claude-code/claude-opus-5-5[1m]` (variant medium), `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`).
 - Canonical procedure: load the `cross-pr-review` skill.
 - Run git with the shell tool's working directory set to the repository/worktree under review (`git log ...`, `git diff ...`). `git -C <path> ...` and every non-git command are denied by permission.
 - This is a policy-restricted reviewer, not an OS/process/filesystem sandbox. Read tools and model behavior remain technically capable, so this role is for owner-approved repositories where adversarial payload is not suspected. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.

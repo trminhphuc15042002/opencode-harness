@@ -261,8 +261,8 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 4. `~/.agents/skills/` — `codebase-memory`, `diagram-design`, `ppt-master` (junction)
 5. `.opencode/skills/` (per-project)
 
-### Canonical source: `E:\config_harmess\skills\` (22 dirs)
-`apple-design`, `arbiter-review`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
+### Canonical source: `E:\config_harmess\skills\` (23 dirs)
+`apple-design`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **QUAN TRỌNG (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` là **một junction** trỏ tới `E:\config_harmess\skills`. Không tạo junction từng skill nữa. Cài lại máy dùng `tools/install-opencode.ps1`.
 
@@ -278,7 +278,6 @@ Nguồn: `~/.config/opencode/plugins/` (5 file) + `package.json` deps.
 |---|---|---|
 | Agentmemory capture | `agentmemory-capture.ts` | Auto-capture mọi session → agentmemory server; inject memory context + instructions vào system prompt; `/recall` `/remember` |
 | AgentPet | `agentpet.js` (+ `plugin/agentpet.js`) | Pet/tracking (routing trigger) |
-| Checkpoint | `checkpoint.mjs` | Shadow checkpoint trước file-write/patch/terminal |
 | Claude-Mem | `claude-mem.js` | Memo/continuity (337KB, legacy) |
 | GK Hooks | `gk-hooks.js` | Hooks (gate) |
 

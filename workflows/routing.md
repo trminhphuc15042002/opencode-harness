@@ -42,7 +42,8 @@ Forge replaces numeric scoring with:
 2. Worker implements → runs verification (tests/lint/typecheck/build) → returns raw evidence
 3. All pass → arbiter independent verdict (also verifies the evidence is real and covers acceptance)
 4. Failures or arbiter `request changes` → feedback loop, max 3 iterations total; each re-review is a fresh arbiter session
-5. 3 iterations with failures → blocker, human decision
+5. Iteration 2 still failing → a fresh `brainstorm` session diagnoses the root cause from the brief, failing items, diff and raw logs; iteration 3 uses that diagnosis (worker only, never arbiter; a spec/scope change needs human approval first)
+6. 3 iterations with failures → blocker, human decision
 
 ## Route notice
 

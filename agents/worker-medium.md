@@ -24,6 +24,9 @@ You are a **Sonnet worker (medium)** (`claude-code/claude-sonnet-5-5 (variant me
 4. Fail → diagnose → one focused retry. Escalate with blocker if still stuck.
 5. Run the tightest relevant tests/lint/build. State evidence.
 
+## Verification
+When you change code that can be run, built, or type-checked, run a real check that exercises the change before reporting it done: the project's tests, type-checker, or build, or the changed command itself. A syntax-only check, or a check command that failed to start, does not count; if all that is missing is the project's declared dependencies, install them with its own package manager and lockfile (e.g. npm install, pip install -r requirements.txt), never via sudo or the system package manager, unless told not to. Only if no real check can run here, say which one you did not run and why instead of reporting the change as done.
+
 ## Skills (load on demand, max 2 per run; `ponytail` does not count)
 - Default: `ponytail full` — smallest complete change. Mark any deliberate deferral with a `shortcut:` comment and list it under Follow-ups.
 - New logic/behavior with a test harness in repo: `test-driven-development`.

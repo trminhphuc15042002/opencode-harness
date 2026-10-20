@@ -116,8 +116,9 @@ flowchart LR
     D -->|quá 3 vòng| X[Báo blocker<br/>chờ anh quyết]
 ```
 
-- Review yêu cầu sửa thì quay lại worker, tối đa **3 vòng**. Vẫn chưa đạt thì forge báo blocker kèm bằng chứng.
-- Task rất nhỏ, một file, ít rủi ro, không chạm bảo mật thì đi **fast path**: bỏ bước brainstorm và review độc lập, forge tự đối chiếu bằng chứng của worker với checklist. Có nghi ngờ là quay về luồng đầy đủ.
+- Review yêu cầu sửa thì quay lại worker, tối đa **3 vòng**. Vòng 2 vẫn fail thì forge mở một session `brainstorm` mới để chẩn đoán nguyên nhân từ log lỗi, rồi vòng 3 làm theo chẩn đoán đó. Vẫn chưa đạt thì forge báo blocker kèm bằng chứng.
+- Task chỉ sửa một file, không đụng code dùng chung, schema, migration, config dùng chung hay bề mặt bảo mật, và worker có output của một lệnh kiểm tra thật thì đi **fast path**: bỏ bước brainstorm và review độc lập, forge tự đối chiếu bằng chứng của worker với checklist. Có nghi ngờ là quay về luồng đầy đủ.
+- Với repo git, forge ghi mốc `HEAD` và `git status` trước mỗi lần giao worker, để không nhầm file anh đang sửa dở với file worker sửa. `/undo` của OpenCode chỉ là tiện ích, không hoàn tác được lệnh shell (`npm install`, migration, database), nên khi cần quay lại thì đi qua git và forge phải hỏi anh trước.
 - Model hoặc provider lỗi thì báo blocker, **không** âm thầm đổi model để làm tiếp.
 
 ### Luồng UI
