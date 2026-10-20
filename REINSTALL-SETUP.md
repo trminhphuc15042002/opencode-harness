@@ -268,15 +268,9 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 ### Canonical source: `E:\config_harmess\skills\` (22 dirs)
 `apple-design`, `arbiter-review`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `matt-pocock`, `memory-governance`, `pick-ui-library`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `worker-dispatch`, `writing-skills`.
 
-> **QUAN TRỌNG:** opencode **không đọc `skills.paths` trong config**. Nó chỉ quét các thư mục cố định ở trên.
-> Skill trong `E:\config_harmess\skills` muốn discover được thì phải tạo **directory junction**:
-> `C:\Users\trmin\.opencode\skills\<name>` → `E:\config_harmess\skills\<name>` (single source of truth, không copy/drift).
+> **QUAN TRỌNG (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` là **một junction** trỏ tới `E:\config_harmess\skills`. Không tạo junction từng skill nữa. Cài lại máy dùng `tools/install-opencode.ps1`.
 
-### Cách dựng junction (khi cài lại máy)
-```powershell
-# Ví dụ cho huly, impeccable, apple-design, emil-design-eng, pick-ui-library, ui-ux-pro-max...
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Target "E:\config_harmess\skills\huly"
-```
+Cài lại máy không dựng junction từng skill. `tools/install-opencode.ps1` tạo một junction cho cả thư mục.
 
 ---
 
@@ -418,14 +412,17 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho 9router, codegraph, agentmemory (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
 ### Bước 3 — Phục hồi config
-1. Copy nguyên `E:\config_harmess`, `~/.config/opencode`, `~/.opencode`, `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
-2. `npm i` trong `~/.config/opencode` (deps: @opencode-ai/plugin, opencode-warp, superpowers).
-3. **Dựng lại junction skills** (xem [mục 7](#7-skills--repo-cài-skills)):
-   `~/.opencode/skills/<name>` → `E:\config_harmess\skills\<name>` cho từng skill cần discover.
-4. Xác nhận `opencode.json` provider đúng (openai/xai; agent Claude dùng `claude-code` từ plugin) — đối chiếu [mục 3](#3-providers--models).
-5. Verify auth: `~/.local/share/opencode/auth.json` (hoặc `opencode auth login` lại cho openai/xai).
-6. Phục hồi global `AGENTS.md` nếu mất: `Copy-Item E:\config_harmess\rules\global-AGENTS.md "$env:USERPROFILE\.config\opencode\AGENTS.md"`.
-7. Cài lại skill bên thứ ba:
+1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
+2. Dựng OpenCode từ repo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencode.ps1
+```
+
+   Script tạo junction `agent`, `skills`, `commands`, `plugins` trỏ vào repo, copy `opencode/opencode.json` (+ `opencode.jsonc`, `cli.json`, `package.json`, `AGENTS.md`), chạy `npm install`, và clone `skills/ponytail` nếu thiếu. Sau khi sửa config trên máy đang dùng, chạy `tools/sync-opencode-config.ps1` rồi commit. `service.json` (mật khẩu server local) cố ý không đưa vào git.
+3. Login Claude CLI (`claude`, rồi `/login`). Agent Claude chạy qua provider `claude-code`.
+4. `opencode auth login` cho openai/xai nếu dùng agent `matt`, hoặc copy lại `auth.json`.
+5. Cài lại skill bên thứ ba:
    ```powershell
    npx skills add cathrynlavery/diagram-design -g   # → ~/.agents/skills/diagram-design
    git clone --depth 1 https://github.com/hugohe3/ppt-master.git E:\tools\ppt-master
@@ -436,7 +433,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 
 ### Bước 4 — Kiểm tra hoạt động
 1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-code/claude-sonnet-5-5` variant `medium`.
-2. Dựng lại junction agent: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
+2. Junction `agent`, `skills`, `commands`, `plugins` đã do `install-opencode.ps1` tạo. Kiểm tra `Get-Item $env:USERPROFILE\.config\opencode\agent` có `LinkType = Junction`.
 3. Test memory: `/recall test` → agentmemory :3111 phải trả context.
 4. Test OpenChamber: mở project, snapshot browser panel.
 5. Test harness: `python tools/validate-harness.py`; `python -m unittest discover -s tests -v` trong `E:\config_harmess`.

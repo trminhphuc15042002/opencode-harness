@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@opencode-ai/plugin": "1.14.21",
+    "@warp-dot-dev/opencode-warp": "^0.1.7",
+    "superpowers": "github:obra/superpowers"
+  }
+}

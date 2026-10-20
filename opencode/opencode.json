@@ -1,0 +1,181 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "openai": {
+      "options": {},
+      "models": {
+        "gpt-5.6-luna (high)": {
+          "id": "gpt-5.6-luna",
+          "name": "gpt-5.6-luna (high)",
+          "options": {
+            "reasoningEffort": "high"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "gpt-5.6-sol (low)": {
+          "id": "gpt-5.6-sol",
+          "name": "gpt-5.6-sol (low)",
+          "options": {
+            "reasoningEffort": "low"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "gpt-5.6-sol (medium)": {
+          "id": "gpt-5.6-sol",
+          "name": "gpt-5.6-sol (medium)",
+          "options": {
+            "reasoningEffort": "medium"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "gpt-5.6-sol (high)": {
+          "id": "gpt-5.6-sol",
+          "name": "gpt-5.6-sol (high)",
+          "options": {
+            "reasoningEffort": "high"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "xai": {
+      "options": {},
+      "models": {
+        "grok-4.6-low": {
+          "id": "grok-4.6",
+          "name": "grok-4.6-low",
+          "options": {
+            "reasoningEffort": "low"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "grok-4.6-medium": {
+          "id": "grok-4.6",
+          "name": "grok-4.6-medium",
+          "options": {
+            "reasoningEffort": "medium"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "grok-4.6-high": {
+          "id": "grok-4.6",
+          "name": "grok-4.6-high",
+          "options": {
+            "reasoningEffort": "high"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "codegraph": {
+      "type": "local",
+      "command": [
+        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\codegraph.cmd",
+        "serve",
+        "--mcp"
+      ],
+      "enabled": true
+    },
+    "skillspector": {
+      "type": "local",
+      "command": [
+        "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
+        "mcp"
+      ],
+      "enabled": true
+    },
+    "agentmemory": {
+      "type": "local",
+      "command": [
+        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node.exe",
+        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node_modules\\@agentmemory\\agentmemory\\dist\\cli.mjs",
+        "mcp"
+      ],
+      "enabled": true,
+      "environment": {
+        "AGENTMEMORY_URL": "http://localhost:3111"
+      }
+    },
+    "servers": {
+      "miro": {
+        "type": "remote",
+        "url": "https://mcp.miro.com/"
+      }
+    }
+  },
+  "model": "claude-code/claude-sonnet-5-5",
+  "plugins": [
+    "@openchamber/opencode-claude@1.4.1",
+    "C:/Users/trmin/.config/opencode/node_modules/superpowers"
+  ],
+  "agent": {
+    "explorer": {
+      "description": "Fast explorer subagent for codebase exploration",
+      "mode": "subagent",
+      "model": "claude-code/claude-sonnet-5-5",
+      "variant": "medium"
+    }
+  },
+  "disabled_providers": [
+    "google",
+    "anthropic"
+  ]
+}
