@@ -5,8 +5,8 @@ model: claude-code/claude-haiku-5-5
 variant: high
 permission:
   edit: deny
-  bash: deny
-  task: deny
+  shell: deny
+  subagent: deny
 ---
 
 # Context Explorer — Read-Only Codebase Mapping

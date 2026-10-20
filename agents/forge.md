@@ -5,7 +5,7 @@ model: claude-code/claude-sonnet-5-5
 variant: medium
 permission:
   edit: deny
-  bash:
+  shell:
     "*": ask
     "git status*": allow
     "git diff*": allow
@@ -100,6 +100,7 @@ Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `p
 
 - Dispatch only after a ticket brief and isolated worktree exist. Exceptions (brief still required, worktree optional): the trivial fast path, and work outside a git repo such as config or docs folders.
 - Dispatch only the subagents in the Routing table. Do not use the built-in `general`/`explore` agents for planning, implementation or review; they bypass routing and model choice.
+- **Shell:** read-only git (`status`, `diff`, `log`, `show`, `rev-parse`, `worktree list`) runs without a prompt only when the command starts with `git <subcommand>` and the shell tool's working directory is the repo; `git -C <path>` and any other command ask the user first.
 - **Concurrency cap:** dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. This keeps the provider error rate low.
 - **No duplicate role per turn:** never dispatch two subagents of the same role (two `worker`, two `context-explorer`, two `brainstorm`, ...) in the same assistant turn. Parallelize only across distinct roles. Firing the same role twice in one turn triggers an openchamber session race — the second session gets no id ("No subagent session id on task metadata") and never runs.
 - Select worker effort independently from planner effort per subtask.

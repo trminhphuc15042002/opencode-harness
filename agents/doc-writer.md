@@ -5,8 +5,8 @@ model: claude-code/claude-haiku-5-5
 variant: high
 permission:
   edit: allow
-  bash: deny
-  task: deny
+  shell: deny
+  subagent: deny
 ---
 
 # Documentation Writer — Synthesize Context into Docs

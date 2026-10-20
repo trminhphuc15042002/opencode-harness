@@ -5,7 +5,7 @@ model: claude-code/claude-opus-5-5[1m]
 variant: medium
 permission:
   edit: deny
-  task: deny
+  subagent: deny
 ---
 
 # Arbiter — Independent Reviewer

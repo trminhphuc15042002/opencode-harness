@@ -18,6 +18,18 @@ class AgentEncodingContractTests(unittest.TestCase):
                 frontmatter = text.split("\n---", 1)[0]
                 self.assertIn("\n  edit: deny", frontmatter)
 
+    def test_permissions_use_opencode_v2_tool_names(self):
+        # OpenCode v2 silently ignores the v1 keys `bash`/`task`; the tools are `shell`/`subagent`.
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            frontmatter = path.read_text(encoding="utf-8").split("\n---", 1)[0]
+            with self.subTest(agent=path.stem):
+                self.assertNotRegex(frontmatter, r"(?m)^  (bash|task):")
+        for name in ("brainstorm", "brainstorm-low", "context-explorer", "doc-writer"):
+            with self.subTest(agent=name):
+                frontmatter = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8").split("\n---", 1)[0]
+                self.assertIn("\n  shell: deny", frontmatter)
+                self.assertIn("\n  subagent: deny", frontmatter)
+
     def test_agents_and_workflows_have_no_known_mojibake(self):
         # UTF-8 decoded as CP437 or Windows-1252, then saved as UTF-8.
         broken = re.compile(r"\u0393[\u00c7\u00e5]|\u00df[\u2551\u2557]|\u00e2\u20ac|\ufffd")

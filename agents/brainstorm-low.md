@@ -5,8 +5,8 @@ model: claude-code/claude-opus-5-5[1m]
 variant: low
 permission:
   edit: deny
-  bash: deny
-  task: deny
+  shell: deny
+  subagent: deny
 ---
 
 # Brainstorm
