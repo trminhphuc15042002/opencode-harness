@@ -154,11 +154,9 @@
         "AGENTMEMORY_URL": "http://localhost:3111"
       }
     },
-    "servers": {
-      "miro": {
-        "type": "remote",
-        "url": "https://mcp.miro.com/"
-      }
+    "miro": {
+      "type": "remote",
+      "url": "https://mcp.miro.com/"
     }
   },
   "model": "claude-code/claude-sonnet-5-5",

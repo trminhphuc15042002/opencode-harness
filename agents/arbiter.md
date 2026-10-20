@@ -3,6 +3,9 @@ description: Arbiter - Independent reviewer. Fresh-context verdict approve | req
 mode: subagent
 model: claude-code/claude-opus-5-5[1m]
 variant: medium
+permission:
+  edit: deny
+  task: deny
 ---
 
 # Arbiter — Independent Reviewer

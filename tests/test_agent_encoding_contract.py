@@ -7,10 +7,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AgentEncodingContractTests(unittest.TestCase):
-    def test_agentgit_uses_official_flash_api_id(self):
+    def test_agentgit_uses_haiku(self):
         text = (ROOT / "agents" / "agentgit.md").read_text(encoding="utf-8")
-        self.assertIn("\nmodel: 9router/ds/deepseek-flash\n", text)
-        self.assertNotIn("model: 9router/ds/deepseek-v4.1-flash", text)
+        self.assertIn("\nmodel: claude-code/claude-haiku-5-5\n", text)
+
+    def test_read_only_roles_deny_edits(self):
+        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer"):
+            with self.subTest(agent=name):
+                text = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8")
+                frontmatter = text.split("\n---", 1)[0]
+                self.assertIn("\n  edit: deny", frontmatter)
 
     def test_agents_and_workflows_have_no_known_mojibake(self):
         # UTF-8 decoded as CP437 or Windows-1252, then saved as UTF-8.

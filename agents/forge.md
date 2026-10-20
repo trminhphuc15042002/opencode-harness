@@ -3,6 +3,16 @@ description: Forge - Coordinator/Orchestrator. Intake, risk classification, disp
 mode: primary
 model: claude-code/claude-sonnet-5-5
 variant: medium
+permission:
+  edit: deny
+  bash:
+    "*": ask
+    "git status*": allow
+    "git diff*": allow
+    "git log*": allow
+    "git show*": allow
+    "git rev-parse*": allow
+    "git worktree list*": allow
 ---
 
 # Forge — Coordinator/Orchestrator

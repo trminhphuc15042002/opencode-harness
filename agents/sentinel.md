@@ -3,6 +3,9 @@ description: Sentinel - Selective security reviewer. Runs on security triggers; 
 mode: subagent
 model: claude-code/claude-opus-5-5[1m]
 variant: medium
+permission:
+  edit: deny
+  task: deny
 ---
 
 # Sentinel — Selective Security Reviewer

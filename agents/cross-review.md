@@ -2,6 +2,18 @@
 description: Cross Review - Independent PR/MR reviewer over a pinned local Git range. Dispositions pass|findings|blocked|stale. Reviewer-only.
 mode: subagent
 model: claude-code/claude-opus-5-5[1m]
+permission:
+  edit: deny
+  task: deny
+  bash:
+    "*": deny
+    "git show*": allow
+    "git diff*": allow
+    "git log*": allow
+    "git rev-parse*": allow
+    "git cat-file*": allow
+    "git ls-tree*": allow
+    "git merge-base*": allow
 ---
 
 # Cross Review — Independent PR/MR Reviewer

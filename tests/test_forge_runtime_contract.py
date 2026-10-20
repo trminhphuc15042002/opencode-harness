@@ -15,7 +15,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "## Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
             "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
-            "Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
+            "Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
             "No fallback worker",
             "human approval",
         ]:
@@ -41,7 +41,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "human-approved",
             "No fallback worker",
             "brainstorm",
-            "xai/grok-4.7",
+            "claude-code/claude-sonnet-5-5",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
@@ -52,7 +52,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
             "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
-            "Worker: <worker (trivial)|worker-low (standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
+            "Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
             "No fallback worker",
         ]:
             with self.subTest(marker=marker):
