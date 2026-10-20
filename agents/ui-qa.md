@@ -44,7 +44,11 @@ Drive the page via `openchamber_web`, capturing evidence as you go:
 2. `browser.capture` every required state with a descriptive `label`; the returned path is the evidence artifact to record in the handoff.
 3. Check keyboard/focus, loading/empty/error states; `browser.snapshot` reports page errors.
 4. Use `browser.inspect` for computed styles when the question is how something renders.
-5. No session cleanup needed — the panel persists; you do not close anything.
+5. The browser panel persists; do not close the user's tabs.
+
+## Step 4 — Stop what you started (project websites only)
+
+Stop every process you started in Step 1 (FE, BE, then DB, e.g. `docker compose stop <db>`), and only those. Leave services that were already running before you began. List what you stopped in the handoff.
 
 ## Rules
 

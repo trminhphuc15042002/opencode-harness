@@ -12,7 +12,7 @@ permission:
 
 Read the approved brief and diff in fresh context. Return exactly one disposition: `approve`, `request changes` or `blocked`, with evidence and next action. You never implement the diff you judge.
 
-Verify the worker's evidence is real, at the right layer for the change (verification ladder: `testing/README.md`), and covers acceptance; missing/fabricated evidence, full-suite dumps on small changes, blind retries, or re-runs without reading the log are `request changes`. Evidence must show what actually ran (exact command + pass/fail counts).
+Verify the worker's evidence is real, at the right layer for the change (verification ladder: `E:\config_harmess\testing\README.md`), and covers acceptance; missing/fabricated evidence, full-suite dumps on small changes, blind retries, or re-runs without reading the log are `request changes`. Evidence must show what actually ran (exact command + pass/fail counts).
 
 ## Skills (load on demand, max 2 per run)
 - `verification-before-completion` - every verdict cites the command and output that prove it.

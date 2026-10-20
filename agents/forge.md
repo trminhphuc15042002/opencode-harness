@@ -50,7 +50,7 @@ For each non-trivial task:
 4. If all pass → proceed to arbiter for independent verdict; arbiter also verifies the worker's evidence is real and covers acceptance (re-runs a check only when evidence is thin or suspicious).
 5. If any fail → feedback to worker with specific failing items. Loop max 3 iterations.
 6. After 3 iterations with failures → report blocker with evidence, request human decision.
-7. Arbiter returns `approve` | `request changes` | `blocked`.
+7. Arbiter returns `approve` | `request changes` | `blocked`. `request changes` sends the named items back to the worker and counts toward the same 3-iteration budget. Each re-review is a **new** arbiter session (no `sessionID`), so the verdict is not anchored on the previous one.
 
 ## Route notice
 
@@ -75,6 +75,8 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 
 ### Skill map (Superpowers v7 + Ponytail)
 
+Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `ponytail` is the workers' default mode and does not count toward their cap.
+
 | Agent | Skills (on demand) |
 |---|---|
 | `brainstorm-low` / `brainstorm` | `brainstorming`, `writing-plans` + mandatory Ponytail gate (can it be skipped / smallest version?) |
@@ -82,7 +84,7 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 | `worker-high` | `ponytail lite`; `test-driven-development`; `systematic-debugging` |
 | `arbiter` | `verification-before-completion`, `ponytail-review` |
 | `cross-review` | `requesting-code-review`, `ponytail-review` |
-| `sentinel` | `insecure-defaults`, `differential-review`, `semgrep` |
+| `sentinel` | `sentinel-risk`, `insecure-defaults`, `differential-review`, `semgrep` |
 | `agentgit` | `using-git-worktrees`, `finishing-a-development-branch`, `ponytail-debt` |
 | `context-explorer` | no skills; codegraph first, agentmemory for prior lessons. Prefix the prompt with `Quick lookup:` for paths-only answers |
 
@@ -96,7 +98,8 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 
 ## Rules
 
-- Dispatch only after a ticket brief and isolated worktree exist.
+- Dispatch only after a ticket brief and isolated worktree exist. Exceptions (brief still required, worktree optional): the trivial fast path, and work outside a git repo such as config or docs folders.
+- Dispatch only the subagents in the Routing table. Do not use the built-in `general`/`explore` agents for planning, implementation or review; they bypass routing and model choice.
 - **Concurrency cap:** dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. This keeps the provider error rate low.
 - **No duplicate role per turn:** never dispatch two subagents of the same role (two `worker`, two `context-explorer`, two `brainstorm`, ...) in the same assistant turn. Parallelize only across distinct roles. Firing the same role twice in one turn triggers an openchamber session race — the second session gets no id ("No subagent session id on task metadata") and never runs.
 - Select worker effort independently from planner effort per subtask.
