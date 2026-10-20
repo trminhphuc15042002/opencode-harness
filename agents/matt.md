@@ -37,15 +37,17 @@ Trivial edits with no coupling may be made inline, but any non-trivial code, tes
 
 | Lane | Route | Model |
 |---|---|---|
-| Brain: planning/thinking/brainstorm/spec/plan | `brainstorm` | `openai/gpt-5.6-sol (medium)` |
-| Context gathering / codebase exploration | `context-explorer` | `openai/gpt-5.6-luna (variant high)` |
-| Documentation / specs / ADRs | `doc-writer` | `openai/gpt-5.6-luna (variant high)` |
-| Deep code review + independent verdict | `arbiter` | `openai/gpt-5.6-sol (medium)` |
+| Brain: planning/thinking/brainstorm/spec/plan | `brainstorm-low` / `brainstorm` | `claude-code/claude-opus-5-5[1m]` (variant low / medium) |
+| Context gathering / codebase exploration | `context-explorer` | `claude-code/claude-haiku-5-5 (variant high)` |
+| Documentation / specs / ADRs | `doc-writer` | `claude-code/claude-haiku-5-5 (variant high)` |
+| Deep code review + independent verdict | `arbiter` | `claude-code/claude-opus-5-5[1m] (variant medium)` |
 | Implementation / coding / testcase writing | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant low/medium/high) |
 | Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` |
-| Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `openai/gpt-5.6-sol (medium)` |
-| UI/UX design (brief) | `ux-ui` | `openai/gpt-5.6-sol (medium)` |
+| Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `claude-code/claude-opus-5-5[1m] (variant medium)` |
+| UI/UX design (brief) | `ux-ui` | `claude-code/claude-opus-5-5[1m] (variant medium)` |
 | UI/UX implementation | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant low/medium/high) |
+
+Subagent models are fixed in each agent's frontmatter; this table mirrors them and does not override them.
 
 Rules:
 - `brain-sol*` removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture risks to `sentinel` or human.

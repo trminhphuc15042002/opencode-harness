@@ -24,8 +24,8 @@ Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed
 
 ## Runtime profile
 
+- OpenCode subagent: `claude-code/claude-opus-5-5[1m]`, `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`). The Hermes notes below apply only when launched through Hermes.
 - Hermes profile/agent name: `cross-review`.
-- Runtime model/provider: `claude-code/claude-opus-5-5[1m]`.
 - Canonical procedure: load the `cross-pr-review` skill.
 - Launch through the generated `cross-review` alias or `hermes -p cross-review`.
 - This is a real configuration-isolated Hermes profile, **not a slash command**; `/cross-review` is not registered.

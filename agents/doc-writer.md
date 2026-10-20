@@ -1,5 +1,5 @@
 ---
-description: Documentation Writer - Synthesize context and write documentation (specs, ADRs, README, handoffs). Uses luna-high for structured long-form output.
+description: Documentation Writer - Synthesize context and write documentation (specs, ADRs, README, handoffs). Runs on Haiku 5.5 (high) for structured long-form output.
 mode: subagent
 model: claude-code/claude-haiku-5-5
 variant: high

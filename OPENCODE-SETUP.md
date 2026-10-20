@@ -197,7 +197,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 
 | File/Dir | Vai trò |
 |---|---|
-| `opencode.json` | Providers (openai/xai + model variants; agent Claude qua plugin claude-code), default model, `agent.explorer` |
+| `opencode.json` | Providers (openai + model variants cho `matt`; agent Claude qua plugin claude-code), default model |
 | `AGENTS.md` | Global instructions: agentmemory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (17) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |

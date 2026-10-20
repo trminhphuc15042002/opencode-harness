@@ -36,7 +36,7 @@ Forge runs on `claude-code/claude-sonnet-5-5 (variant medium)`. It dispatches wo
 | Security review | `sentinel` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Auth, secrets, PII, migration, untrusted input |
 | UI/UX design (brief) | `ux-ui` | `claude-code/claude-opus-5-5[1m] (variant medium)` | FE/UI design, tokens, component briefs |
 | UI/UX implementation | `worker-*` | `claude-code/claude-sonnet-5-5` (variant per tier) | Code from ux-ui brief, effort per complexity |
-| UI visual/interaction verification | `ui-qa` | `claude-code/claude-opus-5-5[1m]` | Screenshots, visual evidence |
+| UI visual/interaction verification | `ui-qa` | `claude-code/claude-opus-5-5[1m] (variant low)` | Screenshots, visual evidence |
 | Git/docs/PR/worktree mechanical | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` | Low-risk mechanical ops |
 | Cross-PR review | `cross-review` | `claude-code/claude-opus-5-5[1m]` | Pinned Git range review |
 

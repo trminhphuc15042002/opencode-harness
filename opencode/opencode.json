@@ -69,59 +69,6 @@
           }
         }
       }
-    },
-    "xai": {
-      "options": {},
-      "models": {
-        "grok-4.6-low": {
-          "id": "grok-4.6",
-          "name": "grok-4.6-low",
-          "options": {
-            "reasoningEffort": "low"
-          },
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        },
-        "grok-4.6-medium": {
-          "id": "grok-4.6",
-          "name": "grok-4.6-medium",
-          "options": {
-            "reasoningEffort": "medium"
-          },
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        },
-        "grok-4.6-high": {
-          "id": "grok-4.6",
-          "name": "grok-4.6-high",
-          "options": {
-            "reasoningEffort": "high"
-          },
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          }
-        }
-      }
     }
   },
   "mcp": {
@@ -164,14 +111,6 @@
     "@openchamber/opencode-claude@1.4.1",
     "C:/Users/trmin/.config/opencode/node_modules/superpowers"
   ],
-  "agent": {
-    "explorer": {
-      "description": "Fast explorer subagent for codebase exploration",
-      "mode": "subagent",
-      "model": "claude-code/claude-sonnet-5-5",
-      "variant": "medium"
-    }
-  },
   "disabled_providers": [
     "google",
     "anthropic"
