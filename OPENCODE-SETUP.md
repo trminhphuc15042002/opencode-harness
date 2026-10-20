@@ -30,6 +30,8 @@ flowchart LR
 
 **Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 
+**Skills cũng là junction (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` → `E:\config_harmess\skills`. Thêm/sửa skill ở repo là có hiệu lực. `skills/ponytail/` là git clone bên thứ ba, nằm trên đĩa nhưng bị `.gitignore`. Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\skills" -Target "E:\config_harmess\skills"` rồi clone lại ponytail vào `skills/ponytail`.
+
 ---
 
 ## 2. Providers & Models
