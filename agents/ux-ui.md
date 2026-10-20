@@ -27,7 +27,7 @@ Design user interfaces and produce a precise implementation brief. **Never write
 
 1. Pick at most 3 skills for this run: up to 2 core plus at most 1 extra.
    - Core, new page, new project or design system: `ui-ux-pro-max` (design patterns, UX principles, searchable database) + `impeccable` (typography, spacing, color, layout). Refinement of existing UI: `impeccable` alone.
-   - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker). `pick-ui-library` is user-invoked only (`disable-model-invocation: true`), so the skill tool cannot load it: read `E:\config_harmess\skills\pick-ui-library\SKILL.md` directly with the read tool. It still counts as the one extra.
+   - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker). `pick-ui-library` sets `disable-model-invocation: true`, so it is hidden from your skill list and the harness may refuse an unlisted skill: read `E:\config_harmess\skills\pick-ui-library\SKILL.md` directly with the read tool. It still counts as the one extra.
    - A brief that needs more than this → return to the coordinator with a proposed split into separate ux-ui runs.
 2. With `ui-ux-pro-max` loaded, use the pinned Python integration below.
 3. With `impeccable` loaded, follow the pinned launcher integration below.
@@ -62,6 +62,9 @@ Design user interfaces and produce a precise implementation brief. **Never write
 - [color/spacing/typography overrides or "reuse existing"]
 ## Implementation brief
 - [what worker should build, file paths, requirements]
+## Worker references
+- Files the worker reads before its first UI edit, as absolute paths: always `E:\config_harmess\skills\impeccable\reference\craft-floor.md`; add the request's impeccable playbook (e.g. `E:\config_harmess\skills\impeccable\reference\animate.md`) or `E:\config_harmess\skills\emil-design-eng\SKILL.md` / `E:\config_harmess\skills\apple-design\SKILL.md` only when the brief has motion.
+- Stack guidance: the `--stack` results from ui-ux-pro-max that apply to this change, copied as text (the worker does not run `search.py`), or `none`.
 ## Accessibility requirements
 - [ARIA, keyboard, contrast, focus]
 ## Verification notes

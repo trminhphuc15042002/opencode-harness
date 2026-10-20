@@ -43,6 +43,19 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                     read(f"agents/{name}.md"),
                 )
 
+    def test_design_references_flow_from_ux_ui_to_workers(self):
+        ux = read("agents/ux-ui.md")
+        self.assertIn("## Worker references", ux)
+        self.assertIn("impeccable\\reference\\craft-floor.md", ux)
+        self.assertTrue((ROOT / "skills" / "impeccable" / "reference" / "craft-floor.md").is_file())
+        self.assertIn("`Design references`", read("agents/forge.md"))
+        self.assertIn("Design references", read("templates/worker-dispatch.md"))
+        for name in ("worker-low", "worker-medium", "worker-high"):
+            with self.subTest(agent=name):
+                text = read(f"agents/{name}.md")
+                self.assertIn("read every listed file before the first UI edit", text)
+                self.assertIn("do not redesign", text)
+
     def test_retired_skills_stay_out_of_the_live_skill_dir(self):
         for name in ("testbench-evidence", "arbiter-review", "luna-ops", "superpowers-adapter"):
             with self.subTest(skill=name):

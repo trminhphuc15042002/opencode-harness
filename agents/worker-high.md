@@ -33,6 +33,7 @@ You are a **Sonnet worker (high)** (`claude-code/claude-sonnet-5-5 (variant high
 - Default: `ponytail lite (completeness and edge cases beat minimal diff at this tier)` — smallest complete change. Mark any deliberate deferral with a `shortcut:` comment and list it under Follow-ups.
 - New logic/behavior with a test harness in repo: `test-driven-development`.
 - Bug, failing test or unexpected behavior: `systematic-debugging` before editing.
+- UI work whose brief has `Design references`: read every listed file before the first UI edit. These are reference files read with the read tool, not skill loads, so they do not count toward the cap. Do not load `impeccable`, `ui-ux-pro-max`, `emil-design-eng` or `apple-design` yourself and do not redesign: the approved brief wins over a reference; note any conflict under Follow-ups.
 - Never load `brainstorming`, `writing-plans`, `subagent-driven-development` or `executing-plans` — planning and orchestration belong to Forge/brainstorm.
 ## Return format
 ```
