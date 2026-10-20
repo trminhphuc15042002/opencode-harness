@@ -28,29 +28,28 @@ Khu vực phụ: `~\.grok\` (grok CLI), `~\.agents\skills\` (OCR), `~\.local\bin
 ### 2.1 `opencode.json` — file cấu hình trung tâm
 
 - **`default_agent`** = `forge`
-- **`provider`** — provider `9router` (16 models: cx gpt-5.6 (4), grok 4.5 (4), deepseek (3), gemini (3), claude (2))
-  - Toàn bộ agent GPT dùng qua 9router `cx/*` (quay lại từ native, 2026-08-09 sau update 9router 0.5.50).
+- **`provider`** — `openai`, `xai` (model variants). Agent Claude dùng provider `claude-code` (plugin `@openchamber/opencode-claude`, Claude CLI); 9router đã gỡ 2026-10-20.
 - **`mcp`** — 3 MCP servers: codegraph, claude-mem, skillspector (open-design gỡ 2026-10-17)
 - **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
-| `forge` | primary | `9router/cc/claude-sonnet-5-5 (medium)` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `forge` | primary | `claude-code/claude-sonnet-5-5` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
 | `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
-| `brainstorm-low` | subagent (ro) | `9router/cc/claude-opus-5-5 (low)` | Planning task dễ |
-| `brainstorm` | subagent (ro) | `9router/cc/claude-opus-5-5 (medium)` | Planning task vừa-khó, mơ hồ |
-| `context-explorer` | subagent (ro) | `9router/cc/claude-haiku-5-5 (high)` | Quick lookup (paths only) + deep context |
-| `doc-writer` | subagent | `9router/cc/claude-haiku-5-5 (high)` | Specs, ADRs, docs |
-| `worker` | subagent | `xai/grok-4.7` | Trivial |
-| `worker-low` | subagent | `xai/grok-4.7` + `variant: low` | Standard |
-| `worker-medium` | subagent | `xai/grok-4.7` + `variant: medium` | Moderate |
-| `worker-high` | subagent | `xai/grok-4.7` + `variant: high` | Hard/Critical |
-| `arbiter` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
-| `sentinel` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Security review khi có risk trigger |
-| `cross-review` | subagent | `9router/cc/claude-opus-5-5` | Review PR/MR range pinned |
-| `ux-ui` | subagent | `9router/cc/claude-opus-5-5 (medium)` | Design brief |
-| `ui-qa` | subagent | `9router/cc/claude-opus-5-5` | UI evidence qua `openchamber_web` |
-| `agentgit` | subagent | `9router/ds/deepseek-flash` | Mechanical Git/docs/PR/worktree; DeepSeek V4.1 Flash |
+| `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: low` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
+| `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
+| `doc-writer` | subagent | `claude-code/claude-haiku-5-5` + `variant: high` | Specs, ADRs, docs |
+| `worker` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial |
+| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Standard |
+| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Moderate |
+| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: xhigh` | Hard/Critical |
+| `arbiter` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Security review khi có risk trigger |
+| `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` (effort mặc định) | Review PR/MR range pinned |
+| `ux-ui` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Design brief |
+| `ui-qa` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: low` | UI evidence qua `openchamber_web` |
+| `agentgit` | subagent | `claude-code/claude-haiku-5-5` + `variant: low` | Mechanical Git/docs/PR/worktree; DeepSeek V4.1 Flash |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 

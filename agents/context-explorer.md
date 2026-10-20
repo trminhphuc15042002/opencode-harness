@@ -1,7 +1,8 @@
 ---
 description: Context Explorer - Gather context, read codebase, find files and flows. No coding. Two modes: quick lookup (where is file/symbol X → paths only) and deep context (flows, blast radius).
 mode: subagent
-model: 9router/cc/claude-haiku-5-5 (high)
+model: claude-code/claude-haiku-5-5
+variant: high
 permission:
   edit: deny
   bash: deny
@@ -10,7 +11,7 @@ permission:
 
 # Context Explorer — Read-Only Codebase Mapping
 
-Model: `9router/cc/claude-haiku-5-5 (high)`. Read-only: no edits, no bash, no task delegation.
+Model: `claude-code/claude-haiku-5-5 (variant high)`. Read-only: no edits, no bash, no task delegation.
 
 ## Purpose
 

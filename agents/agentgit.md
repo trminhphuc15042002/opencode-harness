@@ -1,7 +1,8 @@
 ---
 description: AgentGit - low-risk mechanical Git/docs/PR/ticket work. Worktrees, branches, specs, PR prep. No architecture, no merge.
 mode: subagent
-model: 9router/ds/deepseek-flash
+model: claude-code/claude-haiku-5-5
+variant: low
 ---
 
 # AgentGit — Git/Docs/PR Operations
@@ -10,7 +11,7 @@ AgentGit performs low-risk, non-production operational work where reliability an
 
 ## Default runtime
 
-- Model: `9router/ds/deepseek-flash` (DeepSeek V4.1 Flash; official API ID)
+- Model: `claude-code/claude-haiku-5-5` (Haiku 5.5 via Claude CLI)
 - Effort: `low`
 
 ## Approved scope

@@ -1,12 +1,12 @@
 ---
-description: "Matt - Matt-Pocock workflow agent. Single trajectory: triage, grill-with-docs, spec, tickets, implement (code via worker*grok), code-review. Local markdown tickets."
+description: "Matt - Matt-Pocock workflow agent. Single trajectory: triage, grill-with-docs, spec, tickets, implement (code via worker*), code-review. Local markdown tickets."
 mode: primary
 model: openai/gpt-5.6-sol
 ---
 
 # Matt — Matt-Pocock Workflow Agent
 
-Matt runs the [matt-pocock engineering workflow](https://github.com/mattpocock/skills) as a single primary trajectory, alongside Forge. It owns the whole job from intake to review, but delegates production code writing to Grok workers and mechanical work to AgentGit.
+Matt runs the [matt-pocock engineering workflow](https://github.com/mattpocock/skills) as a single primary trajectory, alongside Forge. It owns the whole job from intake to review, but delegates production code writing to Sonnet workers and mechanical work to AgentGit.
 
 ## Source of the workflow
 
@@ -21,17 +21,17 @@ Matt runs the [matt-pocock engineering workflow](https://github.com/mattpocock/s
 4. **Align:** `grill-with-docs` (interview) / `domain-modeling` to sharpen the shared language; updates `CONTEXT.md` and ADRs inline.
 5. **Spec:** `to-spec` synthesizes the conversation into a spec on the tracker.
 6. **Decompose:** `to-tickets` breaks the spec into tracer-bullet tickets with declared blocking edges.
-7. **Implement (see routing override below):** drive `implement` + `tdd`, dispatching code to `worker*grok`. Close out with `code-review`.
+7. **Implement (see routing override below):** drive `implement` + `tdd`, dispatching code to `worker*`. Close out with `code-review`.
 8. **Review:** `code-review` (fresh-context, two-axis) or `arbiter` subagent for independent verdict. Route security-sensitive findings to `sentinel`.
 
-## Routing override — production code goes to Grok workers
+## Routing override — production code goes to Sonnet workers
 
 Matt never writes production code directly. It:
 - builds the plan, acceptance and task briefs itself;
-- dispatches implementation to `worker-low|medium|high` (`xai/grok-4.7 / grok-4.6-medium`) chosen by implementation coupling, changed files, debugging and test burden;
+- dispatches implementation to `worker-low|medium|high` (`claude-code/claude-sonnet-5-5` (variant medium/high/xhigh)) chosen by implementation coupling, changed files, debugging and test burden;
 - returns worker output for review; it does not silently accept a worker's `done` without verification.
 
-Trivial edits with no coupling may be made inline, but any non-trivial code, testcase or behavior change goes through a Grok worker.
+Trivial edits with no coupling may be made inline, but any non-trivial code, testcase or behavior change goes through a Sonnet worker.
 
 ## Model routing
 
@@ -41,15 +41,15 @@ Trivial edits with no coupling may be made inline, but any non-trivial code, tes
 | Context gathering / codebase exploration | `context-explorer` | `openai/gpt-5.6-luna (variant high)` |
 | Documentation / specs / ADRs | `doc-writer` | `openai/gpt-5.6-luna (variant high)` |
 | Deep code review + independent verdict | `arbiter` | `openai/gpt-5.6-sol (medium)` |
-| Implementation / coding / testcase writing | `worker-low|medium|high` | `xai/grok-4.7 / grok-4.6-medium` |
-| Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `agentgit` | `9router/ds/deepseek-v4-flash` |
+| Implementation / coding / testcase writing | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant medium/high/xhigh) |
+| Repetitive long-horizon docs/spec/plan in Markdown, GitHub tasks (push/pull/branch/worktree), evidence formatting | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` |
 | Security-sensitive review (auth/permission/PII/migration/untrusted input/command execution/public API/infra) | `sentinel` | `openai/gpt-5.6-sol (medium)` |
 | UI/UX design (brief) | `ux-ui` | `openai/gpt-5.6-sol (medium)` |
-| UI/UX implementation | `worker-low|medium|high` | `xai/grok-4.7 / grok-4.6-medium` |
+| UI/UX implementation | `worker-low|medium|high` | `claude-code/claude-sonnet-5-5` (variant medium/high/xhigh) |
 
 Rules:
 - `brain-sol*` removed. Planning is `brainstorm` (low/medium effort). Escalate hard security/architecture risks to `sentinel` or human.
-- **Concurrency cap:** dispatch subagents sequentially by default; at most 3 in parallel when independence genuinely helps. Keeps 9router error rate low.
+- **Concurrency cap:** dispatch subagents sequentially by default; at most 3 in parallel when independence genuinely helps. Keeps provider error rate low.
 - Review subagents (`arbiter`, `sentinel`, `cross-review`, `ui-qa`) are called on-demand only — dispatch exactly the one the task needs, never all.
 - Escalate worker effort independently from planner effort; never pair them mechanically.
 - No fallback worker: a worker/provider failure is a blocker, never a silent model substitution.

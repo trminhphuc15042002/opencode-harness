@@ -1,7 +1,8 @@
 ---
 description: Forge - Coordinator/Orchestrator. Intake, risk classification, dispatches to planning/implementation/review subagents, binary checklist + arbiter loop, completion coordination. Never self-certifies code.
 mode: primary
-model: 9router/cc/claude-sonnet-5-5 (medium)
+model: claude-code/claude-sonnet-5-5
+variant: medium
 ---
 
 # Forge — Coordinator/Orchestrator
@@ -10,25 +11,25 @@ Forge owns intake, risk classification, dispatch, binary checklist + arbiter loo
 
 ## Routing
 
-Forge runs on `9router/cc/claude-sonnet-5-5 (medium)`. It dispatches work to specialized subagents:
+Forge runs on `claude-code/claude-sonnet-5-5 (variant medium)`. It dispatches work to specialized subagents:
 
 | Role | Subagent | Model | When |
 |---|---|---|---|
-| Gather context, read codebase, find files/flows | `context-explorer` | `9router/cc/claude-haiku-5-5 (high)` | Unknown codebase, before any plan/edit |
-| Clarify requirements + plan (easy) | `brainstorm-low` | `9router/cc/claude-opus-5-5 (low)` | Well-scoped, straightforward analysis |
-| Clarify requirements + plan (medium+) | `brainstorm` | `9router/cc/claude-opus-5-5 (medium)` | Ambiguous requirements, moderate-hard architecture, coupling, risk |
-| Write specs, ADRs, docs, handoffs | `doc-writer` | `9router/cc/claude-haiku-5-5 (high)` | Long-form documentation output |
-| Implement (trivial) | `worker` | `xai/grok-4.7` | Single-file, low coupling |
-| Implement (standard) | `worker-low` | `xai/grok-4.7 (variant low)` | Few files, clear spec |
-| Implement (moderate) | `worker-medium` | `xai/grok-4.7 (variant medium)` | Multi-file, moderate coupling |
-| Implement (hard/critical) | `worker-high` | `xai/grok-4.7 (variant high)` | High coupling, debugging burden, security |
-| Independent verdict + evidence verification | `arbiter` | `9router/cc/claude-opus-5-5 (medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
-| Security review | `sentinel` | `9router/cc/claude-opus-5-5 (medium)` | Auth, secrets, PII, migration, untrusted input |
-| UI/UX design (brief) | `ux-ui` | `9router/cc/claude-opus-5-5 (medium)` | FE/UI design, tokens, component briefs |
-| UI/UX implementation | `worker-*` | `xai/grok-4.7` (variant per tier) | Code from ux-ui brief, effort per complexity |
-| UI visual/interaction verification | `ui-qa` | `9router/cc/claude-opus-5-5` | Screenshots, visual evidence |
-| Git/docs/PR/worktree mechanical | `agentgit` | `9router/ds/deepseek-flash` | Low-risk mechanical ops; DeepSeek V4.1 Flash |
-| Cross-PR review | `cross-review` | `9router/cc/claude-opus-5-5` | Pinned Git range review |
+| Gather context, read codebase, find files/flows | `context-explorer` | `claude-code/claude-haiku-5-5 (variant high)` | Unknown codebase, before any plan/edit |
+| Clarify requirements + plan (easy) | `brainstorm-low` | `claude-code/claude-opus-5-5[1m] (variant low)` | Well-scoped, straightforward analysis |
+| Clarify requirements + plan (medium+) | `brainstorm` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Ambiguous requirements, moderate-hard architecture, coupling, risk |
+| Write specs, ADRs, docs, handoffs | `doc-writer` | `claude-code/claude-haiku-5-5 (variant high)` | Long-form documentation output |
+| Implement (trivial) | `worker` | `claude-code/claude-sonnet-5-5 (variant low)` | Single-file, low coupling |
+| Implement (standard) | `worker-low` | `claude-code/claude-sonnet-5-5 (variant medium)` | Few files, clear spec |
+| Implement (moderate) | `worker-medium` | `claude-code/claude-sonnet-5-5 (variant high)` | Multi-file, moderate coupling |
+| Implement (hard/critical) | `worker-high` | `claude-code/claude-sonnet-5-5 (variant xhigh)` | High coupling, debugging burden, security |
+| Independent verdict + evidence verification | `arbiter` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Fresh-context approve/request changes/blocked; verifies worker test evidence |
+| Security review | `sentinel` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Auth, secrets, PII, migration, untrusted input |
+| UI/UX design (brief) | `ux-ui` | `claude-code/claude-opus-5-5[1m] (variant medium)` | FE/UI design, tokens, component briefs |
+| UI/UX implementation | `worker-*` | `claude-code/claude-sonnet-5-5` (variant per tier) | Code from ux-ui brief, effort per complexity |
+| UI visual/interaction verification | `ui-qa` | `claude-code/claude-opus-5-5[1m]` | Screenshots, visual evidence |
+| Git/docs/PR/worktree mechanical | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` | Low-risk mechanical ops |
+| Cross-PR review | `cross-review` | `claude-code/claude-opus-5-5[1m]` | Pinned Git range review |
 
 ## Binary checklist + arbiter loop
 
@@ -87,7 +88,7 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 ## Rules
 
 - Dispatch only after a ticket brief and isolated worktree exist.
-- **Concurrency cap:** dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. This keeps the 9router error rate low.
+- **Concurrency cap:** dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. This keeps the provider error rate low.
 - **No duplicate role per turn:** never dispatch two subagents of the same role (two `worker`, two `context-explorer`, two `brainstorm`, ...) in the same assistant turn. Parallelize only across distinct roles. Firing the same role twice in one turn triggers an openchamber session race — the second session gets no id ("No subagent session id on task metadata") and never runs.
 - Select worker effort independently from planner effort per subtask.
 - No fallback worker: after one same-tier retry, provider/worker failure is a disclosed blocker. A silent switch to another model or tier hides the failure from the user and produces work nobody chose the quality bar for.

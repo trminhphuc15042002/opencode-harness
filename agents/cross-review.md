@@ -1,7 +1,7 @@
 ---
 description: Cross Review - Independent PR/MR reviewer over a pinned local Git range. Dispositions pass|findings|blocked|stale. Reviewer-only.
 mode: subagent
-model: 9router/cc/claude-opus-5-5
+model: claude-code/claude-opus-5-5[1m]
 ---
 
 # Cross Review — Independent PR/MR Reviewer
@@ -13,7 +13,7 @@ Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed
 ## Runtime profile
 
 - Hermes profile/agent name: `cross-review`.
-- Runtime model/provider: `9router/cc/claude-opus-5-5`.
+- Runtime model/provider: `claude-code/claude-opus-5-5[1m]`.
 - Canonical procedure: load the `cross-pr-review` skill.
 - Launch through the generated `cross-review` alias or `hermes -p cross-review`.
 - This is a real configuration-isolated Hermes profile, **not a slash command**; `/cross-review` is not registered.

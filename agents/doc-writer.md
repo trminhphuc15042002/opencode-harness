@@ -1,7 +1,8 @@
 ---
 description: Documentation Writer - Synthesize context and write documentation (specs, ADRs, README, handoffs). Uses luna-high for structured long-form output.
 mode: subagent
-model: 9router/cc/claude-haiku-5-5 (high)
+model: claude-code/claude-haiku-5-5
+variant: high
 permission:
   edit: allow
   bash: deny
@@ -10,7 +11,7 @@ permission:
 
 # Documentation Writer — Synthesize Context into Docs
 
-Model: `9router/cc/claude-haiku-5-5 (high)`. Writes markdown only; no code, no bash, no tests.
+Model: `claude-code/claude-haiku-5-5 (variant high)`. Writes markdown only; no code, no bash, no tests.
 
 ## Purpose
 
