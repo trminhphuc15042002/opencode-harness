@@ -38,7 +38,6 @@ if (-not (Test-Path $pony)) { git clone https://github.com/DietrichGebert/ponyta
 
 Manual steps left:
   1. Log in to Claude CLI:  claude   (then /login). Agents use provider `claude-code` via plugin @openchamber/opencode-claude.
-  2. Log in other providers if used:  opencode auth login  (openai / xai for agent `matt`).
-  3. Check paths in opencode.json MCP section (E:\opendesign\node24\..., C:\Users\trmin\.local\bin\skillspector.exe) exist on this machine.
-  4. Restart OpenCode / OpenChamber, then:  opencode run --agent worker-low "Reply OK"
+  2. Check paths in opencode.json MCP section (E:\opendesign\node24\..., C:\Users\trmin\.local\bin\skillspector.exe) exist on this machine.
+  3. Restart OpenCode / OpenChamber, then:  opencode run --agent worker-low "Reply OK"
 '@

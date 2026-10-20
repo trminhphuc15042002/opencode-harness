@@ -34,6 +34,19 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
 
+    def test_live_routing_has_no_retired_models_or_matt(self):
+        paths = sorted((ROOT / "agents").glob("*.md")) + [
+            ROOT / "workflows" / "routing.md",
+            ROOT / "workflows" / "ticket-to-worktree.md",
+            ROOT / "templates" / "worker-dispatch.md",
+        ]
+        self.assertFalse((ROOT / "agents" / "matt.md").exists())
+        for path in paths:
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8").lower()
+                for retired in ("grok", "9router", "deepseek", "gpt-5.6-luna", "matt-pocock"):
+                    self.assertNotIn(retired, text)
+
     def test_fullstack_skill_requires_notice_and_plan_gate(self):
         content = read("skills/forge-fullstack/SKILL.md")
         for marker in [

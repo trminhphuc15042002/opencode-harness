@@ -3,7 +3,7 @@
 - Worktree:
 - Allowed paths / exclusions:
 - Approved goal:
-- Worker: Grok 4.5
+- Worker: worker-low | worker-medium | worker-high (`claude-code/claude-sonnet-5-5`)
 - Effort + rationale:
 - Acceptance criteria:
 - Verification (worker runs this itself): <tests/lint/typecheck/build commands>

@@ -1,13 +1,14 @@
-﻿# Ticket → Isolated Durable Worktree (Hermes session CWD)
+﻿# Ticket → Isolated Durable Worktree (session CWD)
 
 1. Capture ticket ID, title, URL, owner and acceptance criteria in the task brief.
 2. Confirm a clean repository and a safe base branch.
 3. Run `python E:\config_harmess\tools\new-ticket-worktree.py --repo <repo> --ticket <ID> --title <title>`
-   (optional: `--hermes-project <slug>` to register the worktree on a Hermes Project;
-   optional: `--activate-project` only when you intentionally want `hermes project use`).
-4. Open one or more Hermes sessions with **CWD = printed `SESSION_CWD`** (the ticket worktree).
+   (Hermes only, optional: `--hermes-project <slug>` to register the worktree on a Hermes Project;
+   `--activate-project` only when you intentionally want `hermes project use`).
+4. Open the Forge session in OpenChamber/OpenCode with **directory = printed `SESSION_CWD`** (the ticket worktree).
    Multiple sessions may share the same ticket worktree/branch.
-5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning):
+5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning): Forge runs one project-scoped
+   agentmemory `memory_smart_search`. The file-based review lesson store is still available:
    ```bash
    python tools/retrieve-review-lessons.py --project <repo-or-project> --query "<ticket title/goal>" --limit 10
    ```
@@ -21,17 +22,17 @@ SESSION_CWD / WORKTREE: same path (durable for the ticket lifecycle)
 Hermes Project (optional): hermes project add-folder <project> <worktree> --label <ticket>
 ```
 
-## Durable ticket worktree vs native `hermes -w`
+## Durable ticket worktree vs disposable worktrees
 
-| | Ticket worktree (this tool) | Native `hermes -w` |
+OpenChamber's `session.moveToWorktree` and Hermes' native `hermes -w` create disposable worktrees from the default branch. Use them for side exploration, not as the canonical ticket/PR workspace.
+
+| | Ticket worktree (this tool) | Disposable (`moveToWorktree`, `hermes -w`) |
 |---|---|---|
-| Scope | One ticket/PR lifecycle | Disposable parallel exploration |
-| Path | Named under `E:\worktrees\<repo>\...` | `<repo>/.worktrees/hermes-<random>` |
-| Branch | `ticket/<id>-<slug>` | `hermes/hermes-<random>` |
-| Cleanup | Kept until ticket closes / human removes | Often cleaned on exit when no unpushed commits |
-| Hermes sessions | Many sessions may share one CWD | One ephemeral session worktree |
-
-**Do not** use `hermes -w` as the canonical ticket/PR workspace.
+| Scope | One ticket/PR lifecycle | Parallel exploration |
+| Path | Named under `E:\worktrees\<repo>\...` | Tool-chosen path |
+| Branch | `ticket/<id>-<slug>` | Tool-chosen branch |
+| Cleanup | Kept until ticket closes / human removes | Often cleaned when done |
+| Sessions | Many sessions may share one CWD | One session per worktree |
 
 ## `.forge/` safety
 
@@ -41,4 +42,3 @@ Hermes Project (optional): hermes project add-folder <project> <worktree> --labe
 
 Stop when identity/base is ambiguous, base checkout is dirty, or branch/worktree already exists.
 Dry-run (`--dry-run`) prints `SESSION_CWD` / `BRANCH` / `PROJECT` metadata and mutates nothing.
-

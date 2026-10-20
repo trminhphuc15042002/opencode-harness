@@ -61,7 +61,7 @@ graph TD
 
 | Khu vực | Vai trò | Backup | Push Git |
 |---|---|---|---|
-| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (17), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` mirror tại `rules/global-AGENTS.md`) |
+| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` mirror tại `rules/global-AGENTS.md`) |
 | `C:\Users\trmin\.opencode\` | `skills/` (junction tới `E:\config_harmess\skills`), `agents/` (~60 specialist), `node_modules` | ✅ | ✅ |
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
@@ -140,7 +140,6 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
 | `forge` | primary | `claude-code/claude-sonnet-5-5` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
-| `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
 | `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: low` | Planning task dễ |
 | `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
 | `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
@@ -160,9 +159,9 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 > Ngoài ra còn ~60 specialist agents trong `~/.opencode/agents/` (design-*, engineering-*, security-*, testing-*).
 
 ### Quy tắc routing (tóm tắt)
-- **Sol/Forge** cho ambiguity/architecture/risk/acceptance.
+- **Forge + brainstorm** cho ambiguity/architecture/risk/acceptance.
 - **Sonnet worker** (`worker-low`/`worker-medium`/`worker-high`) cho implementation sau plan/gate; effort theo coupling/debug/test burden — **không** map máy móc theo planner effort.
-- **Luna Ops** cho low-risk markdown/Git prep.
+- **AgentGit** (Haiku low) cho low-risk markdown/Git prep.
 - **No fallback worker** — Worker fail là blocker sau 1 retry cùng tier, **không** thay model khác tự động.
 - **maker ≠ evaluator** — worker không bao giờ là completion authority.
 - **Binary checklist + arbiter loop** thay numeric scoring; max 3 iterations.
@@ -266,7 +265,7 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 5. `.opencode/skills/` (per-project)
 
 ### Canonical source: `E:\config_harmess\skills\` (22 dirs)
-`apple-design`, `arbiter-review`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `matt-pocock`, `memory-governance`, `pick-ui-library`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `worker-dispatch`, `writing-skills`.
+`apple-design`, `arbiter-review`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **QUAN TRỌNG (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` là **một junction** trỏ tới `E:\config_harmess\skills`. Không tạo junction từng skill nữa. Cài lại máy dùng `tools/install-opencode.ps1`.
 
@@ -421,7 +420,7 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
 
    Script tạo junction `agent`, `skills`, `commands`, `plugins` trỏ vào repo, copy `opencode/opencode.json` (+ `opencode.jsonc`, `cli.json`, `package.json`, `AGENTS.md`), chạy `npm install`, và clone `skills/ponytail` nếu thiếu. Sau khi sửa config trên máy đang dùng, chạy `tools/sync-opencode-config.ps1` rồi commit. `service.json` (mật khẩu server local) cố ý không đưa vào git.
 3. Login Claude CLI (`claude`, rồi `/login`). Agent Claude chạy qua provider `claude-code`.
-4. `opencode auth login` cho openai/xai nếu dùng agent `matt`, hoặc copy lại `auth.json`.
+4. Login Claude CLI (`claude`) cho provider `claude-code`, hoặc copy lại `auth.json`.
 5. Cài lại skill bên thứ ba:
    ```powershell
    npx skills add cathrynlavery/diagram-design -g   # → ~/.agents/skills/diagram-design
@@ -476,7 +475,7 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 | Triệu chứng | Kiểm tra | Hành động |
 |---|---|---|
 | Agent vẫn hiện 9router | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
-| Luna-ops lỗi auth/quota | Port `20128` (9router) có chạy không | Bật 9router proxy; lỗi provider = blocker, không fallback |
+| Agent lỗi auth/quota | Claude CLI còn login không (`claude` chạy được) | Login lại Claude CLI; lỗi provider = blocker, không fallback |
 | Skill không discover được | Đã tạo junction `~/.opencode/skills/<name>` chưa | Tạo junction; opencode không đọc `skills.paths` |
 | Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |
 | OpenChamber tool lỗi "url is required" | Gọi action đúng schema, params trong `parameters` | Truyền đủ param; dùng `session.status` + `wait` khi cần kết quả |
@@ -492,7 +491,7 @@ E:\config_harmess\
 ├── agents\            # 17 agent contracts: 12 doc-contract (canonical rich) + 5 loadable (worker*, ui-qa)
 ├── workflows\         # 11 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, pr-review-learning, recall, remember, continuous-learning-usage)
 ├── rules\             # core.md, security.md, working-principles.md
-├── skills\            # 22 skill dirs (impeccable, huly, matt-pocock, forge-fullstack, ui-ux-pro-max junction targets...)
+├── skills\            # 27 skill dirs (impeccable, huly, ponytail, forge-fullstack, ui-ux-pro-max junction targets...)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
 ├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md

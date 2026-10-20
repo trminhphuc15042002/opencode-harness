@@ -7,17 +7,17 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge runs on `9router/cc/claude-sonnet-5-5 (medium)` as coordinator. It dispatches:
-- **Planning + brainstorm**: `brainstorm-low` (`9router/cc/claude-opus-5-5 (low)`) for easy tasks, `brainstorm` (`9router/cc/claude-opus-5-5 (medium)`) for medium-hard
-- **Context**: `context-explorer` (`9router/cc/claude-haiku-5-5 (high)`) — read-only, no coding
-- **Docs**: `doc-writer` (`9router/cc/claude-haiku-5-5 (high)`) — long-form documentation
+Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5 (medium)` and dispatches:
+- **Planning + brainstorm**: `brainstorm-low` (`claude-code/claude-opus-5-5[1m]`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
+- **Context**: `context-explorer` (`claude-code/claude-haiku-5-5`, variant high) — read-only, no coding
+- **Docs**: `doc-writer` (`claude-code/claude-haiku-5-5`, variant high) — long-form documentation
 - **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`9router/cc/claude-opus-5-5 (medium)`) — independent verdict + evidence verification; `sentinel` (`9router/cc/claude-opus-5-5 (medium)`) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
-- **UI/UX**: `ux-ui` (`9router/cc/claude-opus-5-5 (medium)`) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
-- **Mechanical**: `agentgit` (`9router/ds/deepseek-flash`, DeepSeek V4.1 Flash) — Git/docs/PR/worktree ops
+- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`claude-code/claude-opus-5-5[1m]`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5[1m]`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Mechanical**: `agentgit` (`claude-code/claude-haiku-5-5`, variant low) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
 
-`brain-sol*` is removed. Planning is `brainstorm-low` / `brainstorm`. Escalate hard security/architecture decisions to `sentinel` or to human.
+Model and effort live in each agent's frontmatter (`E:\config_harmess\agents\*.md`); this page mirrors them. Escalate hard security/architecture decisions to `sentinel` or to human.
 
 ## Large task decomposition
 
@@ -27,13 +27,13 @@ Task/ticket too large → **decompose before spec**. `brainstorm` splits it into
 
 Do not pair levels mechanically:
 
-- Opus medium plan → Grok low: hard analysis, tiny patch.
-- Opus low plan → Grok medium: clear requirement, broad mechanical UI/test work.
-- Opus medium plan → mixed workers: each task classified independently.
+- `brainstorm` (medium) plan → `worker-low`: hard analysis, tiny patch.
+- `brainstorm-low` plan → `worker-medium`: clear requirement, broad mechanical UI/test work.
+- `brainstorm` plan → mixed workers: each subtask classified independently.
 
 ## Concurrency cap
 
-Dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more. Rationale: concurrent subagent bursts raise the 9router error rate. The main agent controls dispatch order; it never fires all review/planning agents together.
+Dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more, and never two of the same role in one turn. Rationale: concurrent subagent bursts raise the provider error rate. The main agent controls dispatch order; it never fires all review/planning agents together.
 
 ## Binary checklist + arbiter loop
 
@@ -41,7 +41,7 @@ Forge replaces numeric scoring with:
 1. Binary acceptance checklist (concrete pass/fail criteria from brief)
 2. Worker implements → runs verification (tests/lint/typecheck/build) → returns raw evidence
 3. All pass → arbiter independent verdict (also verifies the evidence is real and covers acceptance)
-4. Failures → feedback loop, max 3 iterations
+4. Failures or arbiter `request changes` → feedback loop, max 3 iterations total; each re-review is a fresh arbiter session
 5. 3 iterations with failures → blocker, human decision
 
 ## Route notice
@@ -53,21 +53,10 @@ Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (har
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
 
-## Forge vs Matt
-
-| Situation | Choose |
-|---|---|
-| Ticket Huly/Jira, worktree, risk classification, planner/worker separated, multi-evaluator | **Forge** |
-| Small-medium self-managed: idea → spec → tickets → implement → review in one flow, local markdown tickets | **Matt** |
-| FE/UI design, styling, components | **Forge** dispatches `ux-ui`; **Matt** does inline |
-| Mechanical docs/Git/PR prep | **AgentGit** (`9router/ds/deepseek-flash`) from both |
-
-Both share infrastructure: worker `claude-sonnet-5-5` (worker-low/medium/high = low/medium/high), review `arbiter`/`sentinel`, `cross-review`, `ui-qa`, `agentgit`. Arbiter covers deep review and evidence verification.
-
 ## AgentGit operations lane
 
-`agentgit` (`9router/ds/deepseek-flash`) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
+`agentgit` (`claude-code/claude-haiku-5-5`, variant low) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
 ## No fallback worker
 
-Provider/worker failure is a reported blocker. No automatic or temporary fallback worker is configured or allowed. A Grok/provider failure is reported as a blocker; it does not authorize another maker model.
+Provider/worker failure is a reported blocker after one same-tier retry. No automatic or temporary fallback worker is configured or allowed; a worker/provider failure does not authorize another maker model or tier.

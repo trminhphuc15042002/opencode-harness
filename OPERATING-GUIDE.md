@@ -196,7 +196,6 @@ hermes checkpoints status
 |---|---|---|---|
 | `default` | `grok-4.5` | Chat default; không phải final authority cho ticket worker. | Không suy ra provider/OAuth từ tên model. |
 | `forge` | `gpt-5.6-sol` | Intake, discovery, spec, plan, orchestration. | Forge không tự certify implementation. |
-| `matt` | `gpt-5.6-sol` | Primary agent chạy workflow matt-pocock (triage → grill-with-docs → spec → tickets → implement → code-review), local markdown tickets, code qua `worker*grok`. | Không tự certify implementation; không mutation ngoài human gate. |
 | `luna-ops` | `gpt-5.6-luna` | Low-risk docs/Git/ticket/evidence formatting. | Không tự quyết architecture/security/merge. |
 | `testbench` | `gpt-5.6-sol` | **RETIRED (2026-08-16)** — worker self-checks; arbiter verifies evidence. | Không dispatch nữa. |
 | `arbiter` | `gpt-5.6-sol` | Fresh-context diff/reliability review. | Không implement output mình phê. |
@@ -208,9 +207,9 @@ Gateway hiển thị `stopped` trong snapshot chỉ nói rằng gateway không c
 
 ### Routing rule
 
-1. **Forge + brainstorm** cho ambiguity, architecture, risk, acceptance plan; **Matt** cho workflow matt-pocock một-trajectory (local markdown tickets).
-2. **Grok maker** cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
-3. **AgentGit** (`ds/deepseek-flash`, DeepSeek V4.1 Flash) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
+1. **Forge + brainstorm** cho ambiguity, architecture, risk, acceptance plan. Forge là primary agent duy nhất.
+2. **Sonnet worker** (`worker-low`/`worker-medium`/`worker-high`) cho implementation sau plan/gate; effort dựa trên coupling/debug/test burden, không map máy móc với planner effort.
+3. **AgentGit** (`claude-code/claude-haiku-5-5`, variant low) cho durable low-risk Markdown, brief, Git prep, evidence formatting.
 4. Worker tự chạy evidence theo **verification ladder** (lint/typecheck → diff test → integration khi chạm boundary → full suite chỉ ở release gate; xem [`testing/README.md`](testing/README.md)); **Arbiter** review và xác minh evidence; **Sentinel** bắt buộc khi chạm auth/permission/payment/PII/migration/untrusted input/command execution/public API/infra hoặc rollback khó. TestBench retired — không còn dispatch riêng.
 5. `maker ≠ evaluator`: maker không bao giờ là completion authority.
 
@@ -235,7 +234,6 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 | [`luna-ops`](skills/luna-ops/SKILL.md) | Docs/Git/ticket thao tác ít rủi ro. | Bằng chứng chuẩn, không merge/deploy. |
 | [`superpowers-adapter`](skills/superpowers-adapter/SKILL.md) | Discovery → plan → focused TDD → fresh review. | Minimal, test-first khi có behavior code. |
 | [`impeccable`](skills/impeccable/SKILL.md) | FE/UI design: shape, critique, audit, polish, typeset, live iteration (vendored, Apache-2.0). | Chỉ khi task FE/UI; cwd ở project, `node <skill-base>/scripts/context.mjs` để load context. |
-| `matt-pocock/*` (22 skills) | Workflow matt: triage, grill-with-docs, to-spec, to-tickets, implement, tdd, code-review, wayfinder, ... (vendored, MIT). | Chỉ agent `matt`; code đi qua `worker*grok`, không viết inline. |
 | [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
 | [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
 

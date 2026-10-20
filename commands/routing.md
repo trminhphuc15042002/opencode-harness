@@ -1,5 +1,5 @@
 ---
-description: Apply Forge routing policy (Sol planner effort, Grok worker effort, Luna ops lane)
+description: Apply Forge routing policy (brainstorm planner effort, Sonnet worker effort, agentgit ops lane)
 ---
 
 Apply the routing policy documented in `E:\config_harmess\workflows\routing.md` for: $ARGUMENTS

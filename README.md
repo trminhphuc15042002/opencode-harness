@@ -181,7 +181,7 @@ Lesson chỉ được tạo sau khi có review thật (không tạo khi push). T
 | [`mcp/`](mcp/README.md) | Policy và nguồn gốc các MCP server. |
 | [`tests/`](tests) | Test cho tool và contract của tài liệu. |
 
-Ngoài forge còn có `matt` là một agent chính khác, theo workflow riêng; nó không nằm trong đội của forge.
+Forge là agent chính duy nhất; mọi agent còn lại là subagent của forge.
 
 ## Bắt đầu
 

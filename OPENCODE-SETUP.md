@@ -25,7 +25,7 @@ flowchart LR
 ```
 
 **Hai lớp agents:**
-- **`primary`** (chạy trực tiếp trong TUI): `forge` (default), `matt`.
+- **`primary`** (chạy trực tiếp trong TUI): `forge` (default, primary duy nhất).
 - **`subagent`** (dispatch qua Task tool): mọi agent còn lại.
 
 **Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
@@ -53,7 +53,6 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
 | `forge` | primary | `claude-code/claude-sonnet-5-5` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
-| `matt` | primary | `openai/gpt-5.6-sol` (chưa đổi, tạm bỏ qua) | Workflow matt-pocock |
 | `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: low` | Planning task dễ |
 | `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
 | `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
@@ -82,7 +81,6 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Tình huống | Agent | Model / Effort | Vì sao |
 |---|---|---|---|
 | Task ticketed, cần worktree, phân tầng planner/worker, multi-reviewer | **forge** (coordinator) | claude-sonnet-5-5 medium | Orchestrate, không tự code |
-| Idea → spec → implement → review 1 mạch | **matt** | (chưa đổi) | Single trajectory matt-pocock |
 | Chỉ cần biết file/symbol nằm ở đâu | **context-explorer** (`Quick lookup:`) | claude-haiku-5-5 high | Trả path, không phân tích |
 | Codebase lạ, cần map flow/blast radius | **context-explorer** (deep) | claude-haiku-5-5 high | Read-only, codegraph first |
 | Requirement rõ, phân tích đơn giản | **brainstorm-low** | claude-opus-5-5 low | Tiết kiệm |
@@ -197,9 +195,9 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 
 | File/Dir | Vai trò |
 |---|---|
-| `opencode.json` | Providers (openai + model variants cho `matt`; agent Claude qua plugin claude-code), default model |
+| `opencode.json` | MCP servers, plugins, default model (agent Claude qua plugin claude-code; không khai báo provider riêng) |
 | `AGENTS.md` | Global instructions: agentmemory, forge routing, coding discipline, skill loading, GitHub routing |
-| `agent/*.md` (17) | Định nghĩa agent loadable (frontmatter model/mode) |
+| `agent/*.md` (14) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | volt, ponytail, codebase-memory (+ junction targets ở ~/.opencode/skills) |
 | `plugins/` (5) | agentmemory-capture.ts, agentpet.js, checkpoint.mjs, claude-mem.js, gk-hooks.js |
@@ -219,8 +217,8 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 4. `~/.agents/skills/` — `open-code-review` (OCR), `codebase-memory`
 5. `.opencode/skills/` (per-project)
 
-### Canonical `E:\config_harmess\skills\` (22)
-`apple-design`, `arbiter-review`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `matt-pocock`, `memory-governance`, `pick-ui-library`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `worker-dispatch`, `writing-skills`.
+### Canonical `E:\config_harmess\skills\` (27)
+`apple-design`, `arbiter-review`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `luna-ops`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `superpowers-adapter`, `testbench-evidence` (retired), `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **Quan trọng:** opencode **không đọc `skills.paths` trong config** — chỉ quét các thư mục cố định trên.
 > Skill trong `E:\config_harmess\skills` muốn discover → tạo **directory junction**:
@@ -299,6 +297,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 
 ## 11. Lịch sử quyết định quan trọng
 
+- **2026-10-20 (sau review):** gỡ agent `matt` + skill `matt-pocock` (chỉ dùng forge); gỡ provider `openai`/`xai` và `agent.explorer` khỏi `opencode.json`; reviewer/forge bị `edit: deny`; routing docs cập nhật sang Claude.
 - **2026-10-20:** chuyển toàn bộ agent Claude từ 9router `cc/*` sang provider `claude-code` (Claude CLI), effort qua `variant:`; worker* từ `xai/grok-4.7` sang `claude-sonnet-5-5`; gộp `worker` vào `worker-low` (worker-low/medium/high = low/medium/high); agentgit sang `claude-haiku-5-5` low; gỡ provider 9router khỏi `opencode.json`.
 - **2026-10-16:** model sang Claude (9router `cc/*`) cho forge/brainstorm/review/context/docs, worker lên `grok-4.7`; xoá testbench/reviewer/explorer; `luna-ops` → `agentgit`; agent dir thành junction một nguồn.
 - **2026-08-21:** migrate agents từ 9router `cx/*` → **openai/gpt-5.6-\***; worker từ `gcli/grok-4.6-*` → **xai/grok-4.6-\***; **luna-ops giữ** `9router/ds/deepseek-v4.1-flash`.
