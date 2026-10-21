@@ -7,11 +7,12 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5 (medium)` and dispatches:
+Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5[1m] (medium)` and dispatches:
 - **Planning + brainstorm**: `brainstorm-low` (`claude-code/claude-opus-5-5[1m]`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
+- **Plan review**: `plan-review` (`claude-code/claude-opus-5-5[1m]`, variant high) — reviews moderate+ plans against the repo before human approval; `revise` goes back to brainstorm once, then to the human (Plan review gate in `agents/forge.md`)
 - **Context**: `context-explorer` (`claude-code/claude-haiku-5-5`, variant high) — read-only, no coding
 - **Docs**: `doc-writer` (`claude-code/claude-haiku-5-5`, variant high) — long-form documentation
-- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
+- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5[1m]`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
 - **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`claude-code/claude-opus-5-5[1m]`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
 - **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5[1m]`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
 - **Mechanical**: `agentgit` (`claude-code/claude-haiku-5-5`, variant low) — Git/docs/PR/worktree ops

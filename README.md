@@ -34,6 +34,7 @@ flowchart TB
         CE[context-explorer]
         BL[brainstorm-low]
         BS[brainstorm]
+        PR[plan-review]
     end
 
     subgraph G2["② Thiết kế, tài liệu & Git"]
@@ -72,6 +73,7 @@ Forge gọi subagent **tuần tự** theo mặc định. Khi các phần việc 
 | `context-explorer` | Tìm file/symbol nhanh, hoặc lần theo luồng, phụ thuộc và phạm vi ảnh hưởng. Chỉ đọc, không sửa code. |
 | `brainstorm-low` | Làm rõ yêu cầu và lập kế hoạch ngắn cho việc dễ, yêu cầu đã rõ. |
 | `brainstorm` | Phân tích việc mơ hồ hoặc khó, so sánh phương án, chia task lớn thành phần nhỏ. Không implement. |
+| `plan-review` | Soi plan của task moderate trở lên với repo trước khi human duyệt. Có lỗi chặn thì brainstorm sửa một vòng rồi mới đưa human duyệt. Chỉ đọc. |
 
 ### ② Thiết kế, tài liệu & Git
 

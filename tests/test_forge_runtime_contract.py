@@ -35,6 +35,31 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
 
+    def test_plan_review_gates_plans_before_human_approval(self):
+        agent = read("agents/plan-review.md")
+        frontmatter = agent.split("\n---", 1)[0]
+        self.assertIn("\nmodel: claude-code/claude-opus-5-5[1m]\n", frontmatter)
+        self.assertIn("\nvariant: high\n", frontmatter)
+        for marker in ("approve | revise | blocked", "## Blocking findings"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, agent)
+        forge = read("agents/forge.md")
+        for marker in (
+            "## Plan review gate",
+            "dispatch a **new** `plan-review` session",
+            "One revision round",
+            "plan-review findings",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, forge)
+
+    def test_forge_workers_and_default_model_run_sonnet_1m(self):
+        for name in ("forge", "worker-low", "worker-medium", "worker-high"):
+            with self.subTest(agent=name):
+                frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
+                self.assertIn("\nmodel: claude-code/claude-sonnet-5-5[1m]\n", frontmatter)
+        self.assertIn('"model": "claude-code/claude-sonnet-5-5[1m]"', read("opencode/opencode.json"))
+
     def test_low_and_medium_workers_require_a_real_check(self):
         for name in ("worker-low", "worker-medium"):
             with self.subTest(agent=name):
@@ -93,7 +118,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "human-approved",
             "No fallback worker",
             "brainstorm",
-            "claude-code/claude-sonnet-5-5",
+            "plan-review",
+            "claude-code/claude-sonnet-5-5[1m]",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)

@@ -3,7 +3,7 @@
 - Worktree:
 - Allowed paths / exclusions:
 - Approved goal:
-- Worker: worker-low | worker-medium | worker-high (`claude-code/claude-sonnet-5-5`)
+- Worker: worker-low | worker-medium | worker-high (`claude-code/claude-sonnet-5-5[1m]`)
 - Effort + rationale:
 - Acceptance criteria:
 - Verification (worker runs this itself): <tests/lint/typecheck/build commands>

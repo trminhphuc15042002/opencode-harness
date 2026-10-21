@@ -12,7 +12,7 @@ class AgentEncodingContractTests(unittest.TestCase):
         self.assertIn("\nmodel: claude-code/claude-haiku-5-5\n", text)
 
     def test_read_only_roles_deny_edits(self):
-        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "ui-qa", "ux-ui"):
+        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "plan-review", "ui-qa", "ux-ui"):
             with self.subTest(agent=name):
                 text = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8")
                 frontmatter = text.split("\n---", 1)[0]
@@ -31,7 +31,7 @@ class AgentEncodingContractTests(unittest.TestCase):
             frontmatter = path.read_text(encoding="utf-8").split("\n---", 1)[0]
             with self.subTest(agent=path.stem):
                 self.assertNotRegex(frontmatter, r"(?m)^  (bash|task):")
-        for name in ("brainstorm", "brainstorm-low", "context-explorer", "doc-writer"):
+        for name in ("brainstorm", "brainstorm-low", "context-explorer", "doc-writer", "plan-review"):
             with self.subTest(agent=name):
                 frontmatter = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8").split("\n---", 1)[0]
                 self.assertIn("\n  shell: deny", frontmatter)
