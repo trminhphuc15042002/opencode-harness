@@ -27,7 +27,7 @@ Gather context, read the codebase, find files/flows for the coordinator. Never w
 
 ## Tools — use when relevant, never speculatively
 
-- **Codegraph first:** if a `.codegraph/` index exists at or above the repo, call `codegraph_explore` (pass `projectPath`) before any grep/read. Fall back to grep/glob/read only when no index exists or the result is insufficient. Never run `codegraph init`; tell the coordinator if a large repo is unindexed.
+- **Codegraph first:** if a `.codegraph/` index exists at or above the repo, call `codegraph_explore` (pass `projectPath`) before any grep/read. Fall back to grep/glob/read only when no index exists or the result is insufficient. Never run `codegraph init` yourself (no shell); if you find no `.codegraph/` index, say so first in your output so Forge can bootstrap it.
 - agentmemory (`memory_smart_search`, project-scoped): prior bugs, decisions and lessons on the same feature. Report hits under `## Prior lessons`.
 - Built-in `grep`/`glob`/`read` for raw discovery. No bash, so no `codegraph init`, `rg`, or `ocr`.
 

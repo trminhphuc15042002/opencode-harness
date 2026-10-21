@@ -41,6 +41,14 @@ Forge runs on `claude-code/claude-sonnet-5-5[1m] (variant medium)`. It dispatche
 | Git/docs/PR/worktree mechanical | `agentgit` | `claude-code/claude-haiku-5-5 (variant low)` | Low-risk mechanical ops |
 | Cross-PR review | `cross-review` | `claude-code/claude-opus-5-5[1m] (variant medium)` | Pinned Git range review |
 
+## Codegraph bootstrap
+
+At intake, before the first `context-explorer` dispatch, check the repo root (glob `.codegraph/` at or above the worktree). If there is no index and the folder is a git repo of source code (not home, a drive root, or a config/docs folder):
+
+1. Run `codegraph init -y` with the shell tool's `workdir` set to the repo root. The shell rule asks the human first; on denial, continue without codegraph.
+2. `.codegraph/` writes its own `.gitignore`; never commit `.codegraph/` (it is per-machine data). Tell `agentgit` to leave it unstaged.
+3. If init fails, report it once and continue; context-explorer falls back to grep/glob/read.
+
 ## Plan review gate
 
 Runs before human approval on every plan for a moderate, hard or critical task, and on any plan that changes an API contract, a schema/migration or a sentinel trigger surface. Trivial and standard plans skip it.

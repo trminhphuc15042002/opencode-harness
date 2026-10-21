@@ -60,6 +60,13 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn("\nmodel: claude-code/claude-sonnet-5-5[1m]\n", frontmatter)
         self.assertIn('"model": "claude-code/claude-sonnet-5-5[1m]"', read("opencode/opencode.json"))
 
+    def test_forge_bootstraps_missing_codegraph_index(self):
+        forge = read("agents/forge.md")
+        for marker in ("## Codegraph bootstrap", "codegraph init -y", "never commit `.codegraph/`"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, forge)
+        self.assertIn("no `.codegraph/` index", read("agents/context-explorer.md"))
+
     def test_low_and_medium_workers_require_a_real_check(self):
         for name in ("worker-low", "worker-medium"):
             with self.subTest(agent=name):
