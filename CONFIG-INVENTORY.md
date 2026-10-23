@@ -104,6 +104,9 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
 3. Figwright nối vào `ux-ui` (đọc Figma; vẽ Figma chỉ khi human duyệt) và `ui-qa` (so ảnh frame Figma).
 4. `doc-writer`: `humanizer` (EN), `grammar-checker-vi` + `humanizer-vi` (VI), `diagram-design`.
 5. `ux-ui` đọc DESIGN.md brand tham chiếu từ `E:\tools\awesome-design-md`.
+6. `~/.claude/settings.json`: gỡ 5 hook `cbm-*` (codebase-memory-mcp), tắt plugin `claude-mem` (agentmemory là hệ nhớ duy nhất). Backup: `settings.json.bak-20261023`.
+7. `design`, `brand`, `banner-design`, `ui-styling`, `design-system` (`~/.opencode/skills`) đặt `disable-model-invocation: true`; chỉ chạy khi gọi tay. Khi cập nhật bộ ui-ux-pro-max phải đặt lại dòng này.
+8. `skills/ponytail` (repo git riêng): sparse-checkout loại `.openclaw/` để không nạp trùng 6 skill.
 
 ### 2026-08-08 (lịch sử — model `cx/*` đã thay bằng `claude-code/*`, xem bảng 2.1)
 
