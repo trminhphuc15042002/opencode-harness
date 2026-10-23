@@ -19,16 +19,7 @@ metadata:
 
 ## Route notice
 
-Show the following concise block whenever a planner or worker selection is made:
-
-```text
-Route - Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
-Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
-```
-
-Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.
+Show the Route notice block from `E:\config_harmess\agents\forge.md` (`## Route notice`) whenever a planner or worker selection is made. Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.
 
 No fallback worker: a provider or worker failure is a disclosed blocker. Do not substitute another model automatically or temporarily.
 

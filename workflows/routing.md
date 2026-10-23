@@ -48,12 +48,7 @@ Forge replaces numeric scoring with:
 
 ## Route notice
 
-```text
-Route - Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
-Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
-```
+Canonical block: `agents/forge.md` → `## Route notice`. Do not copy it here.
 
 ## AgentGit operations lane
 

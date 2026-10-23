@@ -15,14 +15,7 @@ Dispatch only from a human-approved plan in its ticket worktree. State worktree,
 
 ## Route notice
 
-Immediately before each implementation dispatch, show this exact shape, replacing placeholders with the approved planner selection and the selected worker effort:
-
-```text
-Route - Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
-Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
-Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
-```
+Immediately before each implementation dispatch, show the Route notice block from `E:\config_harmess\agents\forge.md` (`## Route notice`), filled with the approved planner selection and the selected worker effort.
 
 Choose Difficulty and Worker effort independently for each subtask from implementation coupling, changed files, debugging and test burden; give a brief rationale when the choice is not obvious. The worker must use only the stated worktree and allowed paths.
 
