@@ -2,7 +2,7 @@
 
 > Mục đích: tài liệu toàn bộ nơi lưu config, dùng để backup/phục hồi sau khi reset máy,
 > và làm cơ sở cho việc gom config về một kho Git tập trung.
-> Cập nhật: 2026-08-08.
+> Cập nhật: 2026-10-23.
 
 ---
 
@@ -18,7 +18,7 @@ Toàn bộ setup được rải ở **5 khu vực chính**:
 | `E:\config_harmess\` | Harness chuẩn (forge rules/workflows/skills) + memory | ✅ | ✅ |
 | `C:\Users\trmin\.claude\` | Claude Code (plugin marketplaces, mcp) | ⚠️ phụ thuộc | một phần |
 
-Khu vực phụ: `~\.agents\skills\` (OCR), `~\.local\bin\` (binary).
+Khu vực phụ: `~\.agents\skills\` (`diagram-design`), `~\.local\bin\` (binary), `E:\tools\` (repo tham chiếu không được quét: `awesome-design-md`, `vietnamese-humanizer`).
 
 ---
 
@@ -26,9 +26,9 @@ Khu vực phụ: `~\.agents\skills\` (OCR), `~\.local\bin\` (binary).
 
 ### 2.1 `opencode.json` — file cấu hình trung tâm
 
-- **`default_agent`** = `forge`
+- **`default_agent`** — không khai báo trong `opencode.json` (kiểm tra 2026-10-23); chọn `forge` trong OpenChamber.
 - **`provider`** — không khai báo (openai/xai gỡ 2026-10-20). Agent Claude dùng provider `claude-code` (plugin `@openchamber/opencode-claude`, Claude CLI).
-- **`mcp`** — 3 MCP servers: codegraph, claude-mem, skillspector (open-design gỡ 2026-10-17)
+- **`mcp`** — 5 MCP servers: codegraph, skillspector, agentmemory, figwright, miro (open-design gỡ 2026-10-17; claude-mem không còn trong `opencode.json`)
 - **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
 | Agent | Mode | Model | Vai trò |
@@ -44,7 +44,7 @@ Khu vực phụ: `~\.agents\skills\` (OCR), `~\.local\bin\` (binary).
 | `worker-high` | subagent | `claude-code/claude-sonnet-5-5[1m]` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Security review khi có risk trigger |
-| `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` (effort mặc định) | Review PR/MR range pinned |
+| `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Review PR/MR range pinned |
 | `ux-ui` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Design brief |
 | `ui-qa` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: low` | UI evidence qua `openchamber_web` |
 | `agentgit` | subagent | `claude-code/claude-haiku-5-5` + `variant: low` | Mechanical Git/docs/PR/worktree |
@@ -72,16 +72,16 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
 ```
 📦 CẦN BACKUP (đưa vào Git):
   .config/opencode/opencode.json          ← cấu hình trung tâm
-  .config/opencode/agent/*.md             ← 23 agent
-  .config/opencode/commands/*.md          ← 9 slash-commands
-  .config/opencode/skills/**              ← skills (trừ node_modules)
-  .config/opencode/plugins/*.js|.mjs      ← claude-mem, gk-hooks, checkpoint
+  .config/opencode/agent/*.md             ← 15 agent (junction → E:\config_harmess\agents)
+  .config/opencode/commands/*.md          ← 11 slash-commands
+  .config/opencode/skills/**              ← junction → E:\config_harmess\skills
+  .config/opencode/plugins/*.js           ← agentpet, am-capture, gk-hooks
   .config/opencode/docs/**
   .config/opencode/AGENTS.md
   .config/opencode/package.json
   .opencode/opencode.json
   .opencode/agents/*.md                   ← ~60 agent bổ sung
-  .opencode/skills/**                     ← 9 skills + harness scripts
+  .opencode/skills/**                     ← 7 skills bộ ui-ux-pro-max
   E:\config_harmess/**                    ← đã là git repo (trừ .runtime, .git.partial-*, backups lớn)
 
 🔐 BACKUP RIÊNG (KHÔNG push Git):
@@ -95,7 +95,17 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
   binary (.local/bin, codegraph)
 ```
 
-## 8. Các thay đổi chính (2026-08-08)
+## 8. Lịch sử thay đổi
+
+### 2026-10-23
+
+1. `brainstorm` / `brainstorm-low` được research web (`websearch`/`webfetch`), ghi nguồn trong `## Sources`.
+2. Gỡ skill `codebase-memory` (3 bản) và 5 junction trùng ở `~/.opencode/skills`; gỡ `ppt-master`.
+3. Figwright nối vào `ux-ui` (đọc Figma; vẽ Figma chỉ khi human duyệt) và `ui-qa` (so ảnh frame Figma).
+4. `doc-writer`: `humanizer` (EN), `grammar-checker-vi` + `humanizer-vi` (VI), `diagram-design`.
+5. `ux-ui` đọc DESIGN.md brand tham chiếu từ `E:\tools\awesome-design-md`.
+
+### 2026-08-08 (lịch sử — model `cx/*` đã thay bằng `claude-code/*`, xem bảng 2.1)
 
 1. **Xóa `brain-sol-high`** — không còn Sol high cho planning. Hard security/architecture escalate lên `sentinel` hoặc human.
 2. **Xóa model `cx/gpt-5.6-sol (high)`** — khỏi provider models.
@@ -106,7 +116,7 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
    - `doc-writer` (`cx/gpt-5.6-luna (variant high)`) — viết specs, ADRs, docs
    - `brainstorm` (`cx/gpt-5.6-sol (medium)`) — planning brain duy nhất (low task dễ, medium task vừa-khó)
    - `ux-ui` (`cx/gpt-5.6-sol (medium)`) — UI/UX design brief, worker implement
-   - `reviewer` đã **disable** (2026-08-09) — trùng `arbiter`, giữ file nhưng không active.
+   - `reviewer` đã **disable** (2026-08-09) — trùng `arbiter`; file đã xoá hẳn 2026-10-16.
 6. **Binary checklist + arbiter loop** — thay thế numeric scoring. Max 3 iterations.
 7. **Humanizer skill** — `E:\config_harmess\skills\humanizer\` cho AI viết text tự nhiên.
 8. **9router updated** — `npm i -g 9router@latest`.
