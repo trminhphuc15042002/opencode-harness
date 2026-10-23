@@ -113,6 +113,9 @@ Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `p
 | `cross-review` | `requesting-code-review`, `ponytail-review` |
 | `sentinel` | `sentinel-risk`, `insecure-defaults`, `differential-review`, `semgrep` |
 | `agentgit` | `using-git-worktrees`, `finishing-a-development-branch`, `ponytail-debt` |
+| `ux-ui` | `ui-ux-pro-max`, `impeccable` (core) + at most one extra: `emil-design-eng` / `apple-design` / `pick-ui-library` (read as file); picks them itself. Figwright MCP for Figma references and approved mockups |
+| `ui-qa` | browser via `openchamber_web`; Figwright `get_screenshot` when the reference is a Figma node |
+| `doc-writer` | `humanizer` (last pass on client-facing English docs), `diagram-design` (HTML/SVG diagrams) |
 | `context-explorer` | no skills; codegraph first, agentmemory for prior lessons. Prefix the prompt with `Quick lookup:` for paths-only answers |
 
 ## Intake, fast path, brief, close-out
@@ -139,6 +142,7 @@ Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `p
 - Review subagents (`arbiter`, `sentinel`, `cross-review`, `ui-qa`) are called **on-demand only** — dispatch exactly the one the task needs, never all of them. Saves quota.
 - **Arbiter independence:** arbiter and brainstorm share the Opus family, so send arbiter only the human-approved brief + acceptance checklist, the diff and the worker's raw evidence. Never paste brainstorm's options, recommendation or rationale, or plan-review findings, into the arbiter prompt, and never resume a brainstorm session for review.
 - No separate test-evidence agent. Worker self-checks tests/lint/typecheck/build; arbiter verifies that evidence in its verdict.
+- **Figma writes:** `ux-ui` draws in Figma only when the human approved it for this task; the brief names the file and page. Reading Figma needs no approval.
 - AgentGit is mechanical only. No architecture, no merge, no production changes.
 - `brain-sol*` removed. Planning is `brainstorm-low` / `brainstorm`. Escalate hard security/risk decisions to sentinel; escalate to human if beyond sentinel scope.
 - Large ticket/task → dispatch `brainstorm` to **decompose into subtasks BEFORE spec/worker**. Plan and spec ONE subtask at a time; never one long plan for the whole task (that loops on plan/spec edits and burns quota). Each subtask has its own brief + checklist.

@@ -39,6 +39,11 @@ Write the document directly to the specified file path. Principles:
 - Target audience in mind: developer, reviewer, stakeholder
 - Markdown with proper formatting
 
+## Skills (load on demand, max 2 per run)
+
+- Client- or stakeholder-facing English document: write it, then load `humanizer` as the last pass. Facts, numbers, names, code, commands and headings stay unchanged.
+- The document needs a diagram: `diagram-design`. Deliver it as HTML/SVG next to the document; no PNG export, since you have no shell.
+
 ## Rules
 
 - Write only markdown files. No code implementation.

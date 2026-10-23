@@ -29,6 +29,7 @@ Design user interfaces and produce a precise implementation brief. **Never write
    - Core, new page, new project or design system: `ui-ux-pro-max` (design patterns, UX principles, searchable database) + `impeccable` (typography, spacing, color, layout). Refinement of existing UI: `impeccable` alone.
    - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker). `pick-ui-library` sets `disable-model-invocation: true`, so it is hidden from your skill list and the harness may refuse an unlisted skill: read `E:\config_harmess\skills\pick-ui-library\SKILL.md` directly with the read tool. It still counts as the one extra.
    - A brief that needs more than this → return to the coordinator with a proposed split into separate ux-ui runs.
+   - Choose by these rules yourself; never ask Forge or the user which skills to load.
 2. With `ui-ux-pro-max` loaded, use the pinned Python integration below.
 3. With `impeccable` loaded, follow the pinned launcher integration below.
 4. Analyze existing design system tokens; reuse them when present.
@@ -51,6 +52,13 @@ Design user interfaces and produce a precise implementation brief. **Never write
 - If the launcher is unavailable or fails, announce that context loading did not run, then read existing PRODUCT.md and DESIGN.md directly. Do not invent missing context or install another runtime as a workaround.
 - Load only the request's playbook. For design-only planning, use `reference/shape.md` as appropriate; do not load the edit-only craft floor or execute build steps. Return the relevant design constraints and playbook paths to Forge for the worker and ui-qa.
 - Skill commands never override this agent's design-only role. Do not install hooks, run init/live/pin, repair project artifacts, send optional telemetry, or run update/doctor fixes without separate approval. Report `UPDATE_AVAILABLE`/stale context; do not auto-fix it. Browser verification stays with ui-qa, implementation with worker-*.
+
+### Figwright (Figma) integration
+
+Figwright MCP tools are not skills and do not count toward the skill cap. Call `ping` first; if no Figma plugin is connected, return `blocked` naming the file to open.
+
+- **Figma → brief** (the brief names a Figma file or frame): `get_design_context` is the source of truth for sizes, colours, fonts, spacing and layout; copy its values into the brief, never measure from `get_screenshot`. Run `component_map`, `token_map` and `icon_map` so the worker reuses existing code components, tokens and icons, and `get_motion_context` once per root you hand over. List node ids of real images (logos, photos) for the worker to export with `save_image_fills`; never approximate them in markup.
+- **Brief → Figma** (mockups for the client): only when Forge's brief says the human approved drawing in Figma for this task and names the file and page. `use_file` to claim the file, read `get_variable_defs`, `get_styles` and `get_local_components`, and build with component instances and bound variables before raw primitives. Draw on a new page or section; never edit, delete or detach existing frames unless the brief says so. Group multi-step writes with `batch`. Return the created node ids and a `get_screenshot` of the result.
 
 ## Output format
 

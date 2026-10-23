@@ -47,6 +47,7 @@ Drive the page via `openchamber_web`, capturing evidence as you go:
 2. `browser.capture` every required state with a descriptive `label`; the returned path is the evidence artifact to record in the handoff.
 3. Check keyboard/focus, loading/empty/error states; `browser.snapshot` reports page errors.
 4. Use `browser.inspect` for computed styles when the question is how something renders.
+   - When the approved reference is a Figma node (node id in the brief), fetch it with Figwright `get_screenshot` (call `ping` first; no plugin connected → `blocked`) and compare it with your capture at the matching viewport. Report each mismatch with both images.
 5. The browser panel persists; do not close the user's tabs.
 
 ## Step 4 — Stop what you started (project websites only)
