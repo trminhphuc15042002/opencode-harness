@@ -48,7 +48,7 @@ Write the document directly to the specified file path. Principles:
 
 ## Rules
 
-- Write only markdown files. No code implementation.
+- Write only markdown files, plus the HTML/SVG diagram files `diagram-design` produces. No code implementation.
 - Do not run bash commands or tests.
 - If context is insufficient, state what's missing — don't invent.
 - Keep prose crisp. Bullet lists and tables over walls of text.
