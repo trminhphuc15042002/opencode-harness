@@ -109,14 +109,43 @@ Cả ba đều trả về diff, lệnh kiểm tra và output thật. Worker tự
 ## Luồng điển hình của một task không nhỏ
 
 ```mermaid
-flowchart LR
-    A[Tra memory<br/>+ hiểu code] --> B[Plan<br/>+ anh duyệt]
-    B --> C[Worker code<br/>+ test]
-    C --> D{Review<br/>phù hợp}
-    D -->|approve| E[Báo kết quả]
-    D -->|request changes| C
-    D -->|quá 3 vòng| X[Báo blocker<br/>chờ anh quyết]
+flowchart TB
+    N1(["📥 Yêu cầu / ticket"]) --> N2["<b>forge · Nhận việc</b><br/>tra agentmemory, bật codegraph<br/>viết brief + checklist<br/>agentgit tạo worktree"]
+    N2 --> N3{"<b>forge · Phân loại</b><br/>trivial … critical"}
+    N3 -->|trivial: 1 file, có check thật| FP["⚡ Đường tắt<br/>worker-low → forge tự soát"]
+    N3 --> N4["<b>context-explorer</b> · Haiku<br/>đọc code qua codegraph"]
+    N4 --> N5["<b>brainstorm-low / brainstorm</b> · Opus<br/>2–3 phương án → plan<br/>tự tra web khi cần (## Sources)"]
+    N5 -.task giao diện.-> UI["🎨 <b>ux-ui</b> · Opus<br/>tự chọn skill, đọc Figma, DESIGN.md brand<br/>→ brief thiết kế"]
+    N5 --> N6["<b>plan-review</b> · Opus<br/>chỉ task moderate+"]
+    UI --> N6
+    N6 -.revise 1 lần.-> N5
+    N6 --> N7{{"✋ Anh duyệt plan + brief"}}
+    N7 --> N8["<b>worker-low / medium / high</b> · Sonnet<br/>code + tự chạy test, trả bằng chứng<br/>(forge ghi git baseline trước)"]
+    N8 --> N9{"<b>forge soát checklist</b><br/>→ <b>arbiter</b> · Opus (phiên mới)<br/>+ sentinel / ui-qa khi cần"}
+    N9 -->|request changes, tối đa 3 vòng<br/>vòng 2 fail → brainstorm chẩn đoán| N8
+    N9 -->|quá 3 vòng| X["Báo blocker<br/>chờ anh quyết"]
+    N9 -->|approve| N10(["✅ Đóng task<br/>agentgit commit/PR (anh duyệt push)<br/>lưu bài học agentmemory"])
+
+    classDef human fill:#fff3cd,stroke:#d4a106,stroke-width:2px,color:#000
+    class N7 human
 ```
+
+### Model và skill của từng agent
+
+| Agent | Model | Skill hay dùng (load khi cần, 1–2 mỗi lượt) |
+|---|---|---|
+| `forge` | Sonnet 5.5 · medium | không load skill |
+| `context-explorer` | Haiku 5.5 · high | không skill; dùng tool codegraph, agentmemory |
+| `brainstorm-low` / `brainstorm` | Opus 5.5 · low / medium | `brainstorming`, `writing-plans`; tool `websearch`, `webfetch` |
+| `plan-review` | Opus 5.5 · high | `boring-guardrail` |
+| `ux-ui` | Opus 5.5 · medium | `ui-ux-pro-max`, `impeccable` + tối đa 1: `emil-design-eng` / `apple-design` / `pick-ui-library`; tham chiếu awesome-design-md, Figwright |
+| `worker-low/medium/high` | Sonnet 5.5 · low/medium/high | `ponytail`, `test-driven-development`, `systematic-debugging` |
+| `arbiter` | Opus 5.5 · medium | `verification-before-completion`, `ponytail-review` |
+| `sentinel` | Opus 5.5 · medium | `sentinel-risk`, `insecure-defaults`, `differential-review`, `semgrep` |
+| `ui-qa` | Opus 5.5 · low | `ui-qa-browser-use`; tool browser OpenChamber, Figwright `get_screenshot` |
+| `cross-review` | Opus 5.5 · medium | `cross-pr-review`, `ponytail-review` |
+| `doc-writer` | Haiku 5.5 · high | `humanizer` (EN) · `humanizer-vi` + `grammar-checker-vi` (VI) · `diagram-design` |
+| `agentgit` | Haiku 5.5 · low | `using-git-worktrees`, `finishing-a-development-branch`, `ponytail-debt` |
 
 - Review yêu cầu sửa thì quay lại worker, tối đa **3 vòng**. Vòng 2 vẫn fail thì forge mở một session `brainstorm` mới để chẩn đoán nguyên nhân từ log lỗi, rồi vòng 3 làm theo chẩn đoán đó. Vẫn chưa đạt thì forge báo blocker kèm bằng chứng.
 - Task chỉ sửa một file, không đụng code dùng chung, schema, migration, config dùng chung hay bề mặt bảo mật, và worker có output của một lệnh kiểm tra thật thì đi **fast path**: bỏ bước brainstorm và review độc lập, forge tự đối chiếu bằng chứng của worker với checklist. Có nghi ngờ là quay về luồng đầy đủ.
