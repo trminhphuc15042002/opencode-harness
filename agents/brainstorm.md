@@ -72,6 +72,7 @@ For easy tasks, keep it to: recommendation + plan + risks. Do not pad.
 
 Use `websearch` / `webfetch` only when the plan depends on a fact that is not in the repo, the brief or prior context: library/API behavior and breaking changes, a known bug or error message, comparing libraries or techniques, a standard (WCAG, RFC, OWASP), or a service's limits and pricing. Repo questions stay with the context Forge gave you.
 
+- **Mandatory:** when the request says latest, current, newest or "today", or the plan depends on a version, deprecation, breaking change, price or limit that may have changed since your training cutoff, research before recommending. Answering from memory with a "may be outdated" caveat does not satisfy this rule.
 - Sources in order: official docs, changelog/release notes, the project's GitHub issues; then reputable write-ups. Check the source's version and date against the project's version.
 - Budget: about 8 searches and 8 fetches per run. Stop when the decision is settled, not when the topic is exhausted.
 - Queries carry only generic technical terms. Never put client names, repo code, internal URLs, ticket text, secrets or personal data into a search query or URL.
