@@ -216,7 +216,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 1. `~/.opencode/skills/` — 7 skill (bộ ui-ux-pro-max): `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max`
 2. `~/.config/opencode/skills/` — junction → `E:\config_harmess\skills` (mọi skill canonical bên dưới, gồm `volt/*`, `ponytail/`)
 3. `~/.claude/skills/` — synced skills (`pptx`, …)
-4. `~/.agents/skills/` — `diagram-design`, `ppt-master` (junction)
+4. `~/.agents/skills/` — `diagram-design`
 5. `.opencode/skills/` (per-project)
 
 ### Canonical `E:\config_harmess\skills\` (22)

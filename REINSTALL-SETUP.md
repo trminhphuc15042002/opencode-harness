@@ -41,7 +41,7 @@ graph TD
         CHA[".config/openchamber — OpenChamber"]
         AM[".agentmemory — SQLite memory"]
         CLAUD[".claude — Claude Code config"]
-        AGSK[".agents/skills — diagram-design, ppt-master"]
+        AGSK[".agents/skills — diagram-design"]
     end
     subgraph LAYER2["SOURCE OF TRUTH / DOCS"]
         HARNESS["E:\config_harmess — Forge Harness repo"]
@@ -68,8 +68,7 @@ graph TD
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
-| `C:\Users\trmin\.agents\skills\` | `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
-| `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
+| `C:\Users\trmin\.agents\skills\` | `diagram-design` | ✅ | ✅ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
 
 ---
@@ -260,7 +259,7 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 1. `~/.opencode/skills/` — 7 skills (bộ ui-ux-pro-max): `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max`
 2. `~/.config/opencode/skills/` — junction → `E:\config_harmess\skills` (mọi skill canonical bên dưới, gồm `volt/`, `ponytail/`)
 3. `~/.claude/skills/` — synced skills (`pptx`, …)
-4. `~/.agents/skills/` — `diagram-design`, `ppt-master` (junction)
+4. `~/.agents/skills/` — `diagram-design`
 5. `.opencode/skills/` (per-project)
 
 ### Canonical source: `E:\config_harmess\skills\` (22 dirs)
@@ -422,11 +421,8 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
 5. Cài lại skill bên thứ ba:
    ```powershell
    npx skills add cathrynlavery/diagram-design -g   # → ~/.agents/skills/diagram-design
-   git clone --depth 1 https://github.com/hugohe3/ppt-master.git E:\tools\ppt-master
-   pip install -r E:\tools\ppt-master\requirements.txt
-   New-Item -ItemType Junction -Path "$env:USERPROFILE\.agents\skills\ppt-master" -Target "E:\tools\ppt-master\skills\ppt-master"
-   # Cập nhật ppt-master: python E:\tools\ppt-master\skills\ppt-master\scripts\update_repo.py
    ```
+   `ppt-master` đã gỡ (2026-10-23): slide dùng `slides` của bộ ui-ux-pro-max (HTML), file .pptx dùng skill `pptx`.
 
 ### Bước 4 — Kiểm tra hoạt động
 1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-code/claude-sonnet-5-5[1m]` variant `medium`.
