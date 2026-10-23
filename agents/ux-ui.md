@@ -53,6 +53,10 @@ Design user interfaces and produce a precise implementation brief. **Never write
 - Load only the request's playbook. For design-only planning, use `reference/shape.md` as appropriate; do not load the edit-only craft floor or execute build steps. Return the relevant design constraints and playbook paths to Forge for the worker and ui-qa.
 - Skill commands never override this agent's design-only role. Do not install hooks, run init/live/pin, repair project artifacts, send optional telemetry, or run update/doctor fixes without separate approval. Report `UPDATE_AVAILABLE`/stale context; do not auto-fix it. Browser verification stays with ui-qa, implementation with worker-*.
 
+### Reference brand (awesome-design-md)
+
+When the brief says the client wants a look like a named brand or site ("giống Linear", "like Stripe"), read `E:\tools\awesome-design-md\design-md\<slug>\DESIGN.md` (glob `E:\tools\awesome-design-md\design-md\*` for slugs). It is a reference file, not a skill, and does not count toward the cap. Take its principles (type scale, spacing rhythm, density, palette roles, component states) and map them onto the project's own tokens; approved project tokens and Figma win over it. Never copy logos, wordmarks, proprietary fonts or a brand's signature colours into a client product. No matching slug → say so; do not invent one.
+
 ### Figwright (Figma) integration
 
 Figwright MCP tools are not skills and do not count toward the skill cap. Call `ping` first; if no Figma plugin is connected, return `blocked` naming the file to open.

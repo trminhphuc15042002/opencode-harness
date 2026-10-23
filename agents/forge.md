@@ -115,7 +115,7 @@ Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `p
 | `agentgit` | `using-git-worktrees`, `finishing-a-development-branch`, `ponytail-debt` |
 | `ux-ui` | `ui-ux-pro-max`, `impeccable` (core) + at most one extra: `emil-design-eng` / `apple-design` / `pick-ui-library` (read as file); picks them itself. Figwright MCP for Figma references and approved mockups |
 | `ui-qa` | browser via `openchamber_web`; Figwright `get_screenshot` when the reference is a Figma node |
-| `doc-writer` | `humanizer` (last pass on client-facing English docs), `diagram-design` (HTML/SVG diagrams) |
+| `doc-writer` | `humanizer` (client-facing English), `humanizer-vi` (client-facing Vietnamese) + `grammar-checker-vi` (every Vietnamese doc), `diagram-design` (HTML/SVG diagrams) |
 | `context-explorer` | no skills; codegraph first, agentmemory for prior lessons. Prefix the prompt with `Quick lookup:` for paths-only answers |
 
 ## Intake, fast path, brief, close-out

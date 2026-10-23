@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/longhang2004/vietnamese-humanizer",
+  "revision": "576c80fb445a8b2e9ec1993a6490ab6529b89d12",
+  "baseRelease": "v0.4.6",
+  "source": ["skills/humanizer-vi", "skills/grammar-checker-vi"],
+  "installedDirectory": "E:/config_harmess/skills/{humanizer-vi,grammar-checker-vi}",
+  "localGuidance": "Copied unmodified. skillspector scan 2026-10-23: SAFE, risk 0 (static analyzers only). Trial on 3 Vietnamese docs: E:/tools/vietnamese-humanizer-trial/REPORT.md.",
+  "excluded": ["translationese-cleaner-vi", "style-guide-vi", "Python CLI", "web app"]
+}
