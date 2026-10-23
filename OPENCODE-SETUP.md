@@ -201,7 +201,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 | `AGENTS.md` | Global instructions: agentmemory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (14) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
-| `skills/` | volt, ponytail, codebase-memory (+ junction targets ở ~/.opencode/skills) |
+| `skills/` | volt, ponytail và mọi skill harness (discover qua junction `~/.config/opencode/skills`) |
 | `plugins/` (4) | agentmemory-capture.ts, agentpet.js, claude-mem.js, gk-hooks.js |
 | `package.json` | `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` |
 | `~/.local/share/opencode/auth.json` | OAuth/API keys (secret, không push git) |
@@ -213,14 +213,14 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 ## 6. Skills & Repo cài skills
 
 ### Repo skills (các nơi opencode quét)
-1. `~/.opencode/skills/` — 14 skill: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
-2. `~/.config/opencode/skills/` — `volt/*` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres...), `ponytail/`, `codebase-memory`
+1. `~/.opencode/skills/` — 7 skill (bộ ui-ux-pro-max): `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max`
+2. `~/.config/opencode/skills/` — junction → `E:\config_harmess\skills` (mọi skill canonical bên dưới, gồm `volt/*`, `ponytail/`)
 3. `~/.claude/skills/` — synced skills (`pptx`, …)
-4. `~/.agents/skills/` — `open-code-review` (OCR), `codebase-memory`
+4. `~/.agents/skills/` — `diagram-design`, `ppt-master` (junction)
 5. `.opencode/skills/` (per-project)
 
-### Canonical `E:\config_harmess\skills\` (23)
-`apple-design`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
+### Canonical `E:\config_harmess\skills\` (22)
+`apple-design`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **Quan trọng:** opencode **không đọc `skills.paths` trong config** — chỉ quét các thư mục cố định trên.
 > Skill trong `E:\config_harmess\skills` muốn discover → tạo **directory junction**:

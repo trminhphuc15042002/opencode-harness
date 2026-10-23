@@ -41,7 +41,7 @@ graph TD
         CHA[".config/openchamber — OpenChamber"]
         AM[".agentmemory — SQLite memory"]
         CLAUD[".claude — Claude Code config"]
-        AGSK[".agents/skills — codebase-memory, diagram-design, ppt-master"]
+        AGSK[".agents/skills — diagram-design, ppt-master"]
     end
     subgraph LAYER2["SOURCE OF TRUTH / DOCS"]
         HARNESS["E:\config_harmess — Forge Harness repo"]
@@ -68,7 +68,7 @@ graph TD
 | `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
-| `C:\Users\trmin\.agents\skills\` | `codebase-memory`, `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
+| `C:\Users\trmin\.agents\skills\` | `diagram-design`, `ppt-master` (junction → `E:\tools\ppt-master\skills\ppt-master`) | ✅ | ✅ |
 | `E:\tools\ppt-master\` | Git clone `hugohe3/ppt-master` (~13k file, nguồn của skill `ppt-master`) | n/a | ❌ (upstream) |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
 
@@ -257,14 +257,14 @@ Canonical: `E:\config_harmess\rules\` (core.md, security.md, working-principles.
 ## 7. Skills & Repo cài skills
 
 ### Các thư mục skills opencode quét (để discover qua skill tool)
-1. `~/.opencode/skills/` — 14 skills: `apple-design`, `banner-design`, `brand`, `design`, `design-system`, `emil-design-eng`, `harness`, `huly`, `impeccable`, `pick-ui-library`, `slides`, `ui-styling`, `ui-ux-pro-max`
-2. `~/.config/opencode/skills/` — `volt/` (aspnet-core, cloudflare, codeql, semgrep, sentry-nextjs-sdk, supabase-postgres…), `ponytail/`, `codebase-memory`
+1. `~/.opencode/skills/` — 7 skills (bộ ui-ux-pro-max): `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`, `ui-ux-pro-max`
+2. `~/.config/opencode/skills/` — junction → `E:\config_harmess\skills` (mọi skill canonical bên dưới, gồm `volt/`, `ponytail/`)
 3. `~/.claude/skills/` — synced skills (`pptx`, …)
-4. `~/.agents/skills/` — `codebase-memory`, `diagram-design`, `ppt-master` (junction)
+4. `~/.agents/skills/` — `diagram-design`, `ppt-master` (junction)
 5. `.opencode/skills/` (per-project)
 
-### Canonical source: `E:\config_harmess\skills\` (23 dirs)
-`apple-design`, `boring-guardrail`, `codebase-memory`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
+### Canonical source: `E:\config_harmess\skills\` (22 dirs)
+`apple-design`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **QUAN TRỌNG (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` là **một junction** trỏ tới `E:\config_harmess\skills`. Không tạo junction từng skill nữa. Cài lại máy dùng `tools/install-opencode.ps1`.
 
@@ -474,7 +474,7 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 |---|---|---|
 | Agent vẫn hiện model cũ | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
 | Agent lỗi auth/quota | Claude CLI còn login không (`claude` chạy được) | Login lại Claude CLI; lỗi provider = blocker, không fallback |
-| Skill không discover được | Đã tạo junction `~/.opencode/skills/<name>` chưa | Tạo junction; opencode không đọc `skills.paths` |
+| Skill không discover được | Skill đã nằm trong `E:\config_harmess\skills\<name>` và junction `~/.config/opencode/skills` → `E:\config_harmess\skills` còn không | Đặt skill vào đó / tạo lại junction thư mục; opencode không đọc `skills.paths` |
 | Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |
 | OpenChamber tool lỗi "url is required" | Gọi action đúng schema, params trong `parameters` | Truyền đủ param; dùng `session.status` + `wait` khi cần kết quả |
 | Worker fail | Ghi lại provider error | Blocker sau 1 retry cùng tier; không thay model khác |
