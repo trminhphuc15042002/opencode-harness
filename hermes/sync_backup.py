@@ -95,7 +95,26 @@ def pending_paths() -> tuple[list[str], list[str]]:
     return changed, deleted
 
 
+def auto_adopt_merge() -> None:
+    """Cron-side `after-merge`: when E:/config_harmess is on main and origin/main moved ahead
+    (you merged hermes/auto-sync on GitHub), drop the now-identical local files and fast-forward.
+    Safe by construction: only byte-identical files are touched and the merge is --ff-only;
+    anything else (other branch checked out, diverged history, real local edits) is left alone."""
+    if git("branch", "--show-current", cwd=HARNESS, check=False).strip() != "main":
+        return
+    git("fetch", "-q", "origin", cwd=HARNESS, check=False)
+    behind = git("rev-list", "--count", "HEAD..origin/main", cwd=HARNESS, check=False).strip()
+    ahead = git("rev-list", "--count", "origin/main..HEAD", cwd=HARNESS, check=False).strip()
+    if behind in ("", "0") or ahead not in ("", "0"):
+        return
+    try:
+        after_merge()
+    except RuntimeError as exc:
+        print(f"harness: auto after-merge skipped — {exc}")
+
+
 def harness() -> None:
+    auto_adopt_merge()
     changed, deleted = pending_paths()
     head = git("rev-parse", "HEAD", cwd=HARNESS).strip()
     git("fetch", "-q", "origin", cwd=HARNESS, check=False)
