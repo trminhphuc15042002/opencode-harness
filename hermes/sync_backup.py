@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parent.parent                 # E:/config_harmess
@@ -144,18 +145,33 @@ def after_merge() -> None:
     git("fetch", "-q", "origin", cwd=HARNESS)
     changed, deleted = pending_paths()
     dropped = 0
+    parked: list[tuple[Path, Path]] = []          # untracked files moved aside until the merge succeeds
+    park_dir = WORK / f"after-merge-park-{int(time.time())}"
     for rel in changed:
         blob = subprocess.run(["git", "show", f"origin/main:{rel}"], cwd=HARNESS, capture_output=True)
         local = (HARNESS / rel)
-        if blob.returncode == 0 and local.is_file() and local.read_bytes() == blob.stdout:
+        if blob.returncode == 0 and local.is_file() and \
+                local.read_bytes().replace(b"\r\n", b"\n") == blob.stdout.replace(b"\r\n", b"\n"):
             tracked = git("ls-files", "--error-unmatch", rel, cwd=HARNESS, check=False).strip()
             if tracked:
                 git("checkout", "-q", "HEAD", "--", rel, cwd=HARNESS)
             else:
-                local.unlink()
+                dst = park_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(local), str(dst))
+                parked.append((local, dst))
             dropped += 1
     print(f"after-merge: {dropped} file(s) now identical to origin/main were reset; merging main ...")
-    print(git("merge", "--ff-only", "origin/main", cwd=HARNESS).strip() or "fast-forwarded")
+    try:
+        print(git("merge", "--ff-only", "origin/main", cwd=HARNESS).strip() or "fast-forwarded")
+    except RuntimeError:
+        for local, dst in parked:              # merge refused: put everything back exactly as it was
+            if not local.exists():
+                local.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(dst), str(local))
+        raise
+    finally:
+        shutil.rmtree(park_dir, ignore_errors=True)
     print("Remaining local changes:\n" + (git("status", "--short", "--", *PATHS, cwd=HARNESS) or "  none"))
 
 

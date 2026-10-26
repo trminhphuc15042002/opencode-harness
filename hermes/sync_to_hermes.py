@@ -262,7 +262,7 @@ def mcp_servers_from_opencode() -> dict:
                 entry["env"] = env
             out[name] = entry
     if out and not DRY:
-        MCP_SNAPSHOT.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        MCP_SNAPSHOT.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return out
 
 
