@@ -1,0 +1,13 @@
+name: forge-permissions
+label: Forge Permissions
+kind: standalone
+version: 1.0.0
+author: PookChill (opencode-harness)
+description: >
+  Enforces the opencode-harness agent `permission:` blocks (edit/shell deny,
+  shell glob allow/ask/deny) on Hermes. Reads forge-permissions.json from the
+  active profile home, so it applies both to the forge chat and to subagents
+  running as a profile route. Profiles without that file are untouched.
+provides_tools: []
+provides_hooks:
+  - pre_tool_call
