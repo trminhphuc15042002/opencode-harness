@@ -35,6 +35,8 @@ Brief must also carry: baseline SHA, the repo path for codegraph, pre-existing d
 
 Also put in every brief: stop any dev/standalone server you start before running `build` and confirm the port is free at the end (a lingering server locks `.next/standalone` and makes the next build, or the arbiter's, fail with EBUSY); show the FULL `pnpm -r test` per-package summary lines, not the tail, and the exit code of typecheck and lint (a worker that only saw output tails gives the arbiter thin evidence, so it must re-run them); no props, messages or features beyond the brief (the arbiter treats unrequested additions as a failed item unless small, default-off and tested).
 
+Never ask a worker to simulate load with `while(true){}` loops: a busy loop blocks its own `setTimeout` exit, so the processes run until killed. Tell workers to commit only the allowed paths and to run `git show --stat HEAD` before reporting, because scratch helpers (load scripts) have been committed while the report said one file changed; Forge re-checks the stat before merging.
+
 ## Host pitfalls (Windows)
 
 - `ui-qa` fails with `BU_CDP_URL=http://127.0.0.1:9333 unreachable` when the QA browser is simply not running: run `python E:/config_harmess/hermes/qa_browser.py ensure` before dispatching it, and start the app server first (background `terminal` needs `pty=true`, otherwise it dies with "stdin is not a tty"). A Next `standalone` server also needs `.next/static` and `public/` copied into `.next/standalone/apps/web/`.

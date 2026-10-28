@@ -1,0 +1,10 @@
+# Briefs for seed / data-loading scripts (CLI that writes to a staging/dev DB)
+
+Plan-review reliably blocks a draft that omits any of these; put them in the first draft.
+
+1. **Delivery path on staging.** Staging scripts reach the DB only through the compose `db` container, whose image copies just the packages it needs and may exclude `data/` via `.dockerignore`. Decide how the input file gets there (COPY into the db stage + un-ignore it, or a `--csv` flag with a mounted file), resolve the default path from `import.meta.url` (the package script runs in the package dir, not repo root), and add a checklist item that runs the real `docker compose ... run --rm db <script>` command.
+2. **Environment guard needs a real variable.** Check which env vars each container actually gets; `NODE_ENV=production` may only be set in the web runner stage. Name an explicit variable (e.g. `NACC_ENV`) with an allow-list (`development|staging|test`), fail closed when unset, refuse before any DB connection, print the reason, exit non-zero; set it in the compose file and `.env.example`; also refuse on `NODE_ENV=production`. Deploy-config edits trigger a light `sentinel` pass.
+3. **Columns driven by existing seed logic or DB triggers.** Read the existing seed's mapping code (e.g. object-type derived from role + parent inheritance) and DB triggers before listing columns; relying on column defaults silently disables enforcement. Add tests with concrete codes per case.
+4. **After-run reconciliation.** If the ticket asks for a reconciliation against a second file, make it a function the CLI runs after loading (print OK or the differing items, exit non-zero on mismatch) plus a test, not a manual step.
+
+Also specify: per-row savepoints (one SQL error aborts a whole Postgres transaction), pre-fill the code->id map from rows already in the target so children find skipped parents, skip-and-count with no update of existing rows (keeps posted accounts untouched), `inactive_from` pinned to the fiscal-year start rather than today, and a test where the target was already seeded by the dev seed.
