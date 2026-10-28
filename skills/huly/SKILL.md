@@ -42,6 +42,18 @@ node scripts/huly.mjs create-project --name "Project name" --identifier KEY --de
 
 Supported priorities: `NoPriority`, `Urgent`, `High`, `Medium`, `Low`.
 
+## CLI quirks (from the terminal tool)
+
+- Run with stdin closed and output captured to a file: `node scripts/huly.mjs ticket NACC-34 < /dev/null > $TMPDIR/t.txt 2>&1; grep -v "no document found" $TMPDIR/t.txt`. Without `< /dev/null` it exits with "stdin is not a tty"; the JSON is on stdout but is buried under dozens of harmless `no document found, failed to apply model transaction` lines, and `2>/dev/null` alone may print nothing.
+- `ticket` returns only the comment COUNT, never comment text. To act on a PO/BA comment, rely on the text the user pasted; do not claim you verified it against Huly.
+- Status is returned as an id (e.g. `tracker:status:Done`); check it before offering a status change — the ticket may already be in the target state.
+- There is no comment command. To post a comment, either give the user a ready-to-paste line or, only with their approval, use the logged-in browser UI. Never put a progress note into the ticket description, which holds the requirement, unless asked.
+- Dates are epoch milliseconds (`dueDate`, `modifiedOn`).
+
+## Closing the loop on a ticket's follow-up work
+
+When the user asks to "record it on the ticket" and fix a repo doc: do the repo change first (branch, commit, push, MR), then give the user a one-line Huly comment containing the MR link. Write fixed content in plain language the accountant, PO and BA can read (what was wrong, what changed, how to check), not developer shorthand.
+
 ## Hard Stops
 
 - Never echo or inspect `HULY_PAT` or short-lived JWT values.
