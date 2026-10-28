@@ -54,6 +54,20 @@ Supported priorities: `NoPriority`, `Urgent`, `High`, `Medium`, `Low`.
 
 When the user asks to "record it on the ticket" and fix a repo doc: do the repo change first (branch, commit, push, MR), then give the user a one-line Huly comment containing the MR link. Write fixed content in plain language the accountant, PO and BA can read (what was wrong, what changed, how to check), not developer shorthand.
 
+## Read-only pitfalls (verified in the bash terminal tool)
+
+- Run reads as `node scripts/huly.mjs ticket ID < /dev/null > $TMPDIR/out.json 2>/dev/null`. Without `< /dev/null` the CLI prints `stdin is not a tty` and returns nothing; piping into `python -c` can yield empty stdin. Redirect to a file, then read the file.
+- stderr is flooded with `no document found, failed to apply model transaction` lines on every call. Drop them with `2>/dev/null`; they are harmless.
+- `ticket` output has `estimation`, `remainingTime` (hours), `comments` (a count only), `parents`, `attachedTo`, `status`, `milestone`. It does NOT return comment text or description-linked docs, and the CLI has no estimate or comment write command. To verify a comment's content, ask the user to paste it or read it in the Huly UI.
+- Estimate verification: compare `estimation` per ticket against the agreed numbers and report mismatches. Parent stories and their sub-tickets can both carry estimates, so flag likely double counting rather than silently summing.
+
+## Estimating tickets for the user (dev)
+
+- Read the ticket, its parent story, and the matching story in the repo's `docs/functional-overview.md` (acceptance criteria, error tables, the Design table showing wireframe link or "wireframe: chua co").
+- Check the existing app state (what the web app already has) before sizing shared-frame work.
+- Present a table: PO's number, own number, one-line reason per delta, and total vs. capacity. Give a per-ticket comment draft only for real blockers (missing wireframe, missing migration/tables/columns); do not comment where nothing blocks.
+- The user enters estimates/comments themselves; propose, then verify read-only afterwards.
+
 ## Hard Stops
 
 - Never echo or inspect `HULY_PAT` or short-lived JWT values.
