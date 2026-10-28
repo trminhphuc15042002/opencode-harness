@@ -17,6 +17,8 @@ metadata:
 4. Dispatch `agentgit` for low-risk Git/PR execution: stage only approved paths, commit, push, read/create/update PRs, and send an explicitly approved PR/ticket comment or ping. **Done:** exact remote mutation has a human gate and `agentgit` returns the remote reference/evidence.
 5. Worker self-checks (tests/lint/typecheck/build) and returns raw evidence; attach it with the required Arbiter/Sentinel verdict. **Done:** outcome is independently grounded.
 
+For UI restyle from a Figma file, see `references/figma-to-brief.md` before drafting the brief.
+
 ## Route notice
 
 Show the Route notice block from `E:\config_harmess\agents\forge.md` (`## Route notice`) whenever a planner or worker selection is made. Before plan approval, `Worker` is `not-dispatched`. Worker effort is selected per subtask from coupling, changed files, debugging and test burden, not mechanically from planner effort. State a rationale only when it is not obvious.

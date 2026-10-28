@@ -40,6 +40,7 @@ Also put in every brief: stop any dev/standalone server you start before running
 - `ui-qa` fails with `BU_CDP_URL=http://127.0.0.1:9333 unreachable` when the QA browser is simply not running: run `python E:/config_harmess/hermes/qa_browser.py ensure` before dispatching it, and start the app server first (background `terminal` needs `pty=true`, otherwise it dies with "stdin is not a tty"). A Next `standalone` server also needs `.next/static` and `public/` copied into `.next/standalone/apps/web/`.
 - Clean up subagent worktrees only after every subagent has finished, and check no top-level `node_modules` is a junction into the main checkout before deleting (`fs.lstatSync(p).isSymbolicLink()` / realpath). If `Directory not empty` or `Permission denied` persists, look for orphaned `bash.exe` / `node server.js` left by a finished subagent (`Get-CimInstance Win32_Process`) whose cwd sits inside the worktree; stop that PID, then `Remove-Item -Recurse -Force`. Never kill a PID you did not identify.
 - `agentgit` correctly refuses destructive cleanup while sibling subagents may still be running; run cleanup after the batch completes.
+- A worker's "server stopped, port clear" claim has been wrong (an orphaned `node server.js` stayed listening and locked the worktree). Forge re-checks after each batch: `Get-NetTCPConnection -State Listen` for ports 3000-3999 and orphaned `node server.js` whose parent `bash.exe` belongs to a finished profile; stop only those PIDs.
 
 ## Fix iteration (arbiter `request_changes`)
 
