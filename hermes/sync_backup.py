@@ -251,6 +251,18 @@ def backup_agentmemory(repo: Path) -> None:
         shutil.copy2(src / "iii-config.yaml", dst / "iii-config.yaml")
 
 
+def backup_hindsight(repo: Path) -> None:
+    """Hindsight bank (Hermes memory: default + Forge + subagents) lives in an embedded Postgres
+    under ~/.pg0 — export it as JSON so a new machine can `hindsight_setup.py import` it."""
+    setup = HARNESS / "hermes" / "hindsight_setup.py"
+    if not (Path.home() / ".hindsight" / "config.json").exists() or not setup.exists():
+        return
+    cp = subprocess.run([sys.executable, str(setup), "export", "--out", str(repo / "hindsight")],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    if cp.returncode != 0:
+        raise RuntimeError("hindsight export failed: " + (cp.stdout + cp.stderr)[-400:])
+
+
 def state() -> None:
     repo = STATE_REPO
     if not (repo / ".git").exists():
@@ -271,6 +283,7 @@ def state() -> None:
             d.mkdir(parents=True)
             collect_home(prof, d)
     backup_agentmemory(repo)
+    backup_hindsight(repo)
     # third-party skill trees that are NOT in opencode-harness (superpowers comes from OpenCode's
     # node_modules, ~/.agents/skills from `npx skills add`) — a new machine needs them too
     for src, name in ((WORK / "superpowers-skills", "superpowers"), (Path.home() / ".agents" / "skills", "agents-skills")):
@@ -286,6 +299,7 @@ def state() -> None:
         "- `default/` and `profiles/<name>/`: config.yaml (secret-looking values redacted), SOUL.md, memories/, "
         "cron job definitions + scripts, forge-permissions.json\n"
         "- `agentmemory/`: project memory shared by OpenCode + Hermes (agentmemory KV store)\n"
+        "- `hindsight/`: Hermes memory bank export (default + Forge + subagents); restore.py imports it\n"
         "- `mcp-servers.json`: MCP server definitions used by the Forge profiles\n"
         "- Never contains .env, auth.json, Hermes databases, sessions or logs.\n"
         "- Skills + agents live in opencode-harness (`skills/`, `agents/`).\n",

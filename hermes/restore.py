@@ -169,6 +169,22 @@ def restore_profile_files() -> None:
         # SOUL.md / config.yaml of harness profiles are regenerated from agents/*.md — not restored.
 
 
+def restore_hindsight() -> None:
+    """Hermes memory: install the Hindsight plugin on every profile, then import the bank backup
+    (skipped when this machine already has the bank). Needs DEEPSEEK_API_KEY in the default .env."""
+    setup = HERE / "hindsight_setup.py"
+    if not setup.exists():
+        return
+    say("-> Hindsight memory (plugin on all profiles + bank import) — ~1-2 min per profile")
+    if DRY:
+        return
+    sh([sys.executable, str(setup), "apply"], check=False, timeout=3600)
+    src = STATE_REPO / "hindsight"
+    if src.is_dir():
+        cp = sh([sys.executable, str(setup), "import", "--src", str(src)], check=False, timeout=1800)
+        say("   " + ((cp.stdout or "") + (cp.stderr or "")).strip()[-200:])
+
+
 def restore_cron() -> None:
     jobs_file = STATE_REPO / "default" / "cron" / "jobs.json"
     if not jobs_file.exists():
@@ -250,6 +266,7 @@ def main() -> int:
     if not a.skip_generator:
         run_generator()                      # agents/subagents/plugins/routes/MCP/skills config
     restore_profile_files()                  # memories need the profiles to exist
+    restore_hindsight()                      # plugin on every profile + bank import
     restore_cron()
     browser_runtime()
     health()
