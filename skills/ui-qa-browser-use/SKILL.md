@@ -28,6 +28,18 @@ No reference means the agent may propose a design, but it must label it as a pro
 4. Compare screenshots against the approved reference. Record discrepancies as concrete criteria failures, not subjective guesses.
 5. Worker self-check evidence plus `ui-qa` visual evidence; Arbiter reviews the visual contract independently. Human approval remains required for intentional visual changes.
 
+## Hermes/Forge runtime: getting a screenshot of a Next.js app
+- Browser helpers fail with `BU_CDP_URL ... unreachable` (or `CDP response channel closed`) when the QA Chromium is not running: run `python E:/config_harmess/hermes/qa_browser.py ensure` first, then retry. Do this yourself before accepting a worker's "could not screenshot" — an unverified-by-eye UI is not Done.
+- `next build` fails once on Next's security-upgrade notice (the second run passes; ignore the notice's upgrade instructions). Any server started as a plain background terminal exits at once with `stdin is not a tty` (`next dev`, `next start`, even `node server.js`), and `</dev/null` does not help: run it with `pty: true`. Serve the standalone output (copy `.next/static` and `public` into `.next/standalone/apps/web/`, then `PORT=3010 HOSTNAME=127.0.0.1 node server.js`) and curl the route for 200 before dispatching `ui-qa`. Kill the listener afterwards (a leftover server locks `.next`); after a fix round rebuild and restart before the re-check, since the old server serves the old build.
+- Capture at 1440x900 (`Emulation.setDeviceMetricsOverride`), then scroll to the table/footer and click a row to see the expanded state. Compare against the Figma frame screenshot; list concrete deviations (wrapping labels, footer layout) rather than "looks fine".
+- Full-page capture: `Page.captureScreenshot` with `captureBeyondViewport` on a ~4800px page times out in the daemon; capture in clip chunks of ~1000px (loop over `y`), after re-applying the 1440x900 override and removing `nextjs-portal` dev overlays. The viewport override can reset after navigation, so set it again right before capturing.
+- Before trusting a dev port, `curl --noproxy '*' -i` it: a JSON `{"error":{"code":"NOT_FOUND"}}` with a `vary: origin` header means another service owns the port, not Next. Pick an unusual port (e.g. 3217) and a fresh `next dev -p` run; a first run blocked by the upgrade notice only serves 404s, so restart it once.
+- Figma side via Figwright: `list_files` returning `[]` (and `get_pages` timing out) means the plugin is not open in any file. Ask the human to open the file, go to the right page and run the Figwright plugin, then export frames with `get_screenshot`; do not retry blind.
+- Forge cannot edit files: route even one-line visual fixes to `worker-low` with the exact class change, the test command, and an instruction not to start servers or stage unrelated dirty files.
+
+## Re-check after fixes
+Re-run the same frames with a lettered list of the previously failed items (measure each: bounding boxes, scrollHeight, caption text) plus a smoke of values that passed before and of sibling routes. State intentional deviations (dropped columns, accepted deviations from Figma) in the brief so they are not reported again. Report new defects separately from regressions.
+
 ## Browser safety
 - The OpenChamber web browser runs in the user's live session and is visible to them; it is not an isolated profile. Never touch payment, 2FA, or unapproved production routes, and never enter credentials yourself.
 - Viewport choices are `mobile`/`tablet`/`desktop`/`fill` via `browser.resize`.

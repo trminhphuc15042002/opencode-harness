@@ -17,6 +17,7 @@
    memories, SOUL.md, config.yaml and cron job definitions of the default profile plus every
    profile (config.yaml, SOUL.md, memories/, forge-permissions.json). Never .env, auth.json,
    databases, sessions or logs; config values whose key looks secret are redacted.
+   Also: agentmemory KV store (OpenCode) and the Hindsight bank (Hermes memory) as hindsight/.
 
 Silent when nothing changed (cron watchdog pattern); prints one line per push or error.
 """
@@ -39,6 +40,8 @@ WORK = HERMES_ROOT / "forge-harness"
 AUTOSYNC_WT = WORK / "harness-autosync"
 STATE_REPO = WORK / "hermes-state"
 STATE_REMOTE = "https://github.com/trminhphuc15042002/hermes-state.git"
+HINDSIGHT_CACHE = WORK / "hindsight-export"          # last export of the Hindsight bank (unzipped)
+PG0_INSTANCES = Path.home() / ".pg0" / "instances"
 AGENTMEMORY_DATA = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "agentmemory"
 BRANCH = "hermes/auto-sync"
 PATHS = ["skills", "hermes"]
@@ -251,16 +254,42 @@ def backup_agentmemory(repo: Path) -> None:
         shutil.copy2(src / "iii-config.yaml", dst / "iii-config.yaml")
 
 
+def _pg0_mtime() -> float:
+    """Newest mtime inside the embedded Hindsight PostgreSQL instance(s) (0 when none)."""
+    newest = 0.0
+    for inst in PG0_INSTANCES.glob("hindsight-embed-*"):
+        for f in inst.rglob("*"):
+            try:
+                newest = max(newest, f.stat().st_mtime)
+            except OSError:
+                pass
+    return newest
+
+
 def backup_hindsight(repo: Path) -> None:
-    """Hindsight bank (Hermes memory: default + Forge + subagents) lives in an embedded Postgres
-    under ~/.pg0 — export it as JSON so a new machine can `hindsight_setup.py import` it."""
-    setup = HARNESS / "hermes" / "hindsight_setup.py"
-    if not (Path.home() / ".hindsight" / "config.json").exists() or not setup.exists():
-        return
-    cp = subprocess.run([sys.executable, str(setup), "export", "--out", str(repo / "hindsight")],
-                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
-    if cp.returncode != 0:
-        raise RuntimeError("hindsight export failed: " + (cp.stdout + cp.stderr)[-400:])
+    """Hindsight bank (Hermes long-term memory) as an unzipped transfer archive under hindsight/.
+    Re-exported only when the embedded database changed since the last export, so a quiet
+    machine does not wake the daemon every 2h. Embeddings are not in the archive (re-made on import)."""
+    stamp = HINDSIGHT_CACHE.with_suffix(".mtime")
+    current = _pg0_mtime()
+    if current:
+        last = float(stamp.read_text()) if stamp.exists() else 0.0
+        if current > last or not HINDSIGHT_CACHE.is_dir():
+            cp = subprocess.run([sys.executable, str(HARNESS / "hermes" / "hindsight_setup.py"), "export",
+                                 "--out", str(HINDSIGHT_CACHE)], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=900)
+            if cp.returncode == 0:
+                stamp.write_text(repr(_pg0_mtime()))
+            else:
+                print("state: hindsight export failed: " + (cp.stderr or cp.stdout).strip()[-300:])
+    if HINDSIGHT_CACHE.is_dir():
+        shutil.copytree(HINDSIGHT_CACHE, repo / "hindsight")
+        # auto-retained turns can quote tool output; never let a token in a memory block the push
+        for f in (repo / "hindsight").rglob("*.json"):
+            text = f.read_text(encoding="utf-8", errors="replace")
+            clean = TOKEN_PATTERNS.sub("[REDACTED]", text)
+            if clean != text:
+                f.write_text(clean, encoding="utf-8")
 
 
 def state() -> None:
@@ -298,8 +327,9 @@ def state() -> None:
         "Restore on a new machine: `python E:/config_harmess/hermes/restore.py`.\n\n"
         "- `default/` and `profiles/<name>/`: config.yaml (secret-looking values redacted), SOUL.md, memories/, "
         "cron job definitions + scripts, forge-permissions.json\n"
-        "- `agentmemory/`: project memory shared by OpenCode + Hermes (agentmemory KV store)\n"
-        "- `hindsight/`: Hermes memory bank export (default + Forge + subagents); restore.py imports it\n"
+        "- `agentmemory/`: OpenCode project memory (agentmemory KV store)\n"
+        "- `hindsight/`: Hermes long-term memory — the Hindsight bank as an unzipped transfer archive "
+        "(restore.py imports it; embeddings are regenerated)\n"
         "- `mcp-servers.json`: MCP server definitions used by the Forge profiles\n"
         "- Never contains .env, auth.json, Hermes databases, sessions or logs.\n"
         "- Skills + agents live in opencode-harness (`skills/`, `agents/`).\n",

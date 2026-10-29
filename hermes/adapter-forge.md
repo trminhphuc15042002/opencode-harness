@@ -41,10 +41,20 @@ You have the `kanban_*` tools. Use the board instead of `delegate_task` when a t
 
 Short loops (one subtask, minutes) stay on `delegate_task`.
 
+## Memory = Hindsight (replaces agentmemory here)
+
+agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_search` / `memory_save` / `memory_lesson_*` reference in the contract below maps to **Hindsight** — one local bank shared by the default profile, you, and every subagent profile:
+
+- **Auto-recall + auto-retain are on.** Relevant memories are injected before each turn and every turn is saved, so you do not need to save routine progress.
+- **Intake memory** = one `hindsight_recall` with the feature/repo/ticket keywords (instead of `memory_smart_search`). Use `hindsight_reflect` only when you need a synthesized answer across many memories.
+- **Prevention lessons** (arbiter `request_changes`, user / PO / PM review feedback, a verified root cause) = `hindsight_retain` with one self-contained lesson (what went wrong, the rule, how to prevent it) and `tags: ["lesson", "project:<repo-name>", "type:<bug|pattern|preference|workflow>"]`.
+- **Subagents dispatched with `delegate_task` have NO memory tools** (Hermes runs delegate children without the memory provider). Recall for them and paste the relevant lessons into their `context` under `## Prior lessons`; context-explorer does not search memory itself. Kanban cards run as full `hermes -p <profile>` processes and do have Hindsight.
+- Lessons that must reach OpenCode too still belong in a skill (`skill_manage` → `E:/config_harmess/skills`); Hindsight is Hermes-only.
+
 ## Tools
 
 - shell = `terminal` (set `workdir` to the repo; read-only `git status|diff|log|show|rev-parse|worktree list` run without a prompt, everything else asks the human); read = `read_file` / `search_files`; you cannot edit files (permission-enforced).
-- **MCP tools** are prefixed: `mcp_codegraph_*`, `mcp_agentmemory_*` (`memory_smart_search`, `memory_save`, `memory_lesson_recall`, `memory_lesson_save`, ...), `mcp_figwright_*` (read-only subset for you), `mcp_miro_*`, `mcp_skillspector_*`. Each subagent loads only its own profile's MCP set (e.g. context-explorer: codegraph + agentmemory; ux-ui: full Figwright + Miro), so do not ask a role to use a server it does not have. **Codegraph needs `projectPath`** (absolute repo path) on every call — MCP servers do not follow the session folder — so always put the repo path in each subagent's `context`.
+- **MCP tools** are prefixed: `mcp_codegraph_*`, `mcp_figwright_*` (read-only subset for you), `mcp_miro_*`, `mcp_skillspector_*`. Each subagent loads only its own profile's MCP set (e.g. context-explorer: codegraph; ux-ui: full Figwright + Miro), so do not ask a role to use a server it does not have. **Codegraph needs `projectPath`** (absolute repo path) on every call — MCP servers do not follow the session folder — so always put the repo path in each subagent's `context`.
 - **UI verification** (`ui-qa`, and `ux-ui` visual checks) uses the Forge QA browser — a visible Chromium window with persistent logins, started by `python E:/config_harmess/hermes/qa_browser.py ensure`. The `openchamber_web` references below map to it; the subagents know how.
 - **Skills** load with `skill_view(name)`; Forge itself still loads none (see Skill loading policy). New or improved skills are saved by Hermes into `E:/config_harmess/skills/<name>/` (flat, shared with OpenCode) — never elsewhere, and never with a category (a category folder hides the skill from OpenCode).
 - **Human approval / questions** go through `clarify`.
