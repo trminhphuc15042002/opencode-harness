@@ -6,6 +6,7 @@ Prerequisites you do by hand first (never automated, they are logins/secrets):
   2. Install git, Python 3.11+, Node 24 + the MCP tools (codegraph, agentmemory, ...) at the same paths.
   3. `gh auth login`  (GitHub — both repos are private)
   4. `claude` -> log in (Claude Max; Hermes borrows this login)
+  4b. put DEEPSEEK_API_KEY=... in %LOCALAPPDATA%/hermes/.env (Hindsight memory extraction LLM)
   5. Clone the harness:  gh repo clone trminhphuc15042002/opencode-harness E:/config_harmess
      (OpenCode itself is NOT required: MCP definitions come from hermes/mcp-servers.json)
 
@@ -19,6 +20,8 @@ What it does (agents, subagents, skills, memory, config, MCP):
      and the agentmemory project memory (only if this machine has none, or --with-agentmemory)
   c. runs sync_to_hermes.py -> recreates all 15 profiles (agents/subagents from agents/*.md),
      plugins, routes, per-agent MCP sets, shared skill dirs, QA-browser + kanban settings
+  c2. Hindsight memory: plugin + memory.provider on every profile (via the generator), then the
+     bank is imported from hermes-state/hindsight/ (only if this machine has no bank yet, or --with-hindsight)
   d. restores memories (MEMORY.md / USER.md) of default + every profile, default SOUL.md,
      cron scripts, and recreates missing cron jobs from the backed-up definitions
      (existing different files are kept as *.bak-restore before being overwritten)
@@ -85,6 +88,11 @@ def preflight() -> list[str]:
     if not (Path.home() / ".config/opencode/opencode.json").exists() and not (HERE / "mcp-servers.json").exists():
         problems.append("no MCP definitions yet (opencode.json / hermes/mcp-servers.json) — they will be "
                         "taken from the hermes-state backup")
+    env = HERMES_ROOT / ".env"
+    text = env.read_text(encoding="utf-8-sig", errors="replace") if env.exists() else ""
+    if "DEEPSEEK_API_KEY=" not in text and "HINDSIGHT_LLM_API_KEY=" not in text:
+        problems.append("no DEEPSEEK_API_KEY in %LOCALAPPDATA%/hermes/.env — Hindsight memory is restored but "
+                        "cannot learn new memories until you add it and run `hermes/hindsight_setup.py apply`")
     return problems
 
 
@@ -147,6 +155,18 @@ def restore_agentmemory(force: bool) -> None:
         if (src / name).is_dir():
             shutil.copytree(src / name, dst / name)
     say("   agentmemory: restart it (open OpenCode/Hermes or run `agentmemory`) so the server loads the data")
+
+
+def restore_hindsight(force: bool) -> None:
+    """Hermes long-term memory: import the backed-up Hindsight bank into the local daemon."""
+    src = STATE_REPO / "hindsight"
+    if not src.is_dir():
+        return
+    say("-> Hindsight memory bank (first daemon start downloads the server, can take several minutes)")
+    sh([sys.executable, str(HERE / "hindsight_setup.py"), "apply", "--no-install"], check=False)
+    cmd = [sys.executable, str(HERE / "hindsight_setup.py"), "import", "--src", str(src)] + (["--force"] if force else [])
+    cp = sh(cmd, check=False, timeout=1800)
+    say("   " + ((cp.stdout or "") + (cp.stderr or "")).strip().replace("\n", "\n   ")[-800:])
 
 
 def restore_profile_files() -> None:
@@ -232,6 +252,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--skip-generator", action="store_true", help="profiles already generated")
+    ap.add_argument("--with-hindsight", action="store_true",
+                    help="replace this machine's existing Hindsight bank with the backup")
     ap.add_argument("--with-agentmemory", action="store_true",
                     help="replace this machine's existing agentmemory data with the backup (old data kept as .bak)")
     a = ap.parse_args()
@@ -250,6 +272,7 @@ def main() -> int:
     if not a.skip_generator:
         run_generator()                      # agents/subagents/plugins/routes/MCP/skills config
     restore_profile_files()                  # memories need the profiles to exist
+    restore_hindsight(a.with_hindsight)      # Hermes long-term memory (Hindsight bank)
     restore_cron()
     browser_runtime()
     health()
@@ -257,7 +280,8 @@ def main() -> int:
     say(f"\nDone in {int(time.time() - t0)}s. Still manual (logins/secrets never live in git):")
     say("  - the MCP binaries must exist at the same paths as on the old machine (see hermes/mcp-servers.json;")
     say("    e.g. E:/opendesign/node24 for codegraph/agentmemory/figwright) — or edit that file and rerun the generator")
-    say("  - agentmemory server must be running (http://localhost:3111) to serve the restored memory")
+    say("  - agentmemory (OpenCode only) server must be running (http://localhost:3111) to serve the restored memory")
+    say("  - Hindsight: DEEPSEEK_API_KEY in %LOCALAPPDATA%/hermes/.env, then `python hermes/hindsight_setup.py apply`; check with `... status`")
     say("  - Miro: `hermes -p forge mcp login miro`; per-project tools (GitLab `glab auth login`, Huly HULY_PAT) as needed")
     say("  - codegraph indexes are per repo: Forge runs `codegraph init -y` on first use of each repo")
     say("  - open Forge INSIDE the code repo (Desktop project folder) so worktree isolation works")
