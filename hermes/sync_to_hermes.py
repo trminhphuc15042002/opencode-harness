@@ -17,6 +17,8 @@ What it does (idempotent, rerun after editing agents/*.md):
     skills.create_dir -> E:/config_harmess/skills/hermes-learned (ALSO on the default profile)
   * forge: advanced-delegation profile_routes, worktree isolation, kanban toolset
   * ui-qa / ux-ui / forge: browser.cdp_url -> Forge QA browser (hermes/qa_browser.py)
+  * long-term memory = Hindsight (hermes/hindsight_setup.py apply): plugin + memory.provider on
+    default + every harness profile, one shared local bank. agentmemory is OpenCode-only now.
 
 Stdlib only. On the default profile it only sets skills.external_dirs / skills.create_dir
 and kanban.orchestrator_profile.
@@ -63,8 +65,6 @@ QA_BROWSER_CDP = "http://127.0.0.1:9333"            # hermes/qa_browser.py
 BROWSER_PROFILES = {COORDINATOR, "ui-qa", "ux-ui"}
 
 # ---- MCP: which servers each agent gets, and the trimmed tool lists ------------------------
-AGENTMEMORY_TOOLS = ["memory_smart_search", "memory_save", "memory_recall", "memory_lesson_save",
-                     "memory_lesson_recall", "memory_sessions", "memory_timeline", "memory_profile"]
 FIGWRIGHT_READ = ["ping", "get_selection", "get_document", "get_node", "get_nodes_info", "get_vector",
                   "get_metadata", "get_pages", "search_nodes", "scan_text_nodes", "scan_nodes_by_types",
                   "get_styles", "get_variable_defs", "get_local_components", "get_component_api",
@@ -72,22 +72,24 @@ FIGWRIGHT_READ = ["ping", "get_selection", "get_document", "get_node", "get_node
                   "get_node_motion", "get_motion_context", "list_files", "use_file", "get_design_context",
                   "get_screenshot", "save_screenshots", "save_image_fills", "export_pdf", "analyze_project",
                   "scan_components", "component_map", "token_map", "icon_map", "design_diff"]
-# "figwright" = read-only subset, "figwright+write" = full server
+# "figwright" = read-only subset, "figwright+write" = full server.
+# agentmemory is deliberately absent: Hermes uses Hindsight (memory provider, not MCP); OpenCode
+# keeps agentmemory. apply_mcp() removes it from profiles that still carry it.
 AGENT_MCP: dict[str, list[str]] = {
-    COORDINATOR:        ["codegraph", "skillspector", "agentmemory", "figwright", "miro"],
-    "context-explorer": ["codegraph", "agentmemory"],
-    "brainstorm":       ["codegraph", "agentmemory"],
-    "brainstorm-low":   ["codegraph", "agentmemory"],
-    "plan-review":      ["codegraph", "agentmemory"],
-    "worker-low":       ["codegraph", "agentmemory"],
-    "worker-medium":    ["codegraph", "agentmemory"],
-    "worker-high":      ["codegraph", "agentmemory"],
-    "arbiter":          ["codegraph", "agentmemory"],
-    "cross-review":     ["codegraph", "agentmemory", "miro"],
-    "sentinel":         ["codegraph", "agentmemory", "skillspector"],
-    "agentgit":         ["agentmemory"],
-    "doc-writer":       ["agentmemory", "miro"],
-    "ux-ui":            ["agentmemory", "figwright+write", "miro"],
+    COORDINATOR:        ["codegraph", "skillspector", "figwright", "miro"],
+    "context-explorer": ["codegraph"],
+    "brainstorm":       ["codegraph"],
+    "brainstorm-low":   ["codegraph"],
+    "plan-review":      ["codegraph"],
+    "worker-low":       ["codegraph"],
+    "worker-medium":    ["codegraph"],
+    "worker-high":      ["codegraph"],
+    "arbiter":          ["codegraph"],
+    "cross-review":     ["codegraph", "miro"],
+    "sentinel":         ["codegraph", "skillspector"],
+    "agentgit":         [],
+    "doc-writer":       ["miro"],
+    "ux-ui":            ["figwright+write", "miro"],
     "ui-qa":            ["figwright"],
 }
 WORKER_OVERRIDE = {"worker-low", "worker-medium", "worker-high"}
@@ -270,9 +272,7 @@ def mcp_spec_for(server: str, base: dict) -> dict:
     """Base spec from opencode.json + this harness's tool trimming."""
     name, _, mode = server.partition("+")
     spec = json.loads(json.dumps(base[name]))
-    if name == "agentmemory":
-        spec["tools"] = {"include": AGENTMEMORY_TOOLS, "resources": False, "prompts": False}
-    elif name == "figwright" and mode != "write":
+    if name == "figwright" and mode != "write":
         spec["tools"] = {"include": FIGWRIGHT_READ, "resources": False, "prompts": False}
     return spec
 
@@ -348,6 +348,18 @@ def configure_default_profile() -> None:
     run(["config", "set", "browser.allow_private_urls", "true"])
 
 
+def apply_hindsight(profiles: list[str]) -> None:
+    """Hindsight memory provider on these profiles (plugin, memory.provider, shared config, LLM key)."""
+    print(f"-> hindsight memory on {len(profiles)} profile(s)")
+    cmd = [sys.executable, str(HERMES_DIR / "hindsight_setup.py"), "apply", "--only", *profiles]
+    if DRY:
+        print("   [dry] " + " ".join(cmd))
+        return
+    cp = subprocess.run(cmd, text=True, encoding="utf-8", errors="replace")
+    if cp.returncode != 0:
+        print("!! hindsight_setup.py apply failed (see above)")
+
+
 def build_profile(name: str, meta: dict, body: str, mcp_base: dict) -> str:
     lines = [f"== {name}"]
     model = hermes_model(str(meta.get("model", "")))
@@ -415,6 +427,7 @@ def main() -> int:
             print(out)
     if not a.skip_default and not a.only:
         configure_default_profile()
+    apply_hindsight(targets + ([] if a.skip_default or a.only else ["default"]))
     print(f"\nDone: {len(targets)} profile(s). Routes on forge: {', '.join(n for n, _ in subagents)}")
     print("Start Forge with:  hermes -p forge   (or pick profile 'forge' in the desktop app)")
     return 0
