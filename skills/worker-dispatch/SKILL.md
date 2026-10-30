@@ -37,7 +37,7 @@ Also put in every brief: stop any dev/standalone server you start before running
 
 Never ask a worker to simulate load with `while(true){}` loops: a busy loop blocks its own `setTimeout` exit, so the processes run until killed. Tell workers to commit only the allowed paths and to run `git show --stat HEAD` before reporting, because scratch helpers (load scripts) have been committed while the report said one file changed; Forge re-checks the stat before merging.
 
-Never ask a worker to simulate load with `while(true){}` loops: a busy loop blocks its own `setTimeout` exit, so the processes run until killed. Tell workers to commit only the allowed paths and to run `git show --stat HEAD` before reporting, because scratch helpers (load scripts) have been committed while the report said one file changed; Forge re-checks the stat before merging.
+When the work targets an existing ticket branch that is NOT the session's HEAD (e.g. PO review feedback on another MR), the worker worktree still starts from session HEAD: first locate the branch/SHA (`git log --all --oneline | grep <ticket>`, `git worktree list`; the branch may be checked out in a leftover subagent worktree), then make the brief's first step `git reset --hard <baseline SHA>` plus install if `node_modules` is missing. Afterwards merge the worker branch into the ticket branch from the worktree that has it checked out. If a PO feedback lists "deferred" items, copy them into the brief's Out of scope verbatim so the worker does not touch them.
 
 ## Host pitfalls (Windows)
 
