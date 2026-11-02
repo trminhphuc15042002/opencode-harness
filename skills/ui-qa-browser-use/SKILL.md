@@ -26,7 +26,8 @@ No reference means the agent may propose a design, but it must label it as a pro
 2. Use the OpenChamber built-in web browser (`openchamber_web`) — headed, in-app panel, running in the user's live session. Never enter credentials yourself.
 3. Explore only the approved route/fixture flow. Capture before/after screenshots and inspect keyboard/focus/error/loading states.
 4. Compare screenshots against the approved reference. Record discrepancies as concrete criteria failures, not subjective guesses.
-5. Worker self-check evidence plus `ui-qa` visual evidence; Arbiter reviews the visual contract independently. Human approval remains required for intentional visual changes.
+5. Anything that moves (transitions, loaders, expand/collapse, toasts, animated demos): one screenshot is not evidence. Capture a frame sequence across the motion (e.g. every ~100 ms via `Page.captureScreenshot` in a loop, or a screencast), stitch it into one contact sheet, and check for jumps between consecutive frames, text overflowing its container mid-transition, layout shift, and loops that do not end where they start.
+6. Worker self-check evidence plus `ui-qa` visual evidence; Arbiter reviews the visual contract independently. Human approval remains required for intentional visual changes.
 
 ## Hermes/Forge runtime: getting a screenshot of a Next.js app
 - Browser helpers fail with `BU_CDP_URL ... unreachable` (or `CDP response channel closed`) when the QA Chromium is not running: run `python E:/config_harmess/hermes/qa_browser.py ensure` first, then retry. Do this yourself before accepting a worker's "could not screenshot" — an unverified-by-eye UI is not Done.
