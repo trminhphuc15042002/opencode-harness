@@ -161,6 +161,23 @@ def harness() -> None:
           f"https://github.com/trminhphuc15042002/opencode-harness/compare/main...{BRANCH}")
 
 
+def _rebase_local_edits() -> bool:
+    """stash -> ff-only origin/main -> stash pop (3-way). On any failure restore the exact
+    pre-call state (HEAD + edits) and return False, so nothing is ever lost."""
+    old_head = git("rev-parse", "HEAD", cwd=HARNESS).strip()
+    if not git("status", "--porcelain", "--untracked-files=no", cwd=HARNESS).strip():
+        return False
+    git("stash", "push", "-q", cwd=HARNESS)
+    try:
+        git("merge", "--ff-only", "origin/main", cwd=HARNESS)
+        git("stash", "pop", "-q", cwd=HARNESS)
+        return True
+    except RuntimeError:
+        git("reset", "-q", "--hard", old_head, cwd=HARNESS, check=False)
+        git("stash", "pop", "-q", cwd=HARNESS, check=False)
+        return False
+
+
 def after_merge() -> None:
     """After merging hermes/auto-sync on GitHub: drop local pending files that main now contains
     byte-for-byte, then fast-forward E:/config_harmess. Files that still differ stay as local edits."""
@@ -191,7 +208,11 @@ def after_merge() -> None:
             if not local.exists():
                 local.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(dst), str(local))
-        raise
+        # Local edits overlap files main changed: a stale HEAD would make the next auto-sync PR
+        # conflict. Re-apply the edits on top of main with a 3-way stash pop; undo if it conflicts.
+        if not _rebase_local_edits():
+            raise
+        print("after-merge: local edits re-applied on top of origin/main (3-way)")
     finally:
         shutil.rmtree(park_dir, ignore_errors=True)
     print("Remaining local changes:\n" + (git("status", "--short", "--", *PATHS, cwd=HARNESS) or "  none"))
