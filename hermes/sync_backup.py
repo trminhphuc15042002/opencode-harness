@@ -9,8 +9,9 @@
 1. harness  -> github.com/trminhphuc15042002/opencode-harness, branch `hermes/auto-sync`
    Snapshot of every UNCOMMITTED change under skills/ and hermes/ in E:/config_harmess
    (what Hermes created/improved + your own local edits), as ONE commit on top of the
-   commit E:/config_harmess currently has checked out. Force-pushed each run, so the branch
-   always equals "HEAD + pending changes" and the GitHub compare/PR shows the full delta.
+   LATEST origin/main (local edits are 3-way merged onto it; on a real overlap the local
+   version wins and the commit message lists the file). Force-pushed each run, so the PR
+   never conflicts with main even when E:/config_harmess is behind.
    Never touches E:/config_harmess itself (works in a separate worktree) and never main.
 
 2. state    -> github.com/trminhphuc15042002/hermes-state, branch `main`
@@ -133,15 +134,28 @@ def harness() -> None:
         git("worktree", "prune", cwd=HARNESS, check=False)
         git("worktree", "add", "-q", "--detach", str(AUTOSYNC_WT), head, cwd=HARNESS)
     wt = AUTOSYNC_WT
-    git("checkout", "-q", "-B", BRANCH, head, cwd=wt)
-    git("reset", "-q", "--hard", head, cwd=wt)
+    # Build the snapshot on the LATEST origin/main, not on the (possibly stale) local HEAD:
+    # a PR based on an old commit conflicts as soon as main moved on the same file.
+    base = git("rev-parse", "-q", "--verify", "origin/main", cwd=HARNESS, check=False).strip() or head
+    git("checkout", "-q", "-B", BRANCH, base, cwd=wt)
+    git("reset", "-q", "--hard", base, cwd=wt)
     git("clean", "-q", "-fd", cwd=wt)
+    local_wins: list[str] = []
     for rel in changed:
         src, dst = HARNESS / rel, wt / rel
-        if src.is_file():
-            dst.parent.mkdir(parents=True, exist_ok=True)
+        if not src.is_file():
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        merged, clean = _three_way(rel, head, base, src)
+        if merged is None:
             shutil.copy2(src, dst)
+        else:
+            dst.write_bytes(merged)
+        if not clean:
+            local_wins.append(rel)
     for rel in deleted:
+        if base != head and _blob(base, rel) != _blob(head, rel):
+            local_wins.append(rel)
         (wt / rel).unlink(missing_ok=True)
     leaks = [rel for rel in changed if (wt / rel).is_file()
              and TOKEN_PATTERNS.search((wt / rel).read_text(encoding="utf-8", errors="ignore"))]
@@ -149,16 +163,53 @@ def harness() -> None:
         raise RuntimeError("refusing to push, secret-looking strings in: " + ", ".join(leaks[:10]))
     git("add", "-A", "--", *PATHS, cwd=wt)
     if not git("status", "--porcelain", cwd=wt).strip():
+        if remote_tip:  # main already contains every local edit: no PR needed
+            git("push", "-q", "origin", "--delete", BRANCH, cwd=HARNESS, check=False)
+            print(f"harness: local edits already in origin/main — removed origin/{BRANCH}")
         return
     n = len(changed) + len(deleted)
+    msg = f"auto-sync: {n} pending file(s) under skills/ hermes/ (base {base[:7]})"
+    if local_wins:
+        msg += ("\n\nLocal version kept over a conflicting origin/main edit (review these):\n"
+                + "\n".join(f"- {r}" for r in local_wins))
     git("-c", "user.name=Hermes Agent", "-c", "user.email=hermes@localhost", "commit", "-q",
-        "-m", f"auto-sync: {n} pending file(s) under skills/ hermes/ (base {head[:7]})", cwd=wt)
+        "-m", msg, cwd=wt)
     new_tree = git("rev-parse", "HEAD^{tree}", cwd=wt).strip()
     if remote_tip and git("rev-parse", f"{remote_tip}^{{tree}}", cwd=HARNESS, check=False).strip() == new_tree:
         return  # identical snapshot already on GitHub
     git("push", "-q", "--force", "origin", f"HEAD:refs/heads/{BRANCH}", cwd=wt)
     print(f"harness: pushed {n} pending file(s) to {BRANCH} — review: "
           f"https://github.com/trminhphuc15042002/opencode-harness/compare/main...{BRANCH}")
+
+
+def _blob(rev: str, rel: str) -> bytes | None:
+    cp = subprocess.run(["git", "show", f"{rev}:{rel}"], cwd=HARNESS, capture_output=True)
+    return cp.stdout.replace(b"\r\n", b"\n") if cp.returncode == 0 else None
+
+
+def _three_way(rel: str, head: str, base: str, local: Path) -> tuple[bytes | None, bool]:
+    """Merge the local edit (HEAD -> working file) into origin/main's version of `rel`.
+    Returns (content, clean); content None = just copy the local file. On a real overlap the
+    local file wins (clean=False) so the PR never conflicts; the commit message lists it."""
+    if base == head:
+        return None, True
+    ancestor, theirs = _blob(head, rel), _blob(base, rel)
+    ours = local.read_bytes().replace(b"\r\n", b"\n")
+    if theirs is None or theirs == ancestor or theirs == ours:
+        return None, True                      # main did not touch it (or already has it)
+    if ancestor is None:
+        return None, False                     # new locally AND on main, differently
+    tmp = WORK / "merge-tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    files = []
+    for name, data in (("ours", ours), ("base", ancestor), ("theirs", theirs)):
+        f = tmp / name
+        f.write_bytes(data)
+        files.append(str(f))
+    cp = subprocess.run(["git", "merge-file", "-p", *files], capture_output=True)
+    if cp.returncode == 0:
+        return cp.stdout, True
+    return None, False
 
 
 def _rebase_local_edits() -> bool:
@@ -204,13 +255,14 @@ def after_merge() -> None:
     try:
         print(git("merge", "--ff-only", "origin/main", cwd=HARNESS).strip() or "fast-forwarded")
     except RuntimeError:
-        for local, dst in parked:              # merge refused: put everything back exactly as it was
-            if not local.exists():
-                local.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(dst), str(local))
         # Local edits overlap files main changed: a stale HEAD would make the next auto-sync PR
         # conflict. Re-apply the edits on top of main with a 3-way stash pop; undo if it conflicts.
+        # Parked untracked files (identical to main) stay parked so they don't block the ff.
         if not _rebase_local_edits():
+            for local, dst in parked:          # still refused: put everything back exactly as it was
+                if not local.exists():
+                    local.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(dst), str(local))
             raise
         print("after-merge: local edits re-applied on top of origin/main (3-way)")
     finally:
