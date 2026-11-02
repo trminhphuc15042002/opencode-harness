@@ -5,6 +5,8 @@
     python E:/config_harmess/hermes/hindsight_setup.py apply --only forge worker-low
     python E:/config_harmess/hermes/hindsight_setup.py start            # start/reuse the local daemon
     python E:/config_harmess/hermes/hindsight_setup.py status
+    python E:/config_harmess/hermes/hindsight_setup.py ui               # start web UI (:19177)
+    python E:/config_harmess/hermes/hindsight_setup.py ui stop
     python E:/config_harmess/hermes/hindsight_setup.py export --out <dir>   # bank -> unzipped transfer archive
     python E:/config_harmess/hermes/hindsight_setup.py import --src <dir>   # new machine: dir -> bank
     python E:/config_harmess/hermes/hindsight_setup.py migrate-agentmemory  # one-time copy of agentmemory
@@ -50,7 +52,7 @@ HERMES_ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")
 PROFILES_DIR = HERMES_ROOT / "profiles"
 SHARED_CONFIG = Path.home() / ".hindsight" / "config.json"
 KEY_SOURCES = ("HINDSIGHT_LLM_API_KEY", "DEEPSEEK_API_KEY")
-DAEMON_CMDS = {"start", "stop", "status", "export", "import", "migrate-agentmemory"}
+DAEMON_CMDS = {"start", "stop", "status", "export", "import", "migrate-agentmemory", "ui"}
 
 
 def say(msg: str) -> None:
@@ -238,14 +240,82 @@ def bank_exists(c, bank: str) -> bool:
         return False
 
 
+def kill_ui_process(port: int = 19177) -> bool:
+    try:
+        import psutil
+    except ImportError:
+        return False
+    killed = False
+    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+        try:
+            cmd = " ".join(p.info.get("cmdline") or [])
+            if "hindsight-control-plane" in cmd:
+                p.kill()
+                killed = True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    try:
+        for c in psutil.net_connections():
+            if c.laddr and c.laddr.port == port and c.pid:
+                try:
+                    psutil.Process(c.pid).kill()
+                    killed = True
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+    except Exception:
+        pass
+    return killed
+
+
 def cmd_stop(a) -> int:
+    from typing import Any
     from hindsight_embed import get_embed_manager
 
     profile = load_cfg().get("profile", "hermes")
-    mgr = get_embed_manager()
+    mgr: Any = get_embed_manager()
+    if mgr.is_ui_running(profile):
+        mgr.stop_ui(profile)
+    kill_ui_process(19177)
+    say("UI stopped")
     if mgr.is_running(profile):
         mgr.stop(profile)
         say(f"daemon {profile} stopped")
+    return 0
+
+
+def cmd_ui(a) -> int:
+    from typing import Any
+    from hindsight_embed import get_embed_manager
+
+    c, cfg = client()
+    profile = cfg.get("profile", "hermes")
+    mgr: Any = get_embed_manager()
+    action = getattr(a, "action", "start")
+    if action == "stop":
+        stopped = False
+        if mgr.is_ui_running(profile):
+            mgr.stop_ui(profile)
+            stopped = True
+        if kill_ui_process(19177):
+            stopped = True
+        if stopped or not mgr.is_ui_running(profile):
+            say("UI stopped")
+        else:
+            say("UI is not running")
+        return 0
+    if action == "status":
+        running = mgr.is_ui_running(profile)
+        url = mgr.get_ui_url(profile).replace("0.0.0.0", "localhost")
+        say(f"UI status: {'running at ' + url if running else 'stopped'}")
+        return 0
+    if mgr.is_ui_running(profile):
+        url = mgr.get_ui_url(profile).replace("0.0.0.0", "localhost")
+        say(f"UI already running at {url}")
+        return 0
+    say("Starting UI...")
+    mgr.start_ui(profile)
+    url = mgr.get_ui_url(profile).replace("0.0.0.0", "localhost")
+    say(f"UI ready at {url}")
     return 0
 
 
@@ -372,11 +442,13 @@ def main() -> int:
     p.add_argument("--force", action="store_true")
     p.add_argument("--target", help="bank to create (default: bank_id from config.json)")
     sub.add_parser("migrate-agentmemory")
+    p_ui = sub.add_parser("ui")
+    p_ui.add_argument("action", nargs="?", default="start", choices=["start", "stop", "status"], help="UI action (default: start)")
     a = ap.parse_args()
     if a.cmd in DAEMON_CMDS:
         ensure_plugin_python()
     return {"apply": cmd_apply, "start": cmd_start, "stop": cmd_stop, "status": cmd_status, "export": cmd_export,
-            "import": cmd_import, "migrate-agentmemory": cmd_migrate_agentmemory}[a.cmd](a)
+            "import": cmd_import, "migrate-agentmemory": cmd_migrate_agentmemory, "ui": cmd_ui}[a.cmd](a)
 
 
 if __name__ == "__main__":
