@@ -8,6 +8,13 @@ remote debugging on 127.0.0.1 only. Profiles point `browser.cdp_url` at it.
     python E:/config_harmess/hermes/qa_browser.py ensure   # start if not running (idempotent)
     python E:/config_harmess/hermes/qa_browser.py status
     python E:/config_harmess/hermes/qa_browser.py stop
+    python E:/config_harmess/hermes/qa_browser.py update   # latest Playwright Chromium + prune old
+
+`update` installs the newest Playwright Chromium into the shared ms-playwright cache,
+restarts the QA browser onto it only when no real page is open (never kills a QA run),
+then deletes older chromium/headless-shell/ffmpeg revisions. Projects that pin their own
+@playwright/test re-download their revision via `npx playwright install` — the cache
+is disposable. Scheduled weekly by Task Scheduler task "Forge QA browser update".
 """
 
 from __future__ import annotations
@@ -15,6 +22,8 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -28,12 +37,32 @@ USER_DATA = ROOT / "qa-browser-profile"
 PIDFILE = ROOT / "qa-browser.pid"
 
 
+PW_CACHE = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / "AppData/Local/ms-playwright")
+
+
+def _rev(path: Path) -> int:
+    m = re.search(r"-(\d+)$", path.name)
+    return int(m.group(1)) if m else -1
+
+
+def pw_chromium_exes() -> list[str]:
+    """Playwright Chromium executables, newest revision first (numeric, not lexical, sort)."""
+    dirs = sorted(PW_CACHE.glob("chromium-*"), key=_rev, reverse=True)
+    return [str(d / "chrome-win64" / "chrome.exe") for d in dirs if (d / "chrome-win64" / "chrome.exe").exists()]
+
+
+def exe_version(exe: str) -> str | None:
+    for m in Path(exe).parent.glob("*.manifest"):
+        if re.fullmatch(r"[\d.]+\.manifest", m.name):
+            return m.name[: -len(".manifest")]
+    return None
+
+
 def find_browser() -> str | None:
     env = os.environ.get("FORGE_QA_BROWSER_EXE")
     if env and Path(env).exists():
         return env
-    pw = sorted(glob.glob(str(Path.home() / "AppData/Local/ms-playwright/chromium-*/chrome-win64/chrome.exe")))
-    candidates = pw[::-1] + [
+    candidates = pw_chromium_exes() + [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ]
@@ -91,7 +120,67 @@ def stop() -> int:
     return 0
 
 
+def _busy_pages() -> list[str]:
+    try:
+        with urllib.request.urlopen(f"{CDP_URL}/json/list", timeout=3) as r:
+            pages = json.load(r)
+    except Exception:
+        return []
+    idle = ("about:blank", "chrome://newtab", "chrome://new-tab-page", "chrome-search://")
+    return [p.get("url", "") for p in pages if p.get("type") == "page" and not p.get("url", "").startswith(idle)]
+
+
+def prune(keep_exe: str) -> None:
+    """Delete every chromium/headless-shell/ffmpeg revision except the newest of each kind."""
+    freed = 0
+    for kind in ("chromium", "chromium_headless_shell", "ffmpeg"):
+        dirs = sorted(PW_CACHE.glob(f"{kind}-*"), key=_rev, reverse=True)
+        for d in dirs[1:]:
+            if Path(keep_exe).is_relative_to(d):
+                continue
+            size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+            shutil.rmtree(d, ignore_errors=True)
+            if not d.exists():
+                freed += size
+                print(f"removed {d.name}")
+            else:
+                print(f"could not fully remove {d.name} (in use?)", file=sys.stderr)
+    print(f"freed {freed / 2**20:.0f} MiB")
+
+
+def update() -> int:
+    npx = shutil.which("npx")
+    if not npx:
+        print("npx not found on PATH", file=sys.stderr)
+        return 2
+    res = subprocess.run([npx, "-y", "playwright@latest", "install", "chromium"])
+    if res.returncode != 0:
+        print("playwright install failed; nothing changed", file=sys.stderr)
+        return res.returncode
+    exes = pw_chromium_exes()
+    if not exes:
+        print("no Playwright Chromium after install", file=sys.stderr)
+        return 1
+    newest = exes[0]
+    want = exe_version(newest)
+    info = alive()
+    running = (info or {}).get("Browser", "").partition("/")[2]
+    if info and running != want:
+        busy = _busy_pages()
+        if busy:
+            print(f"QA browser busy on {len(busy)} page(s); stays on {running} until next restart. Old revisions kept.")
+            return 0
+        stop()
+        time.sleep(2)
+        ensure()
+    print(f"QA browser Chromium: {want}")
+    prune(newest)
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "update":
+        sys.exit(update())
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "ensure":
         sys.exit(ensure())
