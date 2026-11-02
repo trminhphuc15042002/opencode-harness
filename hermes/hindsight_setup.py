@@ -96,7 +96,9 @@ def upsert_env(path: Path, updates: dict[str, str]) -> bool:
     return changed
 
 
-def llm_key() -> str:
+def llm_key(provider: str = "") -> str:
+    if provider == "claude-code":  # uses the Claude CLI login; a stray key would be sent as an OAuth token
+        return ""
     env = read_env(HERMES_ROOT / ".env")
     for k in KEY_SOURCES:
         if env.get(k):
@@ -163,11 +165,12 @@ def cmd_apply(a) -> int:
     SHARED_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     SHARED_CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     say(f"-> shared config -> {SHARED_CONFIG} (bank={cfg['bank_id']}, mode={cfg['mode']}, daemon profile={cfg.get('profile')})")
-    key = llm_key()
-    if not key:
+    cc = cfg.get("llm_provider") == "claude-code"
+    key = llm_key("claude-code" if cc else "")
+    if not key and not cc:
         say("!! no DEEPSEEK_API_KEY / HINDSIGHT_LLM_API_KEY in the default profile .env — memory extraction "
             "will fail until you add one, then rerun `hindsight_setup.py apply`")
-    else:
+    if key or cc:
         wanted = {**read_env(DAEMON_EXTRA), **daemon_env(cfg, key)}
         if upsert_env(daemon_env_path(cfg), wanted):
             say(f"-> daemon env -> {daemon_env_path(cfg)} (daemon stopped; it restarts with the new env on next use)")
@@ -212,7 +215,8 @@ def client():
 
     cfg = load_cfg()
     profile = cfg.get("profile", "hermes")
-    key = read_env(daemon_env_path(cfg)).get("HINDSIGHT_API_LLM_API_KEY") or llm_key()
+    cc = cfg.get("llm_provider") == "claude-code"
+    key = "" if cc else read_env(daemon_env_path(cfg)).get("HINDSIGHT_API_LLM_API_KEY") or llm_key()
     for k in ("PYTHONPATH", "PYTHONHOME"):
         os.environ.pop(k, None)
     mgr = get_embed_manager()
