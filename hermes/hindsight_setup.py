@@ -240,6 +240,33 @@ def bank_exists(c, bank: str) -> bool:
         return False
 
 
+def kill_ui_process(port: int = 19177) -> bool:
+    try:
+        import psutil
+    except ImportError:
+        return False
+    killed = False
+    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+        try:
+            cmd = " ".join(p.info.get("cmdline") or [])
+            if "hindsight-control-plane" in cmd:
+                p.kill()
+                killed = True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+    try:
+        for c in psutil.net_connections():
+            if c.laddr and c.laddr.port == port and c.pid:
+                try:
+                    psutil.Process(c.pid).kill()
+                    killed = True
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+    except Exception:
+        pass
+    return killed
+
+
 def cmd_stop(a) -> int:
     from typing import Any
     from hindsight_embed import get_embed_manager
@@ -248,7 +275,8 @@ def cmd_stop(a) -> int:
     mgr: Any = get_embed_manager()
     if mgr.is_ui_running(profile):
         mgr.stop_ui(profile)
-        say("UI stopped")
+    kill_ui_process(19177)
+    say("UI stopped")
     if mgr.is_running(profile):
         mgr.stop(profile)
         say(f"daemon {profile} stopped")
@@ -264,8 +292,13 @@ def cmd_ui(a) -> int:
     mgr: Any = get_embed_manager()
     action = getattr(a, "action", "start")
     if action == "stop":
+        stopped = False
         if mgr.is_ui_running(profile):
             mgr.stop_ui(profile)
+            stopped = True
+        if kill_ui_process(19177):
+            stopped = True
+        if stopped or not mgr.is_ui_running(profile):
             say("UI stopped")
         else:
             say("UI is not running")
