@@ -209,7 +209,12 @@ def _three_way(rel: str, head: str, base: str, local: Path) -> tuple[bytes | Non
     cp = subprocess.run(["git", "merge-file", "-p", *files], capture_output=True)
     if cp.returncode == 0:
         return cp.stdout, True
-    return None, False
+    if cp.returncode < 0 or cp.returncode > 127:   # merge-file itself failed: fall back to local file
+        return None, False
+    # Overlap: keep main's non-overlapping hunks, take the local side only where both edited.
+    # (--ours always exits 0, so the plain run above is what detects the conflict.)
+    cp = subprocess.run(["git", "merge-file", "-p", "--ours", *files], capture_output=True)
+    return (cp.stdout if cp.returncode == 0 else None), False
 
 
 def _rebase_local_edits() -> bool:
