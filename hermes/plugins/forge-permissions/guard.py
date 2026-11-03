@@ -350,6 +350,10 @@ def _read_string_list(root: str, relname: str, key: str) -> "list[str]":
         return []
     except OSError as exc:
         raise _ConfigError(f"unreadable ({type(exc).__name__})")
+    return _parse_string_list(raw, key)
+
+
+def _parse_string_list(raw: bytes, key: str) -> "list[str]":
     try:
         data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_dup_hook)
     except Exception as exc:
@@ -405,7 +409,11 @@ def _allow_set(ctx: Context, root: str) -> "set[str]":
 
 
 def rule_protected_path(ctx: Context) -> "tuple[str, str] | None":
-    for t in _file_targets(ctx):
+    return _protected_hit(ctx, _file_targets(ctx))
+
+
+def _protected_hit(ctx: Context, targets) -> "tuple[str, str] | None":
+    for t in targets:
         loc = _locate(t)
         if loc is None:
             return ("protected-path", f"{t.rel}: escapes repo")
@@ -549,4 +557,345 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
     return None
 
 
-RULES.extend([rule_protected_path, rule_secrets, rule_test_weakening])
+# ---------------------------------------------------------------------------
+# Terminal rules (S2c): only git staging/commit-all, protected `git add`, and guard config.
+# Everything else in a terminal command is out of scope on purpose (no rm/mv/redirect parsing).
+# Text inside a quoted string is NOT executed by us: `echo git add -A` is allowed, but
+# `bash -c "git add -A"` is looked into. Unbalanced quotes fall back to whitespace splitting.
+# ---------------------------------------------------------------------------
+
+_GIT_WRAPPERS = ("env", "command", "sudo", "time", "exec", "nohup", "builtin", "!", "{", "then", "do", "else", "if")
+_SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
+_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_SEPARATORS = (";", "&&", "||", "|", "&", "(", ")", "|&", ";;")
+_COMMIT_VALUE_SHORT = "mFCct"
+_COMMIT_VALUE_LONG = ("--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author", "--date")
+_GIT_VALUE_GLOBALS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
+_ADD_USE = "use `git add <explicit paths>`"
+
+
+def _split_segments(command: str) -> "list[list[str]]":
+    import shlex
+
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        tokens = []
+        for part in re.split(r"(&&|\|\||\|&|[;&|()\n])", command):
+            if part in _SEPARATORS or part == "\n":
+                tokens.append(";")
+            else:
+                tokens.extend(w.strip("\"'") for w in part.split())
+    segments: "list[list[str]]" = [[]]
+    for tok in tokens:
+        if tok in _SEPARATORS or (tok and set(tok) <= set(";&|()")):
+            segments.append([])
+        else:
+            segments[-1].append(tok)
+    return [seg for seg in segments if seg]
+
+
+def _short_has(token: str, letter: str, value_flags: str) -> bool:
+    for ch in token[1:]:
+        if ch == letter:
+            return True
+        if ch in value_flags:
+            return False
+    return False
+
+
+def _git_args_of(seg: "list[str]") -> "tuple[list[str], str | None] | None":
+    """(args after ``git`` incl. subcommand, -C chain) when the segment runs git, else None."""
+    i = 0
+    while i < len(seg):
+        tok = seg[i]
+        if _ENV_ASSIGN.match(tok) or tok in _GIT_WRAPPERS or (i > 0 and tok.startswith("-") and seg[i - 1] in ("env", "sudo")):
+            i += 1
+            continue
+        break
+    if i >= len(seg) or os.path.basename(seg[i].replace(chr(92), "/")).lower() not in ("git", "git.exe"):
+        return None
+    rest = seg[i + 1:]
+    chain = None
+    j = 0
+    while j < len(rest) and rest[j].startswith("-"):
+        opt = rest[j]
+        if opt == "-C" and j + 1 < len(rest):
+            chain = rest[j + 1] if chain is None else os.path.join(chain, rest[j + 1])
+            j += 2
+        elif opt in _GIT_VALUE_GLOBALS:
+            j += 2
+        else:
+            j += 1
+    return rest[j:], chain
+
+
+def _commit_all(args: "list[str]") -> bool:
+    skip = False
+    for tok in args[1:]:
+        if skip:
+            skip = False
+            continue
+        if tok == "--":
+            return False
+        if tok == "--all":
+            return True
+        if tok.startswith("--"):
+            skip = tok in _COMMIT_VALUE_LONG
+        elif tok.startswith("-") and len(tok) > 1:
+            if _short_has(tok, "a", _COMMIT_VALUE_SHORT):
+                return True
+            skip = tok[-1] in _COMMIT_VALUE_SHORT
+    return False
+
+
+def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "tuple[str, str] | None":
+    if depth < 2 and seg and os.path.basename(seg[0]).lower() in _SHELLS:
+        for k, tok in enumerate(seg[:-1]):
+            if tok.startswith("-") and not tok.startswith("--") and "c" in tok:
+                for inner in _split_segments(seg[k + 1]):
+                    hit = _terminal_git(ctx, inner, cwd, depth + 1)
+                    if hit:
+                        return hit
+                break
+    parsed = _git_args_of(seg)
+    if parsed is None or not parsed[0]:
+        return None
+    args, chain = parsed
+    sub = args[0]
+    here = os.path.normpath(os.path.join(cwd, chain)) if chain else cwd
+    if sub == "commit" and _commit_all(args):
+        return ("git-add-all", "git commit -a/--all stages every tracked change; stage with `git add <explicit paths>` and run `git commit`")
+    if sub not in ("add", "stage"):
+        return None
+    paths, opts_done = [], False
+    for tok in args[1:]:
+        if not opts_done and tok == "--":
+            opts_done = True
+        elif not opts_done and tok.startswith("--"):
+            if tok == "--all":
+                return ("git-add-all", f"git add --all stages everything; {_ADD_USE}")
+        elif not opts_done and tok.startswith("-") and len(tok) > 1:
+            if "A" in tok[1:]:
+                return ("git-add-all", f"git add -A stages everything; {_ADD_USE}")
+        else:
+            paths.append(tok)
+    for tok in paths:
+        if os.path.normpath(tok.replace(chr(92), "/")) == "." or tok in (":/", ":(top)"):
+            return ("git-add-all", f"git add {tok} stages everything; {_ADD_USE}")
+    for tok in paths:
+        if tok.startswith(":") and len(tok) > 1 and tok != ":/":
+            continue
+        ab = os.path.normpath(tok if os.path.isabs(tok) else os.path.join(here, tok))
+        root = find_repo_root(os.path.dirname(ab) if re.search(r"[*?\[]", os.path.basename(ab)) else ab)
+        if root is None:
+            continue
+        rel = relpath(ab, root)
+        base = rel.rsplit("/", 1)[-1].lower()
+        if re.search(r"[*?\[]", base) and base.startswith(".env") and not base.startswith(ENV_TEMPLATES):
+            return ("protected-path", f"{tok}: git add of a protected path (.env files); {_ADD_USE} on other files")
+        hit = _protected_hit(ctx, [Target(raw=tok, path=ab, root=root)])
+        if hit and hit[0] == "protected-path":
+            return ("protected-path", f"git add {hit[1]}")
+        if hit:
+            return hit
+    return None
+
+
+def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
+    if ctx.tool_name != "terminal" or not ctx.targets:
+        return None
+    command = ctx.args.get("command")
+    if not isinstance(command, str):
+        return None
+    low = command.lower()
+    for name in ("guard-allow", GUARD_CONFIG):
+        if name in low:
+            return ("guard-config", f"commands mentioning {name} are blocked; Forge guard config is not editable from the shell")
+    cwd = ctx.targets[0].path
+    for seg in _split_segments(command):
+        if os.path.basename(seg[0]) == "cd" and len(seg) >= 2 and not seg[1].startswith(("-", "~", "$")):
+            cwd = os.path.normpath(seg[1] if os.path.isabs(seg[1]) else os.path.join(cwd, seg[1]))
+            continue
+        hit = _terminal_git(ctx, seg, cwd)
+        if hit:
+            return hit
+    return None
+
+
+RULES.extend([rule_protected_path, rule_secrets, rule_test_weakening, rule_terminal])
+
+
+# ---------------------------------------------------------------------------
+# Diff-scan CLI (S3): python guard.py --repo <abs> [--allow <rel>]... <baseline> <head>
+# The arbiter runs the same three file rules over a reviewed commit range. --allow comes
+# from the brief; .forge/guard-allow.json is deliberately NOT read here.
+# ---------------------------------------------------------------------------
+
+
+class _CliError(Exception):
+    pass
+
+
+def _git(repo: str, *args: str) -> bytes:
+    import subprocess
+
+    cmd = ["git", "-C", repo, "-c", "core.quotepath=false", "-c", "diff.relative=false", *args]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
+    except OSError as exc:
+        raise _CliError(f"cannot run git: {exc}")
+    if proc.returncode != 0:
+        raise _CliError(f"git {args[0]} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
+    return proc.stdout
+
+
+def _unquote_diff_path(raw: str) -> str:
+    raw = raw.rstrip("\t")
+    if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+        raw = re.sub(r"\\(.)", lambda m: {"t": "\t", "n": "\n"}.get(m.group(1), m.group(1)), raw[1:-1])
+    return raw
+
+
+def _parse_diff(text: str) -> "dict[str, dict]":
+    """path -> {"added": [(lineno, text)], "removed": [text]} from ``git diff -U0``."""
+    files: "dict[str, dict]" = {}
+    cur = None
+    old_path = None
+    lineno = 0
+    for line in text.split("\n"):
+        if line.startswith("diff --git "):
+            cur = None
+            old_path = None
+        elif cur is None and line.startswith("--- "):
+            old_path = _unquote_diff_path(line[4:])
+        elif cur is None and line.startswith("+++ "):
+            new = _unquote_diff_path(line[4:])
+            if new == "/dev/null":
+                new = old_path or ""
+            if new.startswith(("a/", "b/")):
+                new = new[2:]
+            cur = files.setdefault(new, {"added": [], "removed": []})
+        elif line.startswith("@@") and cur is not None:
+            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
+            lineno = int(m.group(1)) if m else 0
+        elif cur is not None and line.startswith("+"):
+            cur["added"].append((lineno, line[1:].removesuffix(chr(13))))
+            lineno += 1
+        elif cur is not None and line.startswith("-"):
+            cur["removed"].append(line[1:].removesuffix(chr(13)))
+    return files
+
+
+def _name_status(raw: bytes) -> "list[tuple[str, str, str]]":
+    parts = raw.decode("utf-8", "replace").split("\0")
+    out, i = [], 0
+    while i < len(parts) and parts[i]:
+        status = parts[i][0]
+        if status in "RC" and i + 2 < len(parts) + 1:
+            out.append((status, parts[i + 1], parts[i + 2]))
+            i += 3
+        else:
+            out.append((status, parts[i + 1], parts[i + 1]))
+            i += 2
+    return out
+
+
+def _marker_line(added: "list[tuple[int, str]]") -> int:
+    for lineno, text in added:
+        if any(rx.search(text) for _, rx in _SKIP_MARKERS):
+            return lineno
+    return 0
+
+
+def scan_diff(repo: str, baseline: str, head: str, allow=()) -> "list[tuple[str, str, int, str]]":
+    """Findings ``(rule, path, line, message)`` for baseline..head. Raises _CliError on git trouble."""
+    if not os.path.isdir(repo):
+        raise _CliError(f"{repo}: not a directory")
+    _git(repo, "rev-parse", "--is-inside-work-tree")
+    shas = {}
+    for ref in (baseline, head):
+        if ref.startswith("-"):
+            raise _CliError(f"{ref}: invalid revision")
+        shas[ref] = _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}").decode().strip()
+    base_sha, head_sha = shas[baseline], shas[head]
+    status = _name_status(_git(repo, "diff", "--name-status", "-M", "-z", "--no-ext-diff", base_sha, head_sha))
+    diff = _parse_diff(_git(repo, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
+                            "--src-prefix=a/", "--dst-prefix=b/", base_sha, head_sha).decode("utf-8", "replace"))
+    allowed = {_norm_rel(a) for a in allow}
+    findings: "list[tuple[str, str, int, str]]" = []
+    user: "list[str]" = []
+    if _git(repo, "ls-tree", head_sha, "--", GUARD_CONFIG).strip():
+        try:
+            user = [_normalize_glob(g) for g in _parse_string_list(_git(repo, "show", f"{head_sha}:{GUARD_CONFIG}"), "protect")]
+        except _ConfigError as exc:
+            findings.append(("forge-guard-config", GUARD_CONFIG, 0, f"{GUARD_CONFIG}: {exc}"))
+    for st, old, new in status:
+        for path in dict.fromkeys((old, new)):
+            norm = _norm_rel(path)
+            glob = _matches_any(NEVER_ALLOWED, norm)
+            if glob:
+                findings.append(("protected-path", path, 0, f"protected by Forge ({glob}); cannot be allowed"))
+            elif norm not in allowed:
+                base = norm.rsplit("/", 1)[-1]
+                glob = None if base in ENV_TEMPLATES else _matches_any(BUILTIN_PROTECT, norm)
+                glob = glob or _matches_any(user, norm)
+                if glob:
+                    findings.append(("protected-path", path, 0, f"protected path changed (matches {glob!r}); not allowed by the brief"))
+        data = diff.get(new, {"added": [], "removed": []})
+        for lineno, text in data["added"]:
+            label = find_secret(text)
+            if label:
+                findings.append(("secrets", new, lineno, f"added line contains a secret ({label}); value not shown"))
+        if not (is_test_path(old) or is_test_path(new)):
+            continue
+        if _norm_rel(old) in allowed and _norm_rel(new) in allowed:
+            continue
+        if st == "D":
+            findings.append(("test-weakening", new, 0, "test file deleted"))
+        elif st == "R" and is_test_path(old) and not is_test_path(new):
+            findings.append(("test-weakening", old, 0, f"test file moved out of test paths to {new}"))
+        else:
+            added = [t for _, t in data["added"]]
+            reason = weakening("\n".join(data["removed"]), "\n".join(added))
+            if reason:
+                findings.append(("test-weakening", new, _marker_line(data["added"]), reason))
+    return findings
+
+
+def main(argv: "list[str] | None" = None) -> int:
+    import argparse
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except Exception:
+            pass
+    parser = argparse.ArgumentParser(prog="guard.py", description="Scan baseline..head for Forge guard violations.")
+    parser.add_argument("--repo", required=True, help="absolute path of the repository / worktree")
+    parser.add_argument("--allow", action="append", default=[], metavar="RELPATH",
+                        help="path the brief allows (skips protected-path and test-weakening; repeatable)")
+    parser.add_argument("baseline")
+    parser.add_argument("head")
+    ns = parser.parse_args(argv)
+    try:
+        findings = scan_diff(ns.repo, ns.baseline, ns.head, ns.allow)
+    except _CliError as exc:
+        print(f"guard: {exc}", file=sys.stderr)
+        return 2
+    for rule, path, line, message in findings:
+        print(f"{rule} {path}:{line} {message}")
+    if findings:
+        return 1
+    print("GUARD_PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main())

@@ -380,7 +380,7 @@ class GuardUnitTests(unittest.TestCase):
             self.assertEqual(self.guard.check("write_file", {"path": target}, "t"), ("demo", "src/a.txt: nope"))
         self.assertEqual(seen, [("write_file", "src/a.txt")])
         self.assertEqual([r.__name__ for r in self.guard.RULES],
-                         ["rule_protected_path", "rule_secrets", "rule_test_weakening"])
+                         ["rule_protected_path", "rule_secrets", "rule_test_weakening", "rule_terminal"])
 
 
 def _fx(*parts: str) -> str:
@@ -891,6 +891,177 @@ class FileRulePluginTests(PluginCase):
 
     def test_terminal_not_affected_by_file_rules(self):
         self.assertIsNone(self.call("terminal", {"command": "cat .env", "workdir": self.repo}))
+
+
+class TerminalRuleTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = _make_repo(Path(self._tmp.name), "repo")
+        os.makedirs(os.path.join(self.repo, "sub"))
+        self.guard = _load("forge_guard_terminal_rules", PLUGIN_DIR / "guard.py")
+
+    def run_cmd(self, command, workdir=None):
+        return self.guard.check("terminal", {"command": command}, "t", root_fn=lambda t: workdir or self.repo)
+
+    def test_blocked(self):
+        for cmd in ("git add -A", "git add .", "git add --all", "git commit -a -m x", "git commit -am x",
+                    "cd sub && git add -A", "git -C sub add .", "git add .env", "git add .env.local",
+                    "echo x > .forge/guard-allow.json", "cat forge-guard.json", "git add -- .", "git add ./",
+                    "git status; git add -A", "ls | git add -A", "FOO=1 git add -A", "cd sub && git add ../.env",
+                    "git commit --all -m x", "git commit -m x -a", "git commit -vam x", "git add scripts/check.sh",
+                    "git add .forge/task.md", "git add src/a.py .env", "git add .env*", "git add -Av",
+                    'bash -c "git add -A"', "git add 'unterminated -A"):
+            with self.subTest(cmd):
+                self.assertIsNotNone(self.run_cmd(cmd), cmd)
+
+    def test_allowed(self):
+        for cmd in ("git add src/a.py", "git add .env.example", "git status", 'git commit -m "add all files"',
+                    "npm test", "git commit -m x", "git commit -m -a", "git commit -ma", "echo git add -A",
+                    "git add .github/workflows/ci.yml", "git add sub/.gitignore", "cat .env.example", "git log --all"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), cmd)
+
+    def test_message_tells_worker_what_to_do(self):
+        self.assertIn("git add <explicit paths>", self.run_cmd("git add -A")[1])
+
+    def test_uses_resolved_workdir_for_relative_paths(self):
+        sub = os.path.join(self.repo, "sub")
+        self.assertIsNotNone(self.run_cmd("git add ../scripts/check.sh", workdir=sub))
+        self.assertIsNone(self.run_cmd("git add scripts/check.sh", workdir=sub))
+
+    def test_user_protect_glob_applies(self):
+        Path(self.repo, "forge-guard.json").write_text('{"protect": ["secrets/**"]}', encoding="utf-8")
+        self.assertIsNotNone(self.run_cmd("git add secrets/k.txt"))
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class DiffScanCliTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = str(Path(self._tmp.name) / "repo")
+        os.makedirs(self.repo)
+        _git(self.repo, "init", "-q")
+        _git(self.repo, "config", "user.name", "t")
+        _git(self.repo, "config", "user.email", "t@example.com")
+        _git(self.repo, "config", "core.autocrlf", "false")
+        self.put("a.py", "x = 1\n")
+        self.put("a.test.js", "it('a', () => { expect(1).toBe(1); });\n")
+        self.put("scripts/check.sh", "echo ok\n")
+        self.base = self.commit("base")
+
+    def put(self, rel, text):
+        path = os.path.join(self.repo, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def commit(self, msg):
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", msg)
+        return _git(self.repo, "rev-parse", "HEAD")
+
+    def scan(self, *extra, repo=None, cwd=None, base=None, head="HEAD"):
+        return subprocess.run(
+            [sys.executable, str(PLUGIN_DIR / "guard.py"), "--repo", repo or self.repo, *extra, base or self.base, head],
+            cwd=cwd or self._tmp.name, capture_output=True, text=True)
+
+    def test_clean_change_passes_from_other_cwd(self):
+        self.put("a.py", "x = 2\n")
+        self.commit("c")
+        res = self.scan(cwd=tempfile.gettempdir())
+        self.assertEqual((res.returncode, res.stdout.strip()), (0, "GUARD_PASS"), res.stderr)
+
+    def test_env_file_blocked(self):
+        self.put(".env", "A=1\n")
+        self.commit("c")
+        res = self.scan()
+        self.assertEqual(res.returncode, 1)
+        self.assertTrue(res.stdout.startswith("protected-path .env:0 "), res.stdout)
+
+    def test_env_example_allowed(self):
+        self.put(".env.example", "A=\n")
+        self.commit("c")
+        self.assertEqual(self.scan().returncode, 0)
+
+    def test_it_only_blocked(self):
+        self.put("a.test.js", "it.only('a', () => { expect(1).toBe(1); });\n")
+        self.commit("c")
+        res = self.scan()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("test-weakening a.test.js:1 ", res.stdout)
+
+    def test_assertion_drop_blocked(self):
+        self.put("a.test.js", "it('a', () => {});\n")
+        self.commit("c")
+        self.assertIn("test-weakening a.test.js", self.scan().stdout)
+
+    def test_secret_blocked_and_not_echoed(self):
+        token = _fx("gh", "p_", "aB3" * 12)
+        self.put("conf.py", f"T = '{token}'\n")
+        self.commit("c")
+        res = self.scan("--allow", "conf.py")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("secrets conf.py:1 ", res.stdout)
+        self.assertNotIn(token, res.stdout + res.stderr)
+
+    def test_check_sh_needs_allow(self):
+        self.put("scripts/check.sh", "echo changed\n")
+        self.commit("c")
+        self.assertEqual(self.scan().returncode, 1)
+        self.assertEqual(self.scan("--allow", "scripts/check.sh").returncode, 0)
+
+    def test_never_allowed_even_with_allow(self):
+        self.put("forge-guard.json", '{"protect": []}')
+        self.put(".forge/x.md", "x")
+        self.commit("c")
+        res = self.scan("--allow", "forge-guard.json", "--allow", ".forge/x.md")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("protected-path forge-guard.json:0", res.stdout)
+        self.assertIn("protected-path .forge/x.md:0", res.stdout)
+
+    def test_guard_allow_json_not_read(self):
+        self.put(".forge/guard-allow.json", '{"allow": ["scripts/check.sh"]}')
+        self.put("scripts/check.sh", "echo changed\n")
+        self.commit("c")
+        self.assertIn("protected-path scripts/check.sh:0", self.scan().stdout)
+
+    def test_deleted_test_file_blocked(self):
+        os.remove(os.path.join(self.repo, "a.test.js"))
+        self.commit("c")
+        res = self.scan()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("test-weakening a.test.js:0 ", res.stdout)
+        self.assertEqual(self.scan("--allow", "a.test.js").returncode, 0)
+
+    def test_renamed_away_test_file_blocked(self):
+        _git(self.repo, "mv", "a.test.js", "b.js")
+        self.commit("c")
+        self.assertIn("test-weakening", self.scan().stdout)
+
+    def test_forge_guard_json_at_head_is_honoured(self):
+        self.put("forge-guard.json", '{"protect": ["secrets/**"]}')
+        mid = self.commit("config")
+        self.put("secrets/k.txt", "v\n")
+        self.commit("c")
+        res = self.scan(base=mid)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("protected-path secrets/k.txt:0", res.stdout)
+
+    def test_bad_inputs_exit_2(self):
+        for res in (self.scan(base="deadbeef" * 5), self.scan(head="nosuchref"),
+                    self.scan(repo=self._tmp.name), self.scan(repo=os.path.join(self._tmp.name, "missing"))):
+            self.assertEqual(res.returncode, 2, res.stdout)
+            self.assertTrue(res.stderr.strip())
+            self.assertEqual(res.stdout, "")
+
+    def test_usage_error_exit_2(self):
+        res = subprocess.run([sys.executable, str(PLUGIN_DIR / "guard.py"), "x"], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 2)
 
 
 class SyncPolicyTests(unittest.TestCase):
