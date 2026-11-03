@@ -199,8 +199,11 @@ def permission_policy(name: str, perm: dict, known_mcp: list[str]) -> dict:
     edit = perm.get("edit", "allow") if isinstance(perm, dict) else "allow"
     shell = perm.get("shell", perm.get("bash", "allow")) if isinstance(perm, dict) else "allow"
     allowed = sorted({s.split("+")[0] for s in AGENT_MCP.get(name, [])})
-    return {"agent": name, "edit": edit, "shell": shell, "mcp": allowed, "mcp_known": sorted(known_mcp),
-            "_source": f"agents/{name}.md"}
+    policy = {"agent": name, "edit": edit, "shell": shell, "mcp": allowed, "mcp_known": sorted(known_mcp),
+              "_source": f"agents/{name}.md"}
+    if name in WORKER_OVERRIDE:
+        policy["guard"] = True
+    return policy
 
 
 def soul_for(name: str, body: str, policy: dict) -> str:
