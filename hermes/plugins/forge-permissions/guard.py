@@ -602,11 +602,15 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 #
 # Heredoc bodies are never dropped: they are only cut out of the line they belong to (so their quotes
 # cannot unbalance it) and every body line, delimiter line included, is scanned as a command line of
-# its own, but a body line never moves the tracked cwd (bash does not run it). `<<` inside `(( ))` /
-# `$(( ))` is arithmetic, not a heredoc; a heredoc detected by mistake (`$'EOF'`) only ever adds scanned
-# lines. Quoted words are never separators or redirections. The tracked cwd ignores `cd` inside a
-# subshell, pipeline or background job, and a `cd` that leaves the repo or cannot be resolved blocks the
-# `git add` / `git stage` that follows it (rule `unresolved`).
+# its own. `<<` inside `(( ))` / `$(( ))` is arithmetic, not a heredoc; a heredoc detected by mistake
+# (`$'EOF'`) only ever adds scanned lines. Quoted words are never separators or redirections.
+#
+# The shell cwd is NOT simulated: staging paths are resolved against the call's workdir only, and
+# `git -C <path>` against that workdir (outside the repo or unresolvable -> `unresolved`). Instead a
+# call that has a `cd` / `pushd` / `popd` word anywhere (heredoc bodies, comments, function / brace / if
+# bodies, behind `builtin` / `command` / `VAR=1`; quoted text such as a `-m "fix cd script"` message
+# is not a word) AND a git staging / commit command is blocked (rule `cd-with-git`); inside
+# `bash -c` / `eval` text the check ignores quoting, so a quoted `cd` there blocks too.
 #
 # Accepted limits (the mandatory diff-scan at review is the backstop): command substitution inside
 # double quotes or backticks (`x="$(git add -A)"`, ``echo `git add -A` ``); `eval $'git add -A'`; stdin
@@ -707,7 +711,7 @@ def _arith_end(command: str, i: int) -> int:
     return 0
 
 
-def _split_lines(command: str, body: "list[bool] | None" = None) -> "list[str]":
+def _split_lines(command: str) -> "list[str]":
     """Split on UNQUOTED newlines (``\\n`` / ``\\r\\n``): the shell runs each line as its own command.
 
     Backslash-newline is a line continuation (joined); newlines inside quotes, ``$( )`` and comment
@@ -717,11 +721,10 @@ def _split_lines(command: str, body: "list[bool] | None" = None) -> "list[str]":
     body line plus the delimiter line comes back as a line of its own (after the line it belongs to),
     so nothing in a body escapes scanning. A delimiter that never appears keeps the rest as normal
     lines (fail closed).
-    ``body`` (optional) receives one flag per returned line, True for heredoc body / delimiter lines.
     ``<<`` inside ``((`` ... ``))`` / ``$((`` ... ``))`` is arithmetic and never starts a heredoc.
     Unbalanced quotes / ``$(`` keep the rest in one chunk, which the caller splits loosely.
     """
-    lines: "list[tuple[str, bool]]" = []
+    lines: "list[str]" = []
     deferred: "list[str]" = []
     arith = 0
     buf: "list[str]" = []
@@ -804,20 +807,17 @@ def _split_lines(command: str, body: "list[bool] | None" = None) -> "list[str]":
             if "$(" in stack:
                 buf.append("\n")
             else:
-                lines.append(("".join(buf), False))
-                lines.extend((ln, True) for ln in deferred)
+                lines.append("".join(buf))
+                lines.extend(deferred)
                 buf, deferred = [], []
             i = resume
             continue
         else:
             buf.append(ch)
         i += 1
-    lines.append(("".join(buf), False))
-    lines.extend((ln, True) for ln in deferred)
-    kept = [(ln.rstrip("\r"), flag) for ln, flag in lines if ln.strip()]
-    if body is not None:
-        body.extend(flag for _, flag in kept)
-    return [ln for ln, _ in kept]
+    lines.append("".join(buf))
+    lines.extend(deferred)
+    return [ln.rstrip("\r") for ln in lines if ln.strip()]
 
 
 def _tokenize(line: str) -> "list[tuple[str, bool]]":
@@ -869,28 +869,20 @@ def _tokenize(line: str) -> "list[tuple[str, bool]]":
     return out
 
 
-class _Seg(list):
-    """Words of one command; ``nocd`` marks a segment whose ``cd`` cannot move the tracked cwd (heredoc body line, subshell, pipeline, background job)."""
-
-    nocd = False
-
-
-def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[_Seg]":
+def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list[str]]":
     """Command segments of ``command``: words only, with separators and redirections removed.
 
     An unquoted punctuation token (only ``();<>|&``) with a paren is a separator (``cat <(git add -A)``
     is still scanned); one with ``<`` / ``>`` is a redirection: it and the word after it (target, fd,
     heredoc delimiter, here-string) are dropped, and a ``;`` / ``&&`` / ``||`` in the operator
     (``;>f``) also ends the segment. Quoted punctuation (``-m ';'``) is an ordinary word. A numeric or
-    ``{name}`` word right before it is the fd and is dropped too. Adjacency is lost, so
+    ``{name}`` word right before it is the fd and is dropped too. Adjacency is gone, so
     ``git add 2 >log`` drops a path named ``2`` and ``git commit -m 5 >x file`` can hide ``file``
     (accepted; contrived). ``sink`` collects every plain word, redirect targets included, for the
-    policy-file name check. Each segment carries ``nocd`` (see ``_Seg``).
+    policy-file name check.
     """
-    segments: "list[_Seg]" = [_Seg()]
-    flags: "list[bool]" = []
-    depth, pipe = 0, False
-    for line, is_body in zip(_split_lines(command, flags), flags):
+    segments: "list[list[str]]" = [[]]
+    for line in _split_lines(command):
         try:
             tokens = _tokenize(line)
         except ValueError:
@@ -915,20 +907,15 @@ def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[_Seg
                 if sink is not None:
                     sink.append(tok)
                 segments[-1].append(tok)
-                segments[-1].nocd = segments[-1].nocd or is_body or depth > 0 or pipe
             elif "(" in tok or ")" in tok or ("<" not in tok and ">" not in tok):
-                depth = max(0, depth + tok.count("(") - tok.count(")"))
-                pipe = tok in ("|", "|&")
-                segments[-1].nocd = segments[-1].nocd or tok in ("|", "|&", "&")
-                segments.append(_Seg())
+                segments.append([])
             else:
                 if ";" in tok or "&&" in tok or "||" in tok:
-                    segments.append(_Seg())
+                    segments.append([])
                 elif segments[-1] and _FD_PREFIX.match(segments[-1][-1]):
                     segments[-1].pop()
                 skip = 2 if tok == "<<" and tokens[idx + 1:idx + 2] == [("-", False)] else 1
-        segments.append(_Seg())  # an unquoted newline ends the command
-        pipe = False
+        segments.append([])  # an unquoted newline ends the command
     return [seg for seg in segments if seg]
 
 
@@ -1089,6 +1076,12 @@ def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "
         return None
     if sub not in ("add", "stage"):
         return None
+    if chain is not None:
+        if re.search(r"[$`*?\[]|^~", chain):
+            return ("unresolved", f"git -C {chain}: cannot tell which directory this stages from; run git from the workdir with explicit paths")
+        rel = relpath(here, ctx.targets[0].root)
+        if rel == ".." or rel.startswith("../") or os.path.isabs(rel):
+            return ("unresolved", f"git -C {chain}: outside the repo; set the terminal workdir to the repo and use explicit paths")
     paths, opts_done, force = [], False, False
     for tok in args[1:]:
         if not opts_done and tok == "--":
@@ -1140,13 +1133,30 @@ def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "
     return None
 
 
-def _stages(seg: "list[str]") -> bool:
-    """Segment that runs ``git add`` / ``git stage`` (directly, or inside ``bash -c`` / ``eval`` text)."""
+_CD_WORDS = ("cd", "pushd", "popd")
+_STAGING_SUBS = ("add", "stage", "commit", "update-index")
+_CD_WITH_GIT = ("cd-with-git", "don't combine cd/pushd/popd with git staging in one call; "
+                "set the terminal workdir instead and run git in a separate call")
+
+
+def _runs_shell(seg: "list[str]") -> bool:
+    return any(os.path.basename(tok).lower() in _SHELLS + ("eval",) for tok in seg)
+
+
+def _runs_staging(seg: "list[str]") -> bool:
+    """Segment that runs a git staging / commit command (directly, or inside ``bash -c`` / ``eval`` text)."""
     parsed = _git_args_of(seg)
     if parsed is not None:
-        return bool(parsed[0]) and parsed[0][0] in ("add", "stage")
-    shell = os.path.basename(seg[0]).lower() in _SHELLS + ("eval",)
-    return shell and re.search(r"\bgit\b.*\b(add|stage)\b", " ".join(seg)) is not None
+        return bool(parsed[0]) and parsed[0][0] in _STAGING_SUBS
+    return _runs_shell(seg) and re.search(r"\bgit\b.*\b(add|stage|commit|update-index)\b", " ".join(seg)) is not None
+
+
+def _shell_text_changes_dir(seg: "list[str]") -> bool:
+    """``cd`` word in the text a shell / eval re-parses; quoting is ignored (fail closed)."""
+    if not _runs_shell(seg):
+        return False
+    text = re.sub(r"[\\'\"]", "", " ".join(seg))
+    return any(word in _CD_WORDS for word in re.split(r"[\s;&|(){}<>`$=]+", text))
 
 
 def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
@@ -1165,25 +1175,13 @@ def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
     hit = _policy_token_hit(words)
     if hit:
         return hit
-    root = ctx.targets[0].root
-    lost = False
     for seg in segs:
-        if os.path.basename(seg[0]) == "cd":
-            if not seg.nocd:
-                tgt = seg[1] if len(seg) > 1 else "~"
-                new = None if tgt.startswith(("-", "~")) or "$" in tgt or "`" in tgt else \
-                    os.path.normpath(tgt if os.path.isabs(tgt) else os.path.join(cwd, tgt))
-                rel = relpath(new, root) if new else ".."
-                if rel == ".." or rel.startswith("../") or os.path.isabs(rel):
-                    lost = True
-                else:
-                    cwd, lost = new, lost and not os.path.isabs(tgt)
-            continue
-        if lost and _stages(seg):
-            return ("unresolved", "git add after a cd outside the repo or to an unknown directory: run git commands from inside the repo with workdir")
         hit = _terminal_git(ctx, seg, cwd)
         if hit:
             return hit
+    if any(_runs_staging(seg) for seg in segs):
+        if any(word.lstrip("$") in _CD_WORDS for word in words) or any(_shell_text_changes_dir(seg) for seg in segs):
+            return _CD_WITH_GIT
     return None
 
 
