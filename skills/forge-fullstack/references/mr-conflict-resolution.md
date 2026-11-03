@@ -1,0 +1,19 @@
+# Open MR shows merge conflicts / branch behind target
+
+Use when the human reports the forge host (GitLab) blocking an open MR: "merge conflicts", "N commits behind".
+
+## Merge, do not rebase
+
+The PO reviews `git diff <sha they graded> <new head>`. A rebase rewrites those commits and breaks that diff; a merge of `origin/main` keeps them. Rebase only when the human or PO asks for it (see the rebase bullet in SKILL.md).
+
+## Steps
+
+1. `git fetch origin`, then create a throwaway worktree on the ticket branch by ABSOLUTE path (`git worktree add <repo>/.worktrees/<ticket>-merge <ticket-branch>`). The base checkout is usually on `main` with the human's dirty files; never switch it.
+2. `git merge origin/main --no-commit --no-ff`, then `git status --short | grep -E '^(UU|AA|DU|UD)'` to list conflicted files. Usually one or two.
+3. Find what each side changed before editing: `git diff <merge-base> origin/main -- <file>` and `git diff <graded sha> <branch head> -- <file>`. Resolve by intent, keep both sides' edits.
+4. Commit the merge, then run the repo's full verify (install, typecheck, lint, all package tests, build) in that worktree: main also brings engine/package changes that can break the branch even when the conflict was one doc file. Retry `next build` once on the known security-notice gate.
+5. Push (plain push, fast-forward) after the human has approved pushing this branch; report the new head, the files conflicted, and the verify counts. Tell the human the cleanup of the temp worktree is pending their OK.
+
+## Conflict inside a huge one-line file (HTML wireframes, minified data)
+
+Line-based merge sees the whole file as one line, so both sides conflict. Merge at word level instead: for base, ours and theirs, convert to tokens (`text.replace('\n','\x02\n').replace(' ',' \n')`), run `git merge-file -p ours base theirs`, then undo the tokenisation (`.replace(' \n',' ').replace('\x02\n','\n')`). Exit code 0 means no overlapping edit. Then assert with `grep -o -F '<phrase>' file | wc -l` that every phrase added by each side occurs exactly once and no `<<<<<<<` remains.
