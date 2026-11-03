@@ -618,7 +618,10 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 # `python - <<EOF` shelling out; plumbing that stages without `git add` (read-tree, apply --cached,
 # hash-object, plain `update-index <path>`); brace / variable expansion of policy file names;
 # policy-name glob false positives (`ls forge-*`, `rm f*.json` are blocked); a heredoc body that
-# literally contains a blocked command (`cat <<EOF > notes.txt` with a `git add -A` line) is blocked.
+# literally contains a blocked command (`cat <<EOF > notes.txt` with a `git add -A` line) is blocked;
+# a heredoc commit message containing the word cd, and `git commit -m x # comment` with cd in the comment,
+# are over-blocked (fail safe; accepted). `env -C/--chdir` and `git --work-tree/--git-dir` with add/stage
+# are blocked (`unresolved`).
 # ---------------------------------------------------------------------------
 
 _GIT_WRAPPERS = ("env", "command", "sudo", "time", "exec", "nohup", "builtin", "!", "{", "then", "do", "else", "if")
@@ -928,17 +931,25 @@ def _short_has(token: str, letter: str, value_flags: str) -> bool:
     return False
 
 
-def _git_args_of(seg: "list[str]") -> "tuple[list[str], str | None, bool] | None":
-    """(args after ``git`` incl. subcommand, -C chain, config overridden) when the segment runs git, else None."""
+def _prefix_end(seg: "list[str]") -> "tuple[int, bool]":
+    """(index of the first word after env assignments / wrappers and their options, GIT_CONFIG* seen)."""
     i = 0
     override = False
     while i < len(seg):
         tok = seg[i]
-        if _ENV_ASSIGN.match(tok) or tok in _GIT_WRAPPERS or (i > 0 and tok.startswith("-") and seg[i - 1] in ("env", "sudo")):
+        base = os.path.basename(tok.replace(chr(92), "/"))
+        prev = os.path.basename(seg[i - 1].replace(chr(92), "/")) if i else ""
+        if _ENV_ASSIGN.match(tok) or tok in _GIT_WRAPPERS or base in _GIT_WRAPPERS or (i > 0 and tok.startswith("-") and prev in ("env", "sudo")):
             override = override or tok.upper().startswith("GIT_CONFIG")
             i += 1
             continue
         break
+    return i, override
+
+
+def _git_args_of(seg: "list[str]") -> "tuple[list[str], str | None, bool] | None":
+    """(args after ``git`` incl. subcommand, -C chain, config overridden) when the segment runs git, else None."""
+    i, override = _prefix_end(seg)
     if i >= len(seg) or os.path.basename(seg[i].replace(chr(92), "/")).lower() not in ("git", "git.exe"):
         return None
     rest = seg[i + 1:]
@@ -1033,21 +1044,33 @@ def _inner_hit(ctx: Context, text: str, cwd: str, depth: int) -> "tuple[str, str
 def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "tuple[str, str] | None":
     if any(_GIT_CONFIG_ENV.match(tok) for tok in seg):
         return ("git-config-override", "GIT_CONFIG_* can define aliases that hide git add -A; run git without config overrides")
-    if depth < 2 and seg and os.path.basename(seg[0]).lower() in _SHELLS:
-        for k, tok in enumerate(seg[:-1]):
+    head = seg[_prefix_end(seg)[0]:]
+    if depth < 2 and head and os.path.basename(head[0]).lower() in _SHELLS:
+        for k, tok in enumerate(head[:-1]):
             if tok.startswith("-") and not tok.startswith("--") and "c" in tok:
-                hit = _inner_hit(ctx, seg[k + 1], cwd, depth)
+                hit = _inner_hit(ctx, head[k + 1], cwd, depth)
                 if hit:
                     return hit
                 break
-    if depth < 2 and seg and os.path.basename(seg[0]).lower() == "eval":
-        hit = _inner_hit(ctx, " ".join(seg[1:]), cwd, depth)
+    if depth < 2 and head and os.path.basename(head[0]).lower() == "eval":
+        hit = _inner_hit(ctx, " ".join(head[1:]), cwd, depth)
         if hit:
             return hit
+    for k, tok in enumerate(seg[:-1]):
+        nxt = seg[k + 1]
+        if os.path.basename(tok).lower() == "env" and (nxt.startswith("-C") or nxt.startswith("--chdir")):
+            tail = seg[k + 2:] if nxt.startswith("--chdir=") or (nxt.startswith("-C") and len(nxt) > 2) else seg[k + 3:]
+            sub_args = (_git_args_of(tail) or ([],))[0]
+            if sub_args and sub_args[0] in ("add", "stage"):
+                return ("unresolved", "env -C/--chdir before git add: cannot tell which directory this stages from; set the terminal workdir instead")
     parsed = _git_args_of(seg)
     if parsed is None:
         return None
     args, chain, override = parsed
+    if args and args[0] in ("add", "stage"):
+        gi = _prefix_end(seg)[0] + 1
+        if any(g.startswith(("--work-tree", "--git-dir")) for g in seg[gi:len(seg) - len(args)]):
+            return ("unresolved", "git --work-tree/--git-dir with add: cannot tell which tree this stages from; set the terminal workdir instead")
     if override:
         return ("git-config-override", "git -c / --config-env / GIT_CONFIG_* can define aliases that hide git add -A; run git without config overrides")
     if not args:

@@ -1055,6 +1055,21 @@ class GitStagingTests(unittest.TestCase):
     def run_cmd(self, command, workdir=None):
         return self.guard.check("terminal", {"command": command, "workdir": workdir or self.repo}, "t")
 
+    def test_wrapped_shell_and_dir_redirects(self):
+        for cmd in ("env bash -c 'git add -A'", "/usr/bin/env bash -c 'git add -A'", "X=1 bash -c 'git add -A'",
+                    "nohup bash -c 'git add -A'", "command bash -c 'git add -A'", "time bash -c 'git add -A'",
+                    "exec bash -c 'git add -A'", "sudo sh -c 'git add .'", "env sh -c 'git add .'",
+                    "env eval 'git add -A'", "env -C sub git add ../.env", "env --chdir=sub git add x.py",
+                    "git --work-tree=sub add ../.env", "git --work-tree sub add x.py", "git --git-dir=.git add x.py"):
+            with self.subTest(cmd):
+                self.assertIsNotNone(self.run_cmd(cmd), cmd)
+        self.assertEqual(self.run_cmd("env -C sub git add x.py")[0], "unresolved")
+        self.assertEqual(self.run_cmd("git --work-tree=sub add x.py")[0], "unresolved")
+        for cmd in ("env bash -c 'npm test'", "env FOO=1 git add src/a.py", "nohup npm run build &", "git --no-pager log",
+                    "env -C sub npm test", "git add src/a.py && git commit -m x"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), cmd)
+
     def test_magic_pathspecs_blocked(self):
         for cmd in ("git add ':!nothing'", "git add :/.env", "git add ':(exclude)x' src/a.py", "git add ':(glob)**/.env'",
                     "git commit -m x ':!nothing'", "git add -- ':/config'", "git stage :/.env"):
