@@ -597,8 +597,12 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 # Terminal rules (S2c): only git staging/commit-all, protected `git add`, and guard config
 # (also applied to the stdin text of `process` write/submit).
 # Everything else in a terminal command is out of scope on purpose (no rm/mv/redirect parsing).
-# Text inside a quoted string is NOT executed by us: `echo git add -A` is allowed, but
-# `bash -c "git add -A"` and `eval ...` are looked into. Unbalanced quotes fall back to whitespace splitting.
+# Coarse token scan, no shell emulation: EVERY token of a segment is checked, so wrappers (`sudo -u x`,
+# `env -u X`, `timeout 5`, `nice`, ...) never matter. A token whose basename is `git` starts a git command;
+# a shell / `eval` token is followed into its `-c` text (`env -S` text is re-split); words after
+# `echo` are scanned too (`echo git add -A` is over-blocked on purpose). A single quoted token
+# (`git commit -m "git add -A later"`, `echo 'git add -A'`) is data and is allowed.
+# Unbalanced quotes fall back to whitespace splitting.
 #
 # Heredoc bodies are never dropped: they are only cut out of the line they belong to (so their quotes
 # cannot unbalance it) and every body line, delimiter line included, is scanned as a command line of
@@ -620,13 +624,18 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 # policy-name glob false positives (`ls forge-*`, `rm f*.json` are blocked); a heredoc body that
 # literally contains a blocked command (`cat <<EOF > notes.txt` with a `git add -A` line) is blocked;
 # a heredoc commit message containing the word cd, and `git commit -m x # comment` with cd in the comment,
-# are over-blocked (fail safe; accepted). `env -C/--chdir` and `git --work-tree/--git-dir` with add/stage
-# are blocked (`unresolved`).
+# are over-blocked (fail safe; accepted). Directory redirects with add/stage are blocked (`unresolved`): a
+# `-C` / `--chdir` before git in a segment with `env`, any GIT_WORK_TREE / GIT_DIR / GIT_INDEX_FILE /
+# GIT_COMMON_DIR word (assignment, env argument, export) in a call that stages, and `git --work-tree/--git-dir`.
+# Shell text nested deeper than two levels, or `-c` without text, is `unresolved` when the segment mentions git.
 # ---------------------------------------------------------------------------
 
-_GIT_WRAPPERS = ("env", "command", "sudo", "time", "exec", "nohup", "builtin", "!", "{", "then", "do", "else", "if")
 _SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
-_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_SPLIT = re.compile(r"^(?:-[^-]*S|--split-string=?)")
+_ENV_CHDIR = re.compile(r"^(?:-[A-Za-z]*C|--chdir)")
+_GIT_DIR_ENV = re.compile(r"^(?:GIT_WORK_TREE|GIT_DIR|GIT_INDEX_FILE|GIT_COMMON_DIR)(?:=|$)")
+_DIR_REDIRECT = ("unresolved", "directory redirect (env -C/--chdir, GIT_WORK_TREE/GIT_DIR/GIT_INDEX_FILE/GIT_COMMON_DIR) with git add: "
+                 "cannot tell which tree this stages from; set the terminal workdir instead and don't redirect git dirs")
 _COMMIT_VALUE_SHORT = "mFCct"
 _COMMIT_VALUE_LONG = ("--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author", "--date",
                       "--cleanup", "--fixup", "--squash", "--trailer")
@@ -931,29 +940,16 @@ def _short_has(token: str, letter: str, value_flags: str) -> bool:
     return False
 
 
-def _prefix_end(seg: "list[str]") -> "tuple[int, bool]":
-    """(index of the first word after env assignments / wrappers and their options, GIT_CONFIG* seen)."""
-    i = 0
-    override = False
-    while i < len(seg):
-        tok = seg[i]
-        base = os.path.basename(tok.replace(chr(92), "/"))
-        prev = os.path.basename(seg[i - 1].replace(chr(92), "/")) if i else ""
-        if _ENV_ASSIGN.match(tok) or tok in _GIT_WRAPPERS or base in _GIT_WRAPPERS or (i > 0 and tok.startswith("-") and prev in ("env", "sudo")):
-            override = override or tok.upper().startswith("GIT_CONFIG")
-            i += 1
-            continue
-        break
-    return i, override
+def _word(tok: str) -> str:
+    base = os.path.basename(tok.replace(chr(92), "/")).lower()
+    return base[:-4] if base.endswith(".exe") else base
 
 
-def _git_args_of(seg: "list[str]") -> "tuple[list[str], str | None, bool] | None":
-    """(args after ``git`` incl. subcommand, -C chain, config overridden) when the segment runs git, else None."""
-    i, override = _prefix_end(seg)
-    if i >= len(seg) or os.path.basename(seg[i].replace(chr(92), "/")).lower() not in ("git", "git.exe"):
-        return None
+def _git_args_at(seg: "list[str]", i: int) -> "tuple[list[str], str | None, bool]":
+    """(args after the ``git`` token ``seg[i]`` incl. subcommand, -C chain, config overridden)."""
     rest = seg[i + 1:]
     chain = None
+    override = False
     j = 0
     while j < len(rest) and rest[j].startswith("-"):
         opt = rest[j]
@@ -1035,41 +1031,62 @@ def _inner_hit(ctx: Context, text: str, cwd: str, depth: int) -> "tuple[str, str
     """Rules for command text that a shell / eval re-parses (``bash -c TEXT``, ``eval TEXT``)."""
     words: "list[str]" = []
     segs = _split_segments(text, words)
-    hit = _policy_token_hit(words)
+    hit = _policy_token_hit(words) or _dir_env_hit(segs)
     for inner in segs:
         hit = hit or _terminal_git(ctx, inner, cwd, depth + 1)
     return hit
 
 
+def _dir_env_hit(segs: "list[list[str]]") -> "tuple[str, str] | None":
+    """GIT_WORK_TREE / GIT_DIR / ... anywhere in a call that stages with add / stage."""
+    if any(_GIT_DIR_ENV.match(tok) for seg in segs for tok in seg) and any(_runs_staging(seg, ("add", "stage"), ("env",)) for seg in segs):
+        return _DIR_REDIRECT
+    return None
+
+
+def _shell_hit(ctx: Context, seg: "list[str]", k: int, cwd: str, depth: int) -> "tuple[str, str] | None":
+    """``seg[k]`` is a shell / eval / env: re-parse the text it runs (``-c TEXT``, eval words, ``env -S`` string)."""
+    word, rest, text = _word(seg[k]), seg[k + 1:], None
+    if word == "env":
+        n = next((n for n, tok in enumerate(rest) if _ENV_SPLIT.match(tok)), None)
+        if n is not None:
+            text = " ".join([_ENV_SPLIT.sub("", rest[n], 1)] + rest[n + 1:])
+    elif word == "eval":
+        text = " ".join(rest)
+    elif word in _SHELLS:
+        n = next((n for n, tok in enumerate(rest) if tok.startswith("-") and not tok.startswith("--") and "c" in tok), None)
+        if n is not None:
+            text = next((tok for tok in rest[n + 1:] if tok != "--"), "")
+    if text is None:
+        return None
+    if depth >= 2 or not text.strip():
+        if any("git" in tok.lower() for tok in seg):
+            return ("unresolved", f"{seg[k]}: cannot read the command text it runs (nested too deep or missing); run git directly with explicit paths")
+        return None
+    return _inner_hit(ctx, text, cwd, depth)
+
+
 def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "tuple[str, str] | None":
     if any(_GIT_CONFIG_ENV.match(tok) for tok in seg):
         return ("git-config-override", "GIT_CONFIG_* can define aliases that hide git add -A; run git without config overrides")
-    head = seg[_prefix_end(seg)[0]:]
-    if depth < 2 and head and os.path.basename(head[0]).lower() in _SHELLS:
-        for k, tok in enumerate(head[:-1]):
-            if tok.startswith("-") and not tok.startswith("--") and "c" in tok:
-                hit = _inner_hit(ctx, head[k + 1], cwd, depth)
-                if hit:
-                    return hit
-                break
-    if depth < 2 and head and os.path.basename(head[0]).lower() == "eval":
-        hit = _inner_hit(ctx, " ".join(head[1:]), cwd, depth)
+    for k in range(len(seg)):
+        hit = _shell_hit(ctx, seg, k, cwd, depth)
         if hit:
             return hit
-    for k, tok in enumerate(seg[:-1]):
-        nxt = seg[k + 1]
-        if os.path.basename(tok).lower() == "env" and (nxt.startswith("-C") or nxt.startswith("--chdir")):
-            tail = seg[k + 2:] if nxt.startswith("--chdir=") or (nxt.startswith("-C") and len(nxt) > 2) else seg[k + 3:]
-            sub_args = (_git_args_of(tail) or ([],))[0]
-            if sub_args and sub_args[0] in ("add", "stage"):
-                return ("unresolved", "env -C/--chdir before git add: cannot tell which directory this stages from; set the terminal workdir instead")
-    parsed = _git_args_of(seg)
-    if parsed is None:
-        return None
-    args, chain, override = parsed
+    for i, tok in enumerate(seg):
+        if _word(tok) == "git":
+            hit = _git_hit(ctx, seg, i, cwd)
+            if hit:
+                return hit
+    return None
+
+
+def _git_hit(ctx: Context, seg: "list[str]", i: int, cwd: str) -> "tuple[str, str] | None":
+    args, chain, override = _git_args_at(seg, i)
     if args and args[0] in ("add", "stage"):
-        gi = _prefix_end(seg)[0] + 1
-        if any(g.startswith(("--work-tree", "--git-dir")) for g in seg[gi:len(seg) - len(args)]):
+        if any(_word(tok) == "env" for tok in seg[:i]) and any(_ENV_CHDIR.match(tok) for tok in seg[:i]):
+            return _DIR_REDIRECT
+        if any(g.startswith(("--work-tree", "--git-dir")) for g in seg[i + 1:len(seg) - len(args)]):
             return ("unresolved", "git --work-tree/--git-dir with add: cannot tell which tree this stages from; set the terminal workdir instead")
     if override:
         return ("git-config-override", "git -c / --config-env / GIT_CONFIG_* can define aliases that hide git add -A; run git without config overrides")
@@ -1162,16 +1179,18 @@ _CD_WITH_GIT = ("cd-with-git", "don't combine cd/pushd/popd with git staging in 
                 "set the terminal workdir instead and run git in a separate call")
 
 
-def _runs_shell(seg: "list[str]") -> bool:
-    return any(os.path.basename(tok).lower() in _SHELLS + ("eval",) for tok in seg)
+def _runs_shell(seg: "list[str]", extra: "tuple[str, ...]" = ()) -> bool:
+    return any(_word(tok) in _SHELLS + ("eval",) + extra for tok in seg)
 
 
-def _runs_staging(seg: "list[str]") -> bool:
+def _runs_staging(seg: "list[str]", subs: "tuple[str, ...]" = _STAGING_SUBS, extra: "tuple[str, ...]" = ()) -> bool:
     """Segment that runs a git staging / commit command (directly, or inside ``bash -c`` / ``eval`` text)."""
-    parsed = _git_args_of(seg)
-    if parsed is not None:
-        return bool(parsed[0]) and parsed[0][0] in _STAGING_SUBS
-    return _runs_shell(seg) and re.search(r"\bgit\b.*\b(add|stage|commit|update-index)\b", " ".join(seg)) is not None
+    for i, tok in enumerate(seg):
+        if _word(tok) == "git":
+            args = _git_args_at(seg, i)[0]
+            if args and args[0] in subs:
+                return True
+    return _runs_shell(seg, extra) and re.search(r"\bgit\b.*\b(" + "|".join(subs) + r")\b", " ".join(seg)) is not None
 
 
 def _shell_text_changes_dir(seg: "list[str]") -> bool:
@@ -1195,7 +1214,7 @@ def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
     cwd = ctx.targets[0].path
     words: "list[str]" = []
     segs = _split_segments(command, words)
-    hit = _policy_token_hit(words)
+    hit = _policy_token_hit(words) or _dir_env_hit(segs)
     if hit:
         return hit
     for seg in segs:

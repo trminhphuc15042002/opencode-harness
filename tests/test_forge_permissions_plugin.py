@@ -963,7 +963,7 @@ class TerminalRuleTests(unittest.TestCase):
 
     def test_allowed(self):
         for cmd in ("git add src/a.py", "git add .env.example", "git status", 'git commit -m "add all files"',
-                    "npm test", "git commit -m x", "git commit -m -a", "git commit -ma", "echo git add -A",
+                    "npm test", "git commit -m x", "git commit -m -a", "git commit -ma", "echo 'git add -A'",
                     "git add .github/workflows/ci.yml", "git add sub/.gitignore", "cat .env.example", "git log --all"):
             with self.subTest(cmd):
                 self.assertIsNone(self.run_cmd(cmd), cmd)
@@ -1070,6 +1070,40 @@ class GitStagingTests(unittest.TestCase):
             with self.subTest(cmd):
                 self.assertIsNone(self.run_cmd(cmd), cmd)
 
+    def test_token_scan_finds_git_and_shells_behind_any_wrapper(self):
+        for cmd in ("sudo -u x git add -A", "env -u FOO git add -A", "time -p git add -A", "nice git add -A",
+                    "timeout 5 git add -A", "ionice -c3 git add .", "sudo -u x bash -c 'git add -A'",
+                    "env -u FOO bash -c 'git add -A'", "env -S 'bash -c' 'git add -A'", "timeout 5 bash -c 'git add -A'",
+                    "bash -c -- 'git add -A'", "bash -lc 'git add -A'", "timeout 5 git add .env", "echo git add -A",
+                    "timeout 5 eval 'git add -A'", "bash -c \"bash -c \\\"bash -c 'git add -A'\\\"\"",
+                    "echo git -c x=y status"):
+            with self.subTest(cmd):
+                self.assertIsNotNone(self.run_cmd(cmd), cmd)
+        self.assertEqual(self.run_cmd("timeout 5 git add .env")[0], "protected-path")
+        self.assertEqual(self.run_cmd("FOO=git bash -c")[0], "unresolved")
+        for cmd in ("timeout 60 npm test", "nice -n 10 make", "sudo -u x npm test", "env -i PATH=/usr/bin npm test",
+                    "env -C sub npm test", "bash -c 'npm test'", "timeout 5 git status", "time git log -1",
+                    "git add src/a.py && git commit -m x", 'git commit -m "git add -A later"', "bash script.sh",
+                    "sudo -u x bash -c 'npm test'", "env -S 'bash -c' 'npm test'"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), cmd)
+
+    def test_token_scan_dir_redirects_with_add_fail_closed(self):
+        for cmd in ("env -i -C . git add .env", "env FOO=1 -C sub git add ../.env", "env -iC sub git add x.py",
+                    "GIT_WORK_TREE=sub git add ../.env", "env GIT_WORK_TREE=sub git add x.py", "GIT_DIR=.git git add x.py",
+                    "export GIT_WORK_TREE=sub; git add x.py", "export GIT_DIR=.git\ngit stage x.py",
+                    "GIT_INDEX_FILE=/tmp/i git add x.py", "export GIT_COMMON_DIR=x; bash -c 'git add x.py'",
+                    "bash -c 'GIT_DIR=.git git add x.py'", "env -S 'env -C sub git add x.py'"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertEqual(hit[0], "unresolved", cmd)
+                self.assertIn("workdir", hit[1])
+        for cmd in ("GIT_DIR=.git git status", "export GIT_WORK_TREE=sub; git log -1", "env -C sub git status",
+                    "env GIT_PAGER=cat git add src/a.py", "git -C sub status"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), cmd)
+
     def test_magic_pathspecs_blocked(self):
         for cmd in ("git add ':!nothing'", "git add :/.env", "git add ':(exclude)x' src/a.py", "git add ':(glob)**/.env'",
                     "git commit -m x ':!nothing'", "git add -- ':/config'", "git stage :/.env"):
@@ -1116,7 +1150,7 @@ class GitStagingTests(unittest.TestCase):
                 self.assertIsNotNone(hit, cmd)
                 self.assertEqual(hit[0], "git-config-override")
         self.assertIsNone(self.run_cmd("git commit -c HEAD"))
-        self.assertIsNone(self.run_cmd("echo git -c x=y status"))
+        self.assertIsNone(self.run_cmd("echo 'git -c x=y status'"))
 
     def test_glob_expanding_to_protected_files_blocked(self):
         for cmd in ("git add '*'", "git add config", "git add config/", "git add 'config/*'", "git add \"*\"", "git add src '*'",
