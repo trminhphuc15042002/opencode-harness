@@ -1570,6 +1570,44 @@ class DiffScanCliTests(unittest.TestCase):
         res = self.scan(cwd=tempfile.gettempdir())
         self.assertEqual((res.returncode, res.stdout.strip()), (0, "GUARD_PASS"), res.stderr)
 
+    def test_scope_flags_outside_path(self):
+        self.put("docs/x.md", "hi\n")
+        self.commit("c")
+        res = self.scan("--scope", "src/**")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("out-of-scope docs/x.md:0 outside --scope", res.stdout)
+
+    def test_scope_passes_inside_path(self):
+        self.put("src/a.py", "x = 1\n")
+        self.commit("c")
+        res = self.scan("--scope", "src/**")
+        self.assertEqual((res.returncode, res.stdout.strip()), (0, "GUARD_PASS"), res.stderr)
+
+    def test_scope_rename_checks_both_paths(self):
+        self.put("src/a.py", "x = 1\n")
+        base = self.commit("add")
+        os.makedirs(os.path.join(self.repo, "lib"))
+        _git(self.repo, "mv", "src/a.py", "lib/a.py")
+        self.commit("mv")
+        res = self.scan("--scope", "src/**", base=base)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("out-of-scope lib/a.py:0", res.stdout)
+
+    def test_scope_basename_glob_matches_deep_and_help_documents(self):
+        self.put("docs/deep/x.md", "hi\n")
+        self.commit("c")
+        res = self.scan("--scope", "*.md")
+        self.assertEqual((res.returncode, res.stdout.strip()), (0, "GUARD_PASS"), res.stderr)
+        helped = subprocess.run([sys.executable, str(PLUGIN_DIR / "guard.py"), "--help"], capture_output=True, text=True)
+        self.assertIn("basename", helped.stdout)
+
+    def test_two_scope_globs_both_honoured(self):
+        self.put("src/a.py", "x = 1\n")
+        self.put("docs/x.md", "hi\n")
+        self.commit("c")
+        self.assertEqual(self.scan("--scope", "src/**", "--scope", "docs/**").returncode, 0)
+        self.assertEqual(self.scan("--scope", "src/**").returncode, 1)
+
     def test_env_file_blocked(self):
         self.put(".env", "A=1\n")
         self.commit("c")

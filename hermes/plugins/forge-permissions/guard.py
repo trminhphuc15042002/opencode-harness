@@ -1323,7 +1323,7 @@ def _marker_line(added: "list[tuple[int, str]]") -> int:
     return 0
 
 
-def scan_diff(repo: str, baseline: str, head: str, allow=()) -> "list[tuple[str, str, int, str]]":
+def scan_diff(repo: str, baseline: str, head: str, allow=(), scope=()) -> "list[tuple[str, str, int, str]]":
     """Findings ``(rule, path, line, message)`` for baseline..head. Raises _CliError on git trouble."""
     if not os.path.isdir(repo):
         raise _CliError(f"{repo}: not a directory")
@@ -1338,6 +1338,7 @@ def scan_diff(repo: str, baseline: str, head: str, allow=()) -> "list[tuple[str,
     diff = _parse_diff(_git(repo, "diff", "-U0", "-M", "--no-color", "--text", "--no-ext-diff", "--no-textconv",
                             "--src-prefix=a/", "--dst-prefix=b/", base_sha, head_sha).decode("utf-8", "replace"))
     allowed = {_norm_rel(a) for a in allow}
+    scope_globs = [_normalize_glob(g) for g in scope]  # glob rule: no '/' -> basename match anywhere; '**' recursive
     findings: "list[tuple[str, str, int, str]]" = []
     user: "list[str]" = []
     if _git(repo, "ls-tree", head_sha, "--", GUARD_CONFIG).strip():
@@ -1348,6 +1349,8 @@ def scan_diff(repo: str, baseline: str, head: str, allow=()) -> "list[tuple[str,
     for st, old, new in status:
         for path in dict.fromkeys((old, new)):
             norm = _norm_rel(path)
+            if scope_globs and not _matches_any(scope_globs, norm):
+                findings.append(("out-of-scope", path, 0, "outside --scope"))
             glob = _matches_any(NEVER_ALLOWED, norm)
             if glob:
                 findings.append(("protected-path", path, 0, f"protected by Forge ({glob}); cannot be allowed"))
@@ -1393,11 +1396,15 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--repo", required=True, help="absolute path of the repository / worktree")
     parser.add_argument("--allow", action="append", default=[], metavar="RELPATH",
                         help="path the brief allows (skips protected-path and test-weakening; repeatable)")
+    parser.add_argument("--scope", action="append", default=[], metavar="GLOB",
+                        help="allowed path glob (repeatable); any changed path (incl. both sides of a rename) "
+                             "matching none is out-of-scope. A glob without '/' matches the basename anywhere; "
+                             "'**' is recursive")
     parser.add_argument("baseline")
     parser.add_argument("head")
     ns = parser.parse_args(argv)
     try:
-        findings = scan_diff(ns.repo, ns.baseline, ns.head, ns.allow)
+        findings = scan_diff(ns.repo, ns.baseline, ns.head, ns.allow, scope=ns.scope)
     except _CliError as exc:
         print(f"guard: {exc}", file=sys.stderr)
         return 2
