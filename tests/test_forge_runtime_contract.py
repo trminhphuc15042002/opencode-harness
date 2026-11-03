@@ -144,5 +144,47 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn(marker, forge)
 
 
+    def test_sdlc_upgrade_contract(self):
+        import json
+        import re
+
+        forge = read("agents/forge.md")
+        for marker in ["Assumptions", "bash scripts/check.sh", "[ask]", "drive_by"]:
+            with self.subTest(file="forge", marker=marker):
+                self.assertIn(marker, forge)
+        arbiter = read("agents/arbiter.md")
+        for marker in [
+            "E:/config_harmess/hermes/plugins/forge-permissions/guard.py --repo",
+            "git show <baseline>:scripts/check.sh",
+            "drive_by",
+        ]:
+            with self.subTest(file="arbiter", marker=marker):
+                self.assertIn(marker, arbiter)
+        self.assertIsNone(
+            re.search(r"(^|[^:/])hermes/plugins/forge-permissions/guard.py", arbiter, re.M)
+        )
+        adapter = read("hermes/adapter-forge.md")
+        match = re.search(r"- `arbiter`: `(\{.*\})`", adapter)
+        self.assertIsNotNone(match)
+        schema = json.loads(match.group(1))
+        self.assertIn("drive_by", schema["properties"])
+        for worker in ["worker-low", "worker-medium", "worker-high"]:
+            with self.subTest(worker=worker):
+                self.assertIn("drive_by", read(f"agents/{worker}.md"))
+        self.assertNotIn("unless small, default-off", read("skills/worker-dispatch/SKILL.md"))
+        for path in [
+            "agents/brainstorm.md",
+            "agents/brainstorm-low.md",
+            "agents/plan-review.md",
+            "templates/task-brief.md",
+        ]:
+            with self.subTest(path=path):
+                self.assertIn("Assumptions", read(path))
+        self.assertTrue((ROOT / "templates/check.sh").is_file())
+        self.assertTrue((ROOT / "scripts/check.sh").is_file())
+        self.assertNotIn("git add -A`)", read("hermes/overrides/_worker.md").split("blocked")[0])
+        self.assertNotIn("(`git add -A &&", read("hermes/overrides/_worker.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

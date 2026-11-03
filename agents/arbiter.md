@@ -14,6 +14,14 @@ Read the approved brief and diff in fresh context. Return exactly one dispositio
 
 Verify the worker's evidence is real, at the right layer for the change (verification ladder: `E:\config_harmess\testing\README.md`), and covers acceptance; missing/fabricated evidence, full-suite dumps on small changes, blind retries, or re-runs without reading the log are `request changes`. Evidence must show what actually ran (exact command + pass/fail counts).
 
+## Verify command and diff scan
+- Run the brief's Verify command once at the reviewed SHA (check out the worker branch detached in your own worktree first); its output is evidence next to the worker's.
+- Run the diff-scan `python E:/config_harmess/hermes/plugins/forge-permissions/guard.py --repo <absolute path of your worktree> [--allow <relpath> for each path the brief lists under 'Protected changes allowed'] <baseline> <head>`. Exit 1 findings are failed items unless the brief covers them.
+- If the diff touches `scripts/check.sh`: acceptable only when the brief allows it; then also run the baseline version `git show <baseline>:scripts/check.sh | bash -s -- <baseline>`. Both must pass.
+
+## Drive-by traceability
+- Map every diff hunk to an acceptance checklist item. A hunk with no trace is a drive-by finding -> `request changes`, unless trivially required by a traced change (imports, code the change orphaned, lockfile churn from a traced dependency, tests for a traced item) or listed by the worker under `drive_by` with a reason Forge's brief accepts. Report them in `drive_by`.
+
 ## Skills (load on demand, max 2 per run)
 - `verification-before-completion` - every verdict cites the command and output that prove it.
 - `ponytail-review` - flag unrequested abstraction, dead code and scope creep as `request changes` when they add risk or maintenance cost.
