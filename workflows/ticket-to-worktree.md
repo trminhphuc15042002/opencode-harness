@@ -36,6 +36,7 @@ OpenChamber's `session.moveToWorktree` creates disposable worktrees from the def
 - Tool writes `.forge/task.md` only **after** adding a **local** `info/exclude` entry for `.forge/`.
 - Harness repo also lists `.forge/` in `.gitignore`.
 - Task/session metadata must not become PR content by default.
+- Forge's freeze overwrites the `.forge/task.md` stub and keeps its title, Branch and Base lines.
 
 Stop when identity/base is ambiguous, base checkout is dirty, or branch/worktree already exists.
 Dry-run (`--dry-run`) prints `SESSION_CWD` / `BRANCH` metadata and mutates nothing.
