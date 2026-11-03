@@ -1147,6 +1147,144 @@ class GitStagingTests(unittest.TestCase):
         self.assertEqual(self.run_cmd("git add 'd*'")[0], "protected-path")
 
 
+class RedirectHeredocTests(unittest.TestCase):
+    """Routine worker commands (redirects, heredocs, $(...) messages) pass; the same syntax cannot hide git add."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = _make_repo(Path(self._tmp.name), "repo")
+        os.makedirs(os.path.join(self.repo, "sub"))
+        self.guard = _load("forge_guard_redirect_heredoc", PLUGIN_DIR / "guard.py")
+
+    def run_cmd(self, command):
+        return self.guard.check("terminal", {"command": command}, "t", root_fn=lambda t: self.repo)
+
+    def assertAllowed(self, cmds):
+        for cmd in cmds:
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), repr(cmd))
+
+    def assertRule(self, cmds, rule):
+        for cmd in cmds:
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, repr(cmd))
+                self.assertEqual(hit[0], rule, repr(cmd))
+
+    def test_redirections_on_commit_allowed(self):
+        self.assertAllowed(('git commit -m "msg" 2>&1', "git commit -m x > /dev/null", "git commit -m x 2>&1 | tail -5",
+                            "git commit -q -m x >out.log", "git commit -m x </dev/null", "git commit -m x &>/dev/null",
+                            "git commit -m x >>log 2>&1", "git add src/a.py 2>/dev/null", "git commit -m x >&2",
+                            "git commit -m x 2> err.txt", "git commit -m x {fd}>log", "git commit -m x >| log",
+                            "git status 2>&1 | tee out.txt", "git commit -m x > >(cat)"))
+
+    def test_commit_message_from_stdin_allowed(self):
+        self.assertAllowed(('git commit -F - <<<"subj"', "git commit -F - <<'EOF'\nsubj\n\nbody\nEOF",
+                            "git commit -F - <<EOF\nsubj\nEOF\ngit status", "git commit -F - <<-EOF\n\tsubj\n\tEOF",
+                            "git commit -F - <<- 'EOF'\nsubj\nEOF", 'git commit -F - <<"EOF"\nsubj\nEOF',
+                            "git commit -F - <<E\"OF\"\nsubj\nEOF"))
+
+    def test_heredoc_bodies_are_not_commands(self):
+        self.assertAllowed(("cat <<EOF > notes.txt\ngit add -A\nEOF", "cat <<'EOF' >n.md\nDon't\ngit commit -am x\nEOF\ngit status",
+                            "cat <<A <<'B'\ngit add -A\nA\ngit add .\nB\ngit status",
+                            "cat <<EOF\r\ngit add -A\r\nEOF\r\ngit status", "cat <<EOF\ngit add -A\nEOF",
+                            "cat <<-EOF\n\tgit add -A\n\tEOF\ngit status", "cat <<EOF 2>&1\ngit add -A\nEOF"))
+
+    def test_command_substitution_heredoc_message_allowed(self):
+        self.assertAllowed(('git commit -m "$(cat <<\'EOF\'\nfix: don\'t break "q\nEOF\n)"',
+                            'git commit -m "$(cat <<\'EOF\'\nsubj\n\nbody\nEOF\n)"',
+                            'git commit -m "$(cat <<EOF\nsubj\nEOF\n)" 2>&1',
+                            'git commit -m "$(cat <<\'EOF\'\ngit add -A\nEOF\n)"\ngit status'))
+
+    def test_arithmetic_shift_is_not_a_heredoc(self):
+        self.assertAllowed(("echo $((1<<2))\ngit status", "echo $((1 << 2))\ngit log"))
+
+    def test_git_config_reads_and_plain_keys_allowed(self):
+        self.assertAllowed(("git config --get alias.co", "git config user.name x", "git config --list", "git config -l",
+                            "git config --get-regexp 'alias.*'", "git update-index --refresh", "eval echo hi",
+                            "ls *.json", "export FOO=1"))
+
+    def test_leading_redirect_cannot_hide_git_add(self):
+        self.assertRule((">/dev/null git add -A", "2>&1 git add -A", "</dev/null git commit -am x", "true;>f git add -A",
+                         "cat <(git add -A)", "git add -A 2>&1", "git commit -m x 2>&1 -a", "echo hi >f && git add -A",
+                         ">f git add .", "2>&1 git commit -a -m x", "echo x > ; git add -A", "cat > >(git add -A)"),
+                        "git-add-all")
+
+    def test_redirect_does_not_hide_other_rules(self):
+        self.assertRule(("git add .env >/dev/null", "2>&1 git add scripts/check.sh"), "protected-path")
+        self.assertRule(("git commit -m x >log src/a.py", "git commit -m x 2>&1 src"), "git-commit-paths")
+
+    def test_heredoc_body_quotes_cannot_hide_later_commands(self):
+        self.assertRule(("cat > n.md <<'EOF'\nDon't\nEOF\ngit add -A\n# that's it",
+                         'cat <<EOF\n"\nEOF\ngit add -A\necho "',
+                         'git commit -m "$(cat <<\'EOF\'\nsubj "q\nEOF\n)"\ngit add -A',
+                         "cat <<-EOF\n\tx\n\tEOF\ngit add -A", "cat <<A <<B\nx\nA\ny\nB\ngit add -A",
+                         "cat <<A <<'B'\nx\nA\nDon't\nB\ngit add -A"), "git-add-all")
+
+    def test_unterminated_or_misdetected_heredoc_fails_closed(self):
+        self.assertRule(("cat <<EOF\ngit add -A", "cat <<EOF\nx\nEOFX\ngit add -A", "cat <<EOF\nx\n EOF\ngit add -A",
+                         "cat <<EOF\nx\nEOF \ngit add -A", "cat <<EOF\nx\nEOF\ngit add -A\ncat <<B\ngit add .",
+                         "cat <<A <<B\nx\nA\ngit add -A", "echo $((1<<2))\ngit add -A"), "git-add-all")
+
+    def test_heredoc_feeding_a_shell_keeps_body_as_commands(self):
+        self.assertRule(("bash <<EOF\ngit add -A\nEOF", "cat <<EOF | sh\ngit add -A\nEOF", "sh <<'EOF'\ngit commit -am x\nEOF",
+                         'bash -c "cat <<EOF\nx\nEOF\ngit add -A"', 'bash -c "cat <<EOF\ngit add -A\nEOF\ngit add ."',
+                         "eval <<EOF\ngit add -A\nEOF"), "git-add-all")
+
+    def test_heredoc_regions_end_at_exact_delimiter_line(self):
+        split = self.guard._split_lines
+        self.assertEqual(split("cat <<EOF\nx\nEOF\ngit add -A"), ["cat <<EOF", "git add -A"])
+        self.assertEqual(split("cat <<EOF\nx\nEOFX\ngit add -A"), ["cat <<EOF", "x", "EOFX", "git add -A"])
+        self.assertEqual(split("cat <<EOF\nx\n EOF\ngit add -A"), ["cat <<EOF", "x", " EOF", "git add -A"])
+        self.assertEqual(split("cat <<EOF\r\nx\r\nEOF\r\ngit add -A"), ["cat <<EOF", "git add -A"])
+        self.assertEqual(split("cat <<-EOF\n\tx\n\t\tEOF\ngit add -A"), ["cat <<-EOF", "git add -A"])
+        self.assertEqual(split("cat <<EOF\nx\n\tEOF\ngit add -A"), ["cat <<EOF", "x", "\tEOF", "git add -A"])
+        self.assertEqual(split("cat <<A <<B\nx\nA\ny\nB\ngit add -A"), ["cat <<A <<B", "git add -A"])
+        self.assertEqual(split("cat <<EOF\ngit add -A"), ["cat <<EOF", "git add -A"])
+        self.assertEqual(split("cat <<<EOF\ngit add -A"), ["cat <<<EOF", "git add -A"])
+        self.assertEqual(split("cat <<'EOF' >n\nDon't\nEOF\ngit status\n# it's"), ["cat <<'EOF' >n", "git status", "# it's"])
+
+    def test_substitution_frames_survive_odd_quotes(self):
+        split = self.guard._split_lines
+        self.assertEqual(split('git commit -m "$(cat <<\'EOF\'\nsubj "q\nEOF\n)"\ngit add -A'),
+                         ['git commit -m "$(cat <<\'EOF\'\n)"', "git add -A"])
+        self.assertEqual(split("echo $(echo 'a\nb')\ngit add -A"), ["echo $(echo 'a\nb')", "git add -A"])
+        self.assertEqual(split('echo "$(echo "x\ny")"\nls'), ['echo "$(echo "x\ny")"', "ls"])
+
+    def test_eval_is_looked_into(self):
+        self.assertRule(("eval git add -A", 'eval "git add -A"', "eval 'git commit -am x'", "eval echo hi\ngit add -A"),
+                        "git-add-all")
+        self.assertRule(('eval "eval \\"git add -A\\""',), "git-add-all")
+
+    def test_git_config_env_export_blocked(self):
+        self.assertRule(("export GIT_CONFIG_COUNT=1", "declare -x GIT_CONFIG_PARAMETERS=x", "readonly GIT_CONFIG_GLOBAL=/x",
+                         "typeset -x GIT_CONFIG_COUNT=1", "export GIT_CONFIG_KEY_0=alias.x", "export GIT_CONFIG"),
+                        "git-config-override")
+
+    def test_git_config_alias_and_include_blocked(self):
+        self.assertRule(("git config alias.x add", "git config --global alias.x 'add -A'", "git config include.path /tmp/x",
+                         "git config includeIf.gitdir:/x.path /tmp/y", "git config --add ALIAS.ad add",
+                         "git -C sub config alias.x add", "git config --local include.path /tmp/x"),
+                        "git-config-override")
+
+    def test_update_index_staging_blocked(self):
+        for cmd in ("git update-index --add .env", "git update-index --cacheinfo 100644,abc,.env",
+                    "git update-index --index-info", "git update-index --add --info-only x", "git update-index --ad x"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertIn("git add <paths>", hit[1])
+
+    def test_obfuscated_policy_file_names_blocked(self):
+        self.assertRule(("rm forge-perm*.json", 'rm "forge-""permissions.json"', "rm forge-guard.js?n", "cat 'guard'-allow.json",
+                         "echo {} > 'forge-''permissions.json'", 'bash -c "rm forge-perm*.json"', "cat sub/Forge-Perm*.json",
+                         "rm [f]orge-permissions.json"), "guard-config")
+
+    def test_policy_name_globs_do_not_over_block(self):
+        self.assertAllowed(("ls *.json", "rm *.log", "cat docs/*.md", "git status", "echo forge", "ls forge*"))
+
+
 class ProcessInputTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -1213,6 +1351,35 @@ class ProcessPluginWiringTests(PluginCase):
             self.assertBlocked(res, "worker-x: git-add-all blocked")
             self.assertIsNone(self.call(tool, {"action": "poll", "session_id": "p"}))
             self.assertIsNone(self.call(tool, {"action": "submit", "session_id": "p", "data": "y"}))
+
+    def test_process_manage_input_fails_closed_when_policy_invalid(self):
+        for label, raw in FailClosedPolicyTests.BAD.items():
+            self.write_policy(raw=raw)
+            for tool in ("process_manage", "process"):
+                with self.subTest(label, tool=tool):
+                    for action in ("write", "submit", "send"):
+                        self.assertBlocked(self.call(tool, {"action": action, "session_id": "p", "data": "git add -A"}),
+                                           "forge-permissions.json unreadable")
+                    self.assertBlocked(self.call(tool, {"data": "y"}), "unreadable")
+                    for action in ("list", "poll", "log", "wait", "kill", "close", "handoff"):
+                        if tool == "process_manage":
+                            self.assertIsNone(self.call(tool, {"action": action, "session_id": "p", "data": "x"}), action)
+                            self.assertIsNone(self.call(tool, {"action": action, "session_id": "p"}), action)
+            self.assertIsNone(self.call("process_manage", {"action": "write", "session_id": "p"}))
+
+    def test_process_manage_input_fails_closed_when_hook_raises(self):
+        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
+        with mock.patch.object(self.plugin, "_policy", side_effect=RuntimeError("boom")):
+            for action in ("write", "submit"):
+                self.assertBlocked(self.call("process_manage", {"action": action, "session_id": "p", "data": "git add -A"}),
+                                   "RuntimeError", "edit/shell blocked")
+            self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
+            self.assertIsNone(self.call("process_manage", {"action": "kill", "session_id": "p", "data": "x"}))
+        guard = self.plugin._load_guard()
+        with mock.patch.object(guard, "check", side_effect=ZeroDivisionError("x")):
+            self.assertBlocked(self.call("process_manage", {"action": "submit", "session_id": "p", "data": "ls"}),
+                               "ZeroDivisionError")
+            self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
 
     def test_process_manage_not_guarded_without_guard_flag_or_shell_policy_change(self):
         self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})

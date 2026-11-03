@@ -598,7 +598,12 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 # (also applied to the stdin text of `process` write/submit).
 # Everything else in a terminal command is out of scope on purpose (no rm/mv/redirect parsing).
 # Text inside a quoted string is NOT executed by us: `echo git add -A` is allowed, but
-# `bash -c "git add -A"` is looked into. Unbalanced quotes fall back to whitespace splitting.
+# `bash -c "git add -A"` and `eval ...` are looked into. Unbalanced quotes fall back to whitespace splitting.
+#
+# Accepted limits (the mandatory diff-scan at review is the backstop): stdin split across several
+# process_manage writes; `$(echo git)` / `$g` as the command name; `xargs git add`; `$((1<<EOF))`
+# arithmetic followed by a terminated fake body; heredocs inside backticks; `python - <<EOF`
+# shelling out; plumbing that stages without `git add` (read-tree, apply --cached, hash-object).
 # ---------------------------------------------------------------------------
 
 _GIT_WRAPPERS = ("env", "command", "sudo", "time", "exec", "nohup", "builtin", "!", "{", "then", "do", "else", "if")
@@ -613,30 +618,107 @@ _ADD_ALL_LONG = ("--all", "--update", "--no-ignore-removal")
 _PATHSPEC_FILE = "--pathspec-from-file"
 _ADD_USE = "use `git add <explicit paths>`"
 _POLICY_NAMES = ("guard-allow", GUARD_CONFIG, "forge-permissions")
+_POLICY_FILES = ("forge-permissions.json", GUARD_CONFIG, "guard-allow.json")
+_POLICY_GLOB_LITERALS = 6  # a glob token needs this many literal chars to count as naming a policy file (not `*.json`)
 _EXPAND_TIMEOUT = 10
+_HEREDOC_SHELL = re.compile(r"(?<![\w./-])(?:bash|sh|zsh|dash|ksh|eval|source)(?![\w.-])")
+_HEREDOC_WORD_END = " \t\r\n;&|()<>"
+_PUNCT = frozenset("();<>|&")
+_FD_PREFIX = re.compile(r"^(?:\d+|\{[A-Za-z_]\w*\})$")
+_GIT_CONFIG_ENV = re.compile(r"^GIT_CONFIG\w*(?:=|$)", re.I)
+_CONFIG_READ_FLAGS = ("--list", "-l")
+_CONFIG_INCLUDE_KEYS = ("alias.", "include.", "includeif.")
+_UPDATE_INDEX_STAGE = ("--add", "--cacheinfo", "--index-info")
+
+
+def _heredoc_delim(command: str, i: int) -> "tuple[str, bool] | None":
+    """Heredoc operator at ``command[i:]`` (``<<``, not ``<<<``): (delimiter, strip_tabs), else None.
+
+    Only looks ahead; the caller keeps scanning the word itself so its quotes are tracked as usual.
+    """
+    n = len(command)
+    if not command.startswith("<<", i) or command.startswith("<<<", i):
+        return None
+    j = i + 2
+    strip = j < n and command[j] == "-"
+    j += strip
+    while j < n and command[j] in " \t":
+        j += 1
+    word: "list[str]" = []
+    while j < n and command[j] not in _HEREDOC_WORD_END:
+        c = command[j]
+        if c == "\\" and j + 1 < n:
+            word.append(command[j + 1])
+            j += 2
+        elif c == "'":
+            end = command.find("'", j + 1)
+            end = n if end < 0 else end
+            word.append(command[j + 1:end])
+            j = end + 1
+        elif c == '"':
+            j += 1
+            while j < n and command[j] != '"':
+                if command[j] == "\\" and j + 1 < n:
+                    j += 1
+                word.append(command[j])
+                j += 1
+            j += 1
+        else:
+            word.append(c)
+            j += 1
+    delim = "".join(word)
+    return (delim, strip) if delim else None
+
+
+def _heredoc_end(command: str, pos: int, delim: str, strip: bool) -> "int | None":
+    """Index just after the first line from ``pos`` that is exactly ``delim``, else None (never found)."""
+    n = len(command)
+    while pos <= n:
+        eol = command.find("\n", pos)
+        eol = n if eol < 0 else eol
+        line = command[pos:eol].rstrip("\r")
+        if (line.lstrip("\t") if strip else line) == delim:
+            return eol + 1
+        pos = eol + 1
+    return None
 
 
 def _split_lines(command: str) -> "list[str]":
     """Split on UNQUOTED newlines (``\\n`` / ``\\r\\n``): the shell runs each line as its own command.
 
-    Backslash-newline is a line continuation (joined); newlines inside quotes and comment text
-    stay in place. An unbalanced quote keeps the rest in one chunk, which the caller then
-    splits with its loose fallback.
+    Backslash-newline is a line continuation (joined); newlines inside quotes, ``$( )`` and comment
+    text stay in place. A frame stack tracks ``'``, ``"``, ``$(`` and ``(`` (quotes nest inside
+    ``$(`` and ``$(`` inside ``"``). Heredoc bodies are never quote-tracked: they are dropped up to
+    the first line that is exactly the delimiter (``<<-`` ignores leading tabs), unless the heredoc's
+    own line feeds a shell (``bash <<EOF``, ``... | sh``, ``eval``, ``source``), where the body stays
+    as command lines. A delimiter that never appears keeps the rest as normal lines (fail closed).
+    Unbalanced quotes / ``$(`` keep the rest in one chunk, which the caller splits loosely.
     """
     lines: "list[str]" = []
     buf: "list[str]" = []
-    quote = ""
+    stack: "list[str]" = []
+    pending: "list[tuple[str, bool]]" = []
     i, n = 0, len(command)
     while i < n:
         ch = command[i]
-        if quote:
+        top = stack[-1] if stack else ""
+        if top == "'":
             buf.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
-                buf.append(command[i + 1])
+            if ch == "'":
+                stack.pop()
+        elif top == '"':
+            if ch == "\\" and i + 1 < n:
+                buf.append(command[i:i + 2])
                 i += 2
                 continue
-            if ch == quote:
-                quote = ""
+            if command.startswith("$(", i):
+                stack.append("$(")
+                buf.append("$(")
+                i += 2
+                continue
+            buf.append(ch)
+            if ch == '"':
+                stack.pop()
         elif ch == "\\" and i + 1 < n:
             if command.startswith("\n", i + 1):
                 i += 2
@@ -648,17 +730,54 @@ def _split_lines(command: str) -> "list[str]":
             i += 2
             continue
         elif ch in "\"'":
-            quote = ch
+            stack.append(ch)
             buf.append(ch)
-        elif ch == "#" and (not buf or buf[-1] in " \t;&|()"):
+        elif command.startswith("$(", i):
+            stack.append("$(")
+            buf.append("$(")
+            i += 2
+            continue
+        elif ch == "(":
+            stack.append("(")
+            buf.append(ch)
+        elif ch == ")":
+            if stack:
+                stack.pop()
+            buf.append(ch)
+        elif ch == "#" and (not buf or buf[-1] in " \t\n;&|()"):
             end = command.find("\n", i)
             end = n if end < 0 else end
             buf.append(command[i:end])
             i = end
             continue
+        elif command.startswith("<<<", i):
+            buf.append("<<<")
+            i += 3
+            continue
+        elif command.startswith("<<", i):
+            found = _heredoc_delim(command, i)
+            if found:
+                pending.append(found)
+            buf.append("<<")
+            i += 2
+            continue
         elif ch == "\n":
-            lines.append("".join(buf))
-            buf = []
+            resume = i + 1
+            if pending:
+                if _HEREDOC_SHELL.search("".join(buf)) is None:
+                    for delim, strip in pending:
+                        nxt = _heredoc_end(command, resume, delim, strip)
+                        if nxt is None:
+                            break
+                        resume = nxt
+                pending = []
+            if "$(" in stack:
+                buf.append("\n")
+            else:
+                lines.append("".join(buf))
+                buf = []
+            i = resume
+            continue
         else:
             buf.append(ch)
         i += 1
@@ -666,7 +785,17 @@ def _split_lines(command: str) -> "list[str]":
     return [ln.rstrip("\r") for ln in lines if ln.strip()]
 
 
-def _split_segments(command: str) -> "list[list[str]]":
+def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list[str]]":
+    """Command segments of ``command``: words only, with separators and redirections removed.
+
+    A punctuation token (only ``();<>|&``) with a paren is a separator (``cat <(git add -A)`` is
+    still scanned); one with ``<`` / ``>`` is a redirection: it and the word after it (target, fd,
+    heredoc delimiter, here-string) are dropped, and a ``;`` / ``&&`` / ``||`` in the operator
+    (``;>f``) also ends the segment. A numeric or ``{name}`` word right before it is the fd and is
+    dropped too. shlex loses adjacency, so ``git add 2 >log`` drops a path named ``2`` and
+    ``git commit -m 5 >x file`` can hide ``file`` (accepted; contrived). ``sink`` collects every
+    plain word, redirect targets included, for the policy-file name check.
+    """
     import shlex
 
     segments: "list[list[str]]" = [[]]
@@ -678,16 +807,35 @@ def _split_segments(command: str) -> "list[list[str]]":
             tokens = list(lex)
         except ValueError:
             tokens = []
-            for part in re.split(r"(&&|\|\||\|&|[;&|()\n])", line):
-                if part in _SEPARATORS or part == "\n":
+            for part in re.split(r"(\n|[();<>|&]+)", line):
+                if part == "\n":
                     tokens.append(";")
+                elif part and set(part) <= _PUNCT:
+                    tokens.append(part)
                 else:
                     tokens.extend(w.strip("\"'") for w in part.split())
-        for tok in tokens:
-            if tok in _SEPARATORS or (tok and set(tok) <= set(";&|()")):
+        skip = 0
+        for idx, tok in enumerate(tokens):
+            punct = bool(tok) and set(tok) <= _PUNCT
+            if skip:
+                if not punct:
+                    skip -= 1
+                    if sink is not None:
+                        sink.append(tok)
+                    continue
+                skip = 0
+            if not punct:
+                if sink is not None:
+                    sink.append(tok)
+                segments[-1].append(tok)
+            elif "(" in tok or ")" in tok or ("<" not in tok and ">" not in tok):
                 segments.append([])
             else:
-                segments[-1].append(tok)
+                if ";" in tok or "&&" in tok or "||" in tok:
+                    segments.append([])
+                elif segments[-1] and _FD_PREFIX.match(segments[-1][-1]):
+                    segments[-1].pop()
+                skip = 2 if tok == "<<" and tokens[idx + 1:idx + 2] == ["-"] else 1
         segments.append([])  # an unquoted newline ends the command
     return [seg for seg in segments if seg]
 
@@ -778,15 +926,45 @@ def _expand_pathspec(here: str, spec: str, force: bool) -> "list[str] | None":
     return [name for name in proc.stdout.decode("utf-8", "replace").split("\0") if name]
 
 
+def _policy_token_hit(tokens: "list[str]") -> "tuple[str, str] | None":
+    """guard-config hit when a word names a policy file after shell quoting is resolved (``"forge-""permissions.json"``, ``forge-perm*.json``)."""
+    for tok in tokens:
+        base = os.path.basename(tok.replace(chr(92), "/")).lower()
+        if re.search(r"[*?\[]", base):
+            if sum(1 for c in base if c not in "*?[]") < _POLICY_GLOB_LITERALS:
+                continue
+            name = next((f for f in _POLICY_FILES if fnmatch.fnmatchcase(f, base)), None)
+        else:
+            name = base if base in _POLICY_FILES else None
+        if name:
+            return ("guard-config", f"commands mentioning {name} are blocked; Forge guard config is not editable from the shell")
+    return None
+
+
+def _inner_hit(ctx: Context, text: str, cwd: str, depth: int) -> "tuple[str, str] | None":
+    """Rules for command text that a shell / eval re-parses (``bash -c TEXT``, ``eval TEXT``)."""
+    words: "list[str]" = []
+    segs = _split_segments(text, words)
+    hit = _policy_token_hit(words)
+    for inner in segs:
+        hit = hit or _terminal_git(ctx, inner, cwd, depth + 1)
+    return hit
+
+
 def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "tuple[str, str] | None":
+    if any(_GIT_CONFIG_ENV.match(tok) for tok in seg):
+        return ("git-config-override", "GIT_CONFIG_* can define aliases that hide git add -A; run git without config overrides")
     if depth < 2 and seg and os.path.basename(seg[0]).lower() in _SHELLS:
         for k, tok in enumerate(seg[:-1]):
             if tok.startswith("-") and not tok.startswith("--") and "c" in tok:
-                for inner in _split_segments(seg[k + 1]):
-                    hit = _terminal_git(ctx, inner, cwd, depth + 1)
-                    if hit:
-                        return hit
+                hit = _inner_hit(ctx, seg[k + 1], cwd, depth)
+                if hit:
+                    return hit
                 break
+    if depth < 2 and seg and os.path.basename(seg[0]).lower() == "eval":
+        hit = _inner_hit(ctx, " ".join(seg[1:]), cwd, depth)
+        if hit:
+            return hit
     parsed = _git_args_of(seg)
     if parsed is None:
         return None
@@ -797,6 +975,19 @@ def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "
         return None
     sub = args[0]
     here = os.path.normpath(os.path.join(cwd, chain)) if chain else cwd
+    if sub == "config":
+        low = [a.lower() for a in args[1:]]
+        if any(a in _CONFIG_READ_FLAGS or a.startswith("--get") for a in low):
+            return None
+        if any(a.startswith(_CONFIG_INCLUDE_KEYS) for a in low):
+            return ("git-config-override", "git config alias.* / include.* can define aliases that hide git add -A; run git without config overrides")
+        return None
+    if sub == "update-index":
+        for tok in args[1:]:
+            name = tok.split("=", 1)[0]
+            if tok.startswith("--") and len(name) >= 4 and any(opt.startswith(name) for opt in _UPDATE_INDEX_STAGE):
+                return ("git-update-index", f"git update-index {name} stages paths without git add's checks; use git add <paths>")
+        return None
     if sub == "commit":
         all_flag, paths = _commit_scan(args)
         if all_flag:
@@ -868,7 +1059,12 @@ def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
         if name in low:
             return ("guard-config", f"commands mentioning {name} are blocked; Forge guard config is not editable from the shell")
     cwd = ctx.targets[0].path
-    for seg in _split_segments(command):
+    words: "list[str]" = []
+    segs = _split_segments(command, words)
+    hit = _policy_token_hit(words)
+    if hit:
+        return hit
+    for seg in segs:
         if os.path.basename(seg[0]) == "cd" and len(seg) >= 2 and not seg[1].startswith(("-", "~", "$")):
             cwd = os.path.normpath(seg[1] if os.path.isabs(seg[1]) else os.path.join(cwd, seg[1]))
             continue

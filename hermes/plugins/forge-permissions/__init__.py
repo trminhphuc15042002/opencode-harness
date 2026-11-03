@@ -44,6 +44,7 @@ SHELL_TOOLS = {"terminal", "process", "execute_code"}
 # Hermes registers its background-process tool as ``process_manage``. It follows no shell policy
 # (read-only agents poll with it), but a guarded worker's stdin text still goes through the guard.
 GUARD_ONLY_TOOLS = {"process_manage"}
+_PROCESS_NO_INPUT = ("list", "poll", "log", "wait", "kill", "close", "handoff")  # same as guard.py
 
 RECOVER = "python E:/config_harmess/hermes/sync_to_hermes.py"
 INVALID: Any = object()  # cached marker: forge-permissions.json present but not trustworthy
@@ -141,8 +142,22 @@ def _directive(decision: str, agent: str, what: str) -> dict[str, Any] | None:
     return None
 
 
-def _blocks_when_broken(tool_name: Any) -> bool:
-    return isinstance(tool_name, str) and (tool_name in EDIT_TOOLS or tool_name in SHELL_TOOLS)
+def _sends_process_input(args: Any) -> bool:
+    """True when a process call sends stdin text (``data`` set and the action is not poll/kill/...)."""
+    if not isinstance(args, dict):
+        return False
+    data = args.get("data")
+    if not (data.strip() if isinstance(data, str) else data):
+        return False
+    return str(args.get("action") or "").lower() not in _PROCESS_NO_INPUT
+
+
+def _blocks_when_broken(tool_name: Any, args: Any = None) -> bool:
+    if not isinstance(tool_name, str):
+        return False
+    if tool_name in EDIT_TOOLS or tool_name in SHELL_TOOLS:
+        return True
+    return tool_name in GUARD_ONLY_TOOLS and _sends_process_input(args)
 
 
 def _profile_name() -> str:
@@ -200,7 +215,7 @@ def _pre_tool_call(tool_name: str = "", args: dict | None = None, task_id: str =
     try:
         policy = _policy()
         if policy is INVALID:
-            if not _blocks_when_broken(tool_name):
+            if not _blocks_when_broken(tool_name, args):
                 return None
             return {"action": "block",
                     "message": f"[forge-permissions] {_profile_name()}: forge-permissions.json unreadable; "
@@ -209,7 +224,7 @@ def _pre_tool_call(tool_name: str = "", args: dict | None = None, task_id: str =
             return None
         return _evaluate(str(tool_name), args, task_id, policy)
     except Exception as exc:  # Hermes would RUN the tool if this escaped
-        if not _blocks_when_broken(tool_name):
+        if not _blocks_when_broken(tool_name, args):
             return None
         try:
             logger.warning("forge-permissions: hook failed: %s: %s", type(exc).__name__, exc)
