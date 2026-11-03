@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -378,7 +379,518 @@ class GuardUnitTests(unittest.TestCase):
         with mock.patch.object(self.guard, "RULES", [rule]):
             self.assertEqual(self.guard.check("write_file", {"path": target}, "t"), ("demo", "src/a.txt: nope"))
         self.assertEqual(seen, [("write_file", "src/a.txt")])
-        self.assertEqual(self.guard.RULES, [])
+        self.assertEqual([r.__name__ for r in self.guard.RULES],
+                         ["rule_protected_path", "rule_secrets", "rule_test_weakening"])
+
+
+def _fx(*parts: str) -> str:
+    """Join fixture pieces at runtime so no secret-looking literal exists in this source file."""
+    return "".join(parts)
+
+
+SECRET_FIXTURES = {
+    "pem": _fx("-----BEGIN ", "RSA PRIVATE", " KEY-----"),
+    "pem_plain": _fx("-----BEGIN PRIVATE", " KEY-----"),
+    "aws": _fx("AK", "IA", "ABCDEFGH12345678"),
+    "github_ghp": _fx("gh", "p_", "aB3" * 12),
+    "github_ghs": _fx("gh", "s_", "A" * 36),
+    "github_gho": _fx("gh", "o_", "z9" * 20),
+    "github_pat": _fx("github", "_pat_", "A1" * 12),
+    "gitlab": _fx("glp", "at-", "A" * 20),
+    "slack": _fx("xo", "xb-", "1234567890ab"),
+    "openai": _fx("s", "k-", "A" * 24),
+    "anthropic": _fx("s", "k-ant-", "api03-", "A" * 24),
+    "stripe": _fx("s", "k_live_", "A" * 20),
+    "google": _fx("AI", "za", "A" * 35),
+    "generic": _fx("pass", "word", " = ", '"', "Abc123", "!xyzQWE789pq", '"'),
+    "generic_json": _fx('"to', 'ken": "', "aB3dE6gH9jK2mN5p", '"'),
+}
+
+
+class FileRuleBase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.guard = _load("forge_guard_file_rules", PLUGIN_DIR / "guard.py")
+        self.repo = _make_repo(self.base, "repo")
+
+    def p(self, rel: str) -> str:
+        return os.path.join(self.repo, *rel.split("/"))
+
+    def put(self, rel: str, text: str) -> str:
+        path = self.p(rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        return path
+
+    def write(self, rel, content):
+        return self.guard.check("write_file", {"path": self.p(rel), "content": content}, "t")
+
+    def replace(self, rel, old, new):
+        return self.guard.check("patch", {"mode": "replace", "path": self.p(rel),
+                                          "old_string": old, "new_string": new}, "t")
+
+    def v4a_text(self, rel, plus=(), minus=(), kind="Update"):
+        body = "".join(f"-{ln}\n" for ln in minus) + "".join(f"+{ln}\n" for ln in plus)
+        hunk = "" if kind == "Add" else "@@\n"
+        return f"*** Begin Patch\n*** {kind} File: {self.p(rel)}\n{hunk}{body}*** End Patch"
+
+    def v4a(self, rel, plus=(), minus=(), kind="Update"):
+        return self.guard.check("patch", {"mode": "patch", "patch": self.v4a_text(rel, plus, minus, kind)}, "t")
+
+    def all_modes(self, rel, new, old="seed"):
+        """Results of the same edit through write_file, patch replace, V4A Update and V4A Add."""
+        return {
+            "write_file": self.write(rel, new),
+            "replace": self.replace(rel, old, new),
+            "v4a_update": self.v4a(rel, plus=new.split("\n"), minus=old.split("\n")),
+            "v4a_add": self.v4a(rel, plus=new.split("\n"), kind="Add"),
+        }
+
+    def assertAllBlocked(self, results, rule, *needles):
+        for mode, hit in results.items():
+            with self.subTest(mode=mode):
+                self.assertIsNotNone(hit, "not blocked")
+                self.assertEqual(hit[0], rule)
+                for needle in needles:
+                    self.assertIn(needle, hit[1])
+
+    def assertAllAllowed(self, results):
+        for mode, hit in results.items():
+            with self.subTest(mode=mode):
+                self.assertIsNone(hit)
+
+
+class ProtectedPathTests(FileRuleBase):
+    def test_builtin_protected_paths_blocked_in_every_mode(self):
+        for rel in (".env", ".env.local", ".env.production", "app/.env", ".ENV", ".forge/task.md",
+                    ".forge/guard-allow.json", "forge-guard.json", "scripts/check.sh", ".forge/a/b/c.txt"):
+            with self.subTest(rel):
+                self.assertAllBlocked(self.all_modes(rel, "harmless=1"), "protected-path", rel.split("/")[-1])
+
+    def test_env_templates_allowed(self):
+        for rel in (".env.example", ".env.sample", ".env.template", "app/.env.example"):
+            with self.subTest(rel):
+                self.assertAllAllowed(self.all_modes(rel, "API_URL=http://localhost"))
+        self.assertEqual(self.write(".env.example.local", "A=1")[0], "protected-path")
+
+    def test_similar_names_not_protected(self):
+        for rel in ("environment.py", "src/env.py", "scripts/check.py", "docs/forge-guard.md", "forge/x.txt", "dotenv"):
+            with self.subTest(rel):
+                self.assertAllAllowed(self.all_modes(rel, "x = 1"))
+
+    def test_v4a_delete_and_move_of_protected_blocked(self):
+        for rel in (".env", "scripts/check.sh", ".forge/task.md"):
+            text = f"*** Begin Patch\n*** Delete File: {self.p(rel)}\n*** End Patch"
+            self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": text}, "t")[0], "protected-path")
+        moved = f"*** Begin Patch\n*** Move File: {self.p('a.txt')} -> {self.p('.env')}\n*** End Patch"
+        self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": moved}, "t")[0], "protected-path")
+        moved = f"*** Begin Patch\n*** Move File: {self.p('.env')} -> {self.p('b.txt')}\n*** End Patch"
+        self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": moved}, "t")[0], "protected-path")
+
+    def test_harmless_path_cannot_hide_v4a_headers(self):
+        args = {"mode": "patch", "path": self.p("ok.txt"), "patch": self.v4a_text(".env", plus=["A=1"])}
+        self.assertEqual(self.guard.check("patch", args, "t")[0], "protected-path")
+        # headers after the End marker are not applied by Hermes but are still checked (superset)
+        late = self.v4a_text("ok.txt", plus=["A=1"]) + f"\n*** Update File: {self.p('.env')}\n@@\n+A=1"
+        self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": late}, "t")[0], "protected-path")
+
+    def test_user_globs_from_forge_guard_json(self):
+        self.put("forge-guard.json", json.dumps({"protect": ["db/migrations/**", ".gitlab-ci.yml", "*.pem", "/infra/"]}))
+        for rel in ("db/migrations/001.sql", "db/migrations/x/y.sql", ".gitlab-ci.yml", "sub/.gitlab-ci.yml",
+                    "certs/a.pem", "infra/main.tf", "infra/x/y.tf"):
+            with self.subTest(rel):
+                self.assertAllBlocked(self.all_modes(rel, "x = 1"), "protected-path")
+        for rel in ("db/other.sql", "db/migrations_old/a.sql", "src/gitlab-ci.yml", "app.pem.txt", "notinfra/a.tf"):
+            with self.subTest(rel):
+                self.assertAllAllowed(self.all_modes(rel, "x = 1"))
+
+    def test_double_star_slash_matches_zero_or_more_dirs(self):
+        self.put("forge-guard.json", json.dumps({"protect": ["db/**/*.sql", "docs/spec?.md"]}))
+        for rel in ("db/a.sql", "db/x/y/a.sql", "docs/spec1.md"):
+            self.assertEqual(self.write(rel, "x = 1")[0], "protected-path", rel)
+        for rel in ("db/a.txt", "docs/spec10.md", "other/db/a.sql"):
+            self.assertIsNone(self.write(rel, "x = 1"), rel)
+
+    def test_missing_or_empty_guard_json_means_defaults_only(self):
+        self.assertIsNone(self.write("db/migrations/001.sql", "x = 1"))
+        self.put("forge-guard.json", "{}")  # valid, no user globs
+        self.assertIsNone(self.write("db/migrations/001.sql", "x = 1"))
+        self.put("forge-guard.json", '{"protect": []}')
+        self.assertIsNone(self.write("db/migrations/001.sql", "x = 1"))
+        self.assertEqual(self.write(".env", "A=1")[0], "protected-path")
+
+    def test_invalid_forge_guard_json_fails_closed(self):
+        bad = {
+            "unknown_key": '{"protect": ["a"], "extra": 1}',
+            "non_list": '{"protect": "db/**"}',
+            "dict_value": '{"protect": {"a": "b"}}',
+            "non_string_entry": '{"protect": ["a", 3]}',
+            "null_entry": '{"protect": [null]}',
+            "empty_entry": '{"protect": [""]}',
+            "duplicate_keys": '{"protect": ["a"], "protect": ["b"]}',
+            "bad_json": '{"protect": [',
+            "empty_file": "",
+            "top_level_array": '["protect"]',
+            "scalar": '"protect"',
+        }
+        for label, raw in bad.items():
+            with self.subTest(label):
+                self.put("forge-guard.json", raw)
+                for mode, hit in self.all_modes("src/ok.py", "x = 1").items():
+                    self.assertIsNotNone(hit, mode)
+                    self.assertEqual(hit[0], "forge-guard-config", mode)
+                    self.assertIn("forge-guard.json", hit[1])
+
+    def test_forge_guard_json_symlink_fails_closed(self):
+        target = self.put("real-guard.json", '{"protect": []}')
+        try:
+            os.symlink(target, self.p("forge-guard.json"))
+        except (OSError, NotImplementedError, AttributeError) as exc:
+            self.skipTest(f"symlink creation not permitted here: {exc}")
+        self.assertEqual(self.write("src/ok.py", "x = 1")[0], "forge-guard-config")
+
+
+class GuardAllowTests(FileRuleBase):
+    def test_malformed_allow_file_blocks(self):
+        bad = {
+            "bad_json": '{"allow": ',
+            "unknown_key": '{"allow": [], "x": 1}',
+            "non_list": '{"allow": "tests/a.py"}',
+            "non_string": '{"allow": [1]}',
+            "duplicate_keys": '{"allow": [], "allow": []}',
+            "array": '["tests/a.py"]',
+        }
+        for label, raw in bad.items():
+            with self.subTest(label):
+                self.put(".forge/guard-allow.json", raw)
+                hit = self.write("src/ok.py", "x = 1")
+                self.assertIsNotNone(hit)
+                self.assertEqual(hit[0], "forge-guard-config")
+                self.assertIn("guard-allow.json", hit[1])
+
+    def test_allow_unlocks_user_and_builtin_protected_paths(self):
+        self.put("forge-guard.json", json.dumps({"protect": ["db/migrations/**"]}))
+        self.assertEqual(self.write("db/migrations/001.sql", "x = 1")[0], "protected-path")
+        self.put(".forge/guard-allow.json", json.dumps({"allow": ["db/migrations/001.sql", "scripts/check.sh", "./.ENV"]}))
+        self.assertAllAllowed(self.all_modes("db/migrations/001.sql", "x = 1"))
+        self.assertAllAllowed(self.all_modes("scripts/check.sh", "echo ok"))
+        self.assertAllAllowed(self.all_modes(".env", "A=1"))
+        self.assertEqual(self.write("db/migrations/002.sql", "x = 1")[0], "protected-path")
+
+    def test_allow_never_unlocks_forge_control_files(self):
+        self.put(".forge/guard-allow.json",
+                 json.dumps({"allow": [".forge/guard-allow.json", ".forge/task.md", "forge-guard.json", "sub/forge-guard.json"]}))
+        for rel in (".forge/guard-allow.json", ".forge/task.md", "forge-guard.json", "sub/forge-guard.json"):
+            with self.subTest(rel):
+                self.assertAllBlocked(self.all_modes(rel, "x = 1"), "protected-path")
+
+    def test_allow_does_not_unlock_secrets(self):
+        self.put(".forge/guard-allow.json", json.dumps({"allow": ["src/app.py", "tests/test_a.py"]}))
+        for name, secret in SECRET_FIXTURES.items():
+            with self.subTest(name):
+                self.assertAllBlocked(self.all_modes("src/app.py", secret), "secrets")
+                self.assertEqual(self.write("tests/test_a.py", secret)[0], "secrets")
+
+
+class SecretRuleTests(FileRuleBase):
+    def test_each_pattern_blocked_in_every_mode(self):
+        for name, secret in SECRET_FIXTURES.items():
+            with self.subTest(name):
+                results = self.all_modes("src/app.py", f"x = 1\n{secret}\ny = 2")
+                self.assertAllBlocked(results, "secrets", "src/app.py")
+                for hit in results.values():
+                    self.assertNotIn(secret, hit[1])  # the message never echoes the secret
+
+    def test_secrets_blocked_in_any_path_including_examples_and_docs(self):
+        secret = SECRET_FIXTURES["github_ghp"]
+        for rel in (".env.example", "docs/readme.md", "tests/test_a.py", "hermes/x.json"):
+            with self.subTest(rel):
+                self.assertEqual(self.write(rel, secret)[0], "secrets")
+
+    def test_v4a_only_scans_added_lines(self):
+        secret = SECRET_FIXTURES["aws"]
+        removing = self.v4a("src/app.py", plus=["clean = 1"], minus=[secret])
+        self.assertIsNone(removing)
+        adding = self.v4a("src/app.py", plus=[secret], minus=["clean = 1"])
+        self.assertEqual(adding[0], "secrets")
+        context_only = f"*** Begin Patch\n*** Update File: {self.p('src/app.py')}\n@@\n {secret}\n+clean = 1\n*** End Patch"
+        self.assertIsNone(self.guard.check("patch", {"mode": "patch", "patch": context_only}, "t"))
+
+    def test_placeholders_allowed(self):
+        key = _fx("api", "_key")
+        for text in (
+            _fx(key, ' = "${API_KEY}"'),
+            _fx(key, ": ${{ secrets.DEPLOY_KEY_VALUE_1234 }}"),
+            _fx("pass", 'word = "changeme', 'Abc123!xyz789"'),
+            _fx("tok", "en = process.env.TOKEN_FOR_SERVICE_1"),
+            _fx("tok", 'en: "os.environ', "-Abc123!xyz789-abc", '"'),
+            _fx("sec", 'ret = "<your-secret-', 'here-1234567890>"'),
+            _fx("sec", 'ret = "example', 'Secret-Abc123!xyz"'),
+            _fx("api", 'Key = "dummy', 'Value-Abc123!xyz"'),
+            _fx("tok", 'en = "placeholder', '-Abc123!xyz789"'),
+            _fx("tok", 'en = "xxxxxXXXXX', '-12345-xxxxxxx"'),
+            _fx("pass", 'word = "short1!"'),
+            _fx("pass", 'word = "alllowercaseletterslong"'),
+            _fx("tok", "en = tokenizer.TokenizerFast2.from_pretrained(name)"),
+            _fx("tok", "en = read_token_from_vault(config)"),
+        ):
+            with self.subTest(text):
+                self.assertAllAllowed(self.all_modes("src/app.py", text))
+
+    def test_ordinary_code_and_kebab_ids_not_flagged(self):
+        text = "risk-assessment-for-the-quarterly-board-review\ntask-management-feature-flag-name\nAKIAIOSFODNN7EXAMPL"
+        self.assertAllAllowed(self.all_modes("src/app.py", text))
+
+    def test_sync_backup_regex_source_not_flagged(self):
+        path = ROOT / "hermes" / "sync_backup.py"
+        text = path.read_text(encoding="utf-8")
+        lines = [ln for ln in text.splitlines() if "[A-Za-z0-9_-]{20,}" in ln]
+        self.assertTrue(lines, "regex source lines not found in sync_backup.py")
+        for line in lines:
+            with self.subTest(line.strip()[:40]):
+                self.assertAllAllowed(self.all_modes("src/backup.py", line))
+        self.assertIsNone(self.guard.find_secret(text))
+
+
+class TestWeakeningTests(FileRuleBase):
+    SKIP_MARKERS = {
+        "it.only": "it.only('works', () => {})",
+        "it.skip": "it.skip('works', () => {})",
+        "describe.only": "describe.only('suite', () => {})",
+        "test.skip": "test.skip('works', () => {})",
+        "xit": "xit('works', () => {})",
+        "xdescribe": "xdescribe('suite', () => {})",
+        "xtest": "xtest('works', () => {})",
+        "fit": "fit('works', () => {})",
+        "fdescribe": "fdescribe('suite', () => {})",
+        "pytest.mark.skip": "@pytest.mark.skip(reason='later')",
+        "pytest.skip": "    pytest.skip('later')",
+        "unittest.skip": "@unittest.skip('later')",
+        "xunit": "[Fact(Skip = \"later\")]",
+        "xunit_theory": "[Theory, Skip = \"later\"]",
+        "ignore": "[Ignore]",
+        "go": "    t.Skip(\"later\")",
+    }
+
+    def test_adding_skip_or_only_marker_blocked_in_every_mode(self):
+        for name, marker in self.SKIP_MARKERS.items():
+            with self.subTest(name):
+                new = f"def test_a():\n    assert 1\n{marker}"
+                old = "def test_a():\n    assert 1"
+                results = {
+                    "write_file": (self.put("tests/x_test.py", old), self.write("tests/x_test.py", new))[1],
+                    "replace": self.replace("tests/x_test.py", old, new),
+                    "v4a_update": self.v4a("tests/x_test.py", plus=new.split("\n"), minus=old.split("\n")),
+                    "v4a_add": self.v4a("tests/new_test.py", plus=new.split("\n"), kind="Add"),
+                }
+                self.assertAllBlocked(results, "test-weakening", "marker")
+
+    def test_test_like_paths(self):
+        for rel in ("tests/a.py", "test/a.js", "__tests__/a.js", "spec/a.rb", "pkg/tests/deep/a.txt", "src/test_a.py",
+                    "src/a_test.py", "pkg/a_test.go", "src/a.test.ts", "src/a.spec.ts", "src/FooTest.cs",
+                    "src/FooTests.cs", "src/FooTest.java", "Spec/a.rb"):
+            with self.subTest(rel):
+                self.assertTrue(self.guard.is_test_path(rel), rel)
+                self.assertEqual(self.write(rel, "it.only('a', f)")[0], "test-weakening")
+        for rel in ("src/latest.py", "src/contest.py", "testing/a.py", "src/test.py", "src/a.tests.txt", "src/Footest.cs",
+                    "src/inspect/a.py", "docs/spec_notes.md"):
+            with self.subTest(rel):
+                self.assertFalse(self.guard.is_test_path(rel), rel)
+                self.assertIsNone(self.write(rel, "it.only('a', f)"))
+
+    def test_test_dir_match_uses_repo_relative_path_only(self):
+        outer = _make_repo(self.base / "tests" / "work", "r")
+        path = os.path.join(outer, "src", "a.txt")
+        self.assertIsNone(self.guard.check("write_file", {"path": path, "content": "it.only('a', f)"}, "t"))
+
+    def test_fewer_assertions_than_disk_write_file(self):
+        self.put("tests/test_a.py", "def test_a():\n    assert 1\n    self.assertEqual(1, 1)\n    expect(1).toBe(1)\n")
+        hit = self.write("tests/test_a.py", "def test_a():\n    assert 1\n    self.assertEqual(1, 1)\n")
+        self.assertEqual(hit[0], "test-weakening")
+        self.assertIn("assertion count drops from 3 to 2", hit[1])
+        self.assertEqual(self.write("tests/test_a.py", "")[0], "test-weakening")
+
+    def test_more_or_equal_assertions_allowed(self):
+        self.put("tests/test_a.py", "def test_a():\n    assert 1\n")
+        for new in ("def test_a():\n    assert 1\n    assert 2\n", "def test_a():\n    assert 1\n",
+                    "def test_a():\n    assert 1\n\ndef test_b():\n    assert 2\n"):
+            self.assertIsNone(self.write("tests/test_a.py", new))
+        self.assertIsNone(self.replace("tests/test_a.py", "assert 1", "assert 1\n    assert 2"))
+        self.assertIsNone(self.v4a("tests/test_a.py", plus=["    assert 1", "    assert 2"], minus=["    assert 1"]))
+
+    def test_each_assertion_token_counts(self):
+        for token in ("assert x", "self.assertEqual(a, b)", "expect(a).toBe(b)", "expect (a)", "Assert.Equal(a, b)",
+                      "a.should.equal(b)"):
+            with self.subTest(token):
+                self.put("tests/t_test.py", f"{token}\n")
+                self.assertEqual(self.write("tests/t_test.py", "pass\n")[0], "test-weakening")
+
+    def test_patch_replace_compares_with_old_string_not_disk(self):
+        self.put("tests/test_a.py", "assert 1\nassert 2\nassert 3\n")
+        hit = self.replace("tests/test_a.py", "assert 2\nassert 3", "assert 2")
+        self.assertEqual(hit[0], "test-weakening")
+        self.assertIsNone(self.replace("tests/test_a.py", "assert 2", "assert 20"))
+        self.assertIsNone(self.replace("tests/test_a.py", "assert 2", "assert x == 2"))
+
+    def test_v4a_compares_plus_with_minus_lines(self):
+        hit = self.v4a("tests/test_a.py", plus=["    pass"], minus=["    assert 1", "    assert 2"])
+        self.assertEqual(hit[0], "test-weakening")
+        self.assertIsNone(self.v4a("tests/test_a.py", plus=["    assert 1 == 1"], minus=["    assert 1"]))
+        self.assertIsNone(self.v4a("tests/test_a.py", plus=["def test_new():", "    assert 1"], kind="Add"))
+
+    def test_v4a_multi_file_patch_checks_each_file(self):
+        text = (f"*** Begin Patch\n*** Update File: {self.p('src/a.py')}\n@@\n-x = 1\n+x = 2\n"
+                f"*** Update File: {self.p('tests/test_a.py')}\n@@\n-    assert 1\n+    pass\n*** End Patch")
+        self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": text}, "t")[0], "test-weakening")
+
+    def test_v4a_delete_or_move_of_test_file_blocked(self):
+        for rel in ("tests/x_test.py", "tests/test_x.py", "src/a.spec.ts"):
+            delete = f"*** Begin Patch\n*** Delete File: {self.p(rel)}\n*** End Patch"
+            self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": delete}, "t")[0], "test-weakening", rel)
+            move = f"*** Begin Patch\n*** Move File: {self.p(rel)} -> {self.p('old/gone.txt')}\n*** End Patch"
+            self.assertEqual(self.guard.check("patch", {"mode": "patch", "patch": move}, "t")[0], "test-weakening", rel)
+        plain = f"*** Begin Patch\n*** Delete File: {self.p('src/a.py')}\n*** End Patch"
+        self.assertIsNone(self.guard.check("patch", {"mode": "patch", "patch": plain}, "t"))
+        into = f"*** Begin Patch\n*** Move File: {self.p('src/a.py')} -> {self.p('tests/test_a.py')}\n*** End Patch"
+        self.assertIsNone(self.guard.check("patch", {"mode": "patch", "patch": into}, "t"))
+
+    def test_new_file_and_unchanged_markers(self):
+        self.assertIsNone(self.write("tests/test_new.py", "def test_a():\n    assert 1\n"))
+        self.assertEqual(self.write("tests/test_new.py", "it.skip('a', f)")[0], "test-weakening")
+        self.put("tests/test_old.js", "it.only('a', f)\nexpect(1).toBe(1)\n")
+        self.assertIsNone(self.write("tests/test_old.js", "it.only('a', f)\nexpect(1).toBe(1)\nexpect(2).toBe(2)\n"))
+        self.assertEqual(self.write("tests/test_old.js", "it.only('a', f)\nit.only('b', f)\nexpect(1).toBe(1)\n")[0],
+                         "test-weakening")
+
+    def test_unreadable_current_file_fails_closed(self):
+        self.put("tests/test_a.py", "assert 1\n")
+        with mock.patch.object(self.guard, "open", side_effect=PermissionError("denied"), create=True):
+            hit = self.write("tests/test_a.py", "assert 1\nassert 2\n")
+        self.assertEqual(hit[0], "test-weakening")
+        self.assertIn("cannot read", hit[1])
+
+    def test_allow_file_skips_weakening_only(self):
+        self.put("tests/test_a.py", "assert 1\nassert 2\n")
+        self.assertEqual(self.write("tests/test_a.py", "pass\n")[0], "test-weakening")
+        self.put(".forge/guard-allow.json", json.dumps({"allow": ["tests/test_a.py", "tests/gone_test.py"]}))
+        self.assertIsNone(self.write("tests/test_a.py", "pass\n"))
+        self.assertIsNone(self.replace("tests/test_a.py", "assert 1", "it.only('a', f)"))
+        self.assertIsNone(self.v4a("tests/test_a.py", plus=["pass"], minus=["assert 1"]))
+        delete = f"*** Begin Patch\n*** Delete File: {self.p('tests/gone_test.py')}\n*** End Patch"
+        self.assertIsNone(self.guard.check("patch", {"mode": "patch", "patch": delete}, "t"))
+        self.assertEqual(self.write("tests/test_b.py", "it.only('a', f)")[0], "test-weakening")  # others still guarded
+
+
+class SymlinkTests(FileRuleBase):
+    def symlink(self, target, link):
+        try:
+            os.symlink(target, link, target_is_directory=os.path.isdir(target))
+            return
+        except (OSError, NotImplementedError, AttributeError) as exc:
+            reason = f"symlink creation not permitted here: {exc}"
+        if os.name == "nt" and os.path.isdir(target):  # junctions need no privilege and realpath() follows them
+            done = subprocess.run(["cmd", "/c", "mklink", "/J", link, target], capture_output=True, text=True)
+            if done.returncode == 0:
+                return
+            reason += f"; junction fallback failed: {done.stdout.strip() or done.stderr.strip()}"
+        self.skipTest(reason)
+
+    def test_dir_link_escaping_repo_blocked(self):
+        outside = self.base / "outside"
+        outside.mkdir()
+        self.symlink(str(outside), self.p("linkdir"))
+        for rel in ("linkdir/new.txt", "linkdir", "linkdir/sub/deeper.txt"):
+            with self.subTest(rel):
+                self.assertAllBlocked(self.all_modes(rel, "x = 1"), "protected-path", "escapes repo")
+        self.assertIsNone(self.write("plain/new.txt", "x = 1"))  # control: a real in-repo path is fine
+
+    def test_file_symlink_escaping_repo_blocked(self):
+        outside = self.base / "outside"
+        outside.mkdir()
+        (outside / "file.txt").write_text("x", encoding="utf-8")
+        self.symlink(str(outside / "file.txt"), self.p("linkfile.txt"))
+        self.assertAllBlocked(self.all_modes("linkfile.txt", "x = 1"), "protected-path", "escapes repo")
+
+    def test_dir_link_into_protected_dir_blocked(self):
+        (Path(self.repo) / ".forge").mkdir()
+        self.symlink(self.p(".forge"), self.p("alias_dir"))
+        self.assertAllBlocked(self.all_modes("alias_dir/task.md", "x = 1"), "protected-path")
+
+    def test_realpath_resolution_logic_without_os_symlinks(self):
+        real = os.path.realpath
+        alias, escape = real(self.p("alias.txt")), real(self.p("esc.txt"))
+        env, outside = real(self.p(".env")), real(str(self.base / "outside" / "f.txt"))
+
+        def fake(path, *a, **k):
+            resolved = real(path, *a, **k)
+            return {alias: env, escape: outside}.get(resolved, resolved)
+
+        with mock.patch.object(self.guard.os.path, "realpath", fake):
+            self.assertAllBlocked(self.all_modes("alias.txt", "x = 1"), "protected-path", "protected path")
+            self.assertAllBlocked(self.all_modes("esc.txt", "x = 1"), "protected-path", "escapes repo")
+            self.assertAllAllowed(self.all_modes("plain.txt", "x = 1"))
+
+    def test_symlink_inside_repo_to_protected_target_blocked(self):
+        self.put("real.txt", "x")
+        self.put(".env", "A=1")
+        self.symlink(self.p(".env"), self.p("innocent.txt"))
+        self.assertAllBlocked(self.all_modes("innocent.txt", "x = 1"), "protected-path")
+
+    def test_protected_name_symlinked_elsewhere_still_blocked(self):
+        self.put("other.txt", "x")
+        self.symlink(self.p("other.txt"), self.p(".env"))
+        self.assertAllBlocked(self.all_modes(".env", "x = 1"), "protected-path")
+
+    def test_symlink_to_test_file_gets_weakening_check(self):
+        self.put("tests/test_a.py", "assert 1\nassert 2\n")
+        self.symlink(self.p("tests/test_a.py"), self.p("alias.txt"))
+        self.assertEqual(self.write("alias.txt", "pass\n")[0], "test-weakening")
+
+
+class FileRulePluginTests(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = _make_repo(self.base, "repo")
+        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
+
+    def test_block_message_format(self):
+        res = self.call("write_file", {"path": os.path.join(self.repo, ".env"), "content": "A=1"})
+        self.assertBlocked(res, "[forge-permissions] worker-x: protected-path blocked", ".env",
+                           "If the brief requires this, return a blocker to Forge.")
+        res = self.call("write_file", {"path": os.path.join(self.repo, "a.py"), "content": SECRET_FIXTURES["aws"]})
+        self.assertBlocked(res, "worker-x: secrets blocked")
+
+    def test_guard_never_asks_or_approves(self):
+        guard = self.plugin._load_guard()
+        calls = [
+            ("write_file", {"path": os.path.join(self.repo, ".env"), "content": "A=1"}),
+            ("write_file", {"path": os.path.join(self.repo, "a.py"), "content": SECRET_FIXTURES["github_ghp"]}),
+            ("write_file", {"path": os.path.join(self.repo, "tests", "test_a.py"), "content": "it.only('a', f)"}),
+            ("patch", {"mode": "replace", "path": os.path.join(self.repo, "forge-guard.json"),
+                       "old_string": "a", "new_string": "b"}),
+            ("patch", {"mode": "patch", "patch": f"*** Delete File: {os.path.join(self.repo, 'tests', 'x_test.py')}"}),
+        ]
+        for policy_edit in ("allow", "ask"):
+            self.write_policy({"agent": "worker-x", "edit": policy_edit, "guard": True})
+            for tool, args in calls:
+                with self.subTest(policy_edit=policy_edit, tool=tool):
+                    hit = guard.check(tool, args, "t")
+                    self.assertIsInstance(hit, tuple)
+                    self.assertIn(hit[0], {"protected-path", "secrets", "test-weakening", "forge-guard-config"})
+                    res = self.call(tool, args)
+                    self.assertEqual(res["action"], "block")
+                    self.assertNotIn("rule_key", res)
+
+    def test_clean_edit_with_ask_policy_still_asks(self):
+        self.write_policy({"agent": "w", "edit": "ask", "guard": True})
+        res = self.call("write_file", {"path": os.path.join(self.repo, "a.py"), "content": "x = 1"})
+        self.assertEqual(res["action"], "approve")
+
+    def test_terminal_not_affected_by_file_rules(self):
+        self.assertIsNone(self.call("terminal", {"command": "cat .env", "workdir": self.repo}))
 
 
 class SyncPolicyTests(unittest.TestCase):
