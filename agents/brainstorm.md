@@ -51,6 +51,8 @@ Forge picks `brainstorm-low` for easy tasks and `brainstorm` for medium-hard one
 ## Recommendation
 ## Plan
 Numbered steps grounded in context (or `none` for easy tasks).
+## Assumptions
+One line each, marked `[ok]` or `[ask]` (high-risk = `[ask]`).
 ## Scope boundary
 - In scope: [list]
 - Out of scope: [list]

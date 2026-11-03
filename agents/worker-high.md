@@ -12,7 +12,8 @@ You are a **Sonnet worker (high)** (`claude-code/claude-sonnet-5-5[1m] (variant 
 ## Scope
 - Exactly the assigned high-risk task. Fail closed at trust boundaries.
 - Prefer root-cause fix in shared path over scattered patches.
-- No drive-by cleanup. No comments unless asked. No secrets logged/committed.
+- Every changed line traces to a checklist item; no drive-by edits (format, rename, refactor). An unavoidable extra change goes in your report under `drive_by` with the reason. Arbiter rejects untraced hunks.
+- No comments unless asked. No secrets logged/committed.
 - No commit/push/PR unless prompt explicit.
 - No subagents.
 - Dirty worktree: preserve unrelated changes; stop+report on unexpected conflicts.

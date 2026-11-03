@@ -7,6 +7,9 @@
 
 ## Goal
 
+## Assumptions
+- [ok|ask]
+
 ## Acceptance criteria
 - [ ]
 
@@ -16,7 +19,7 @@
 
 ## Verification
 ```text
-<commands>
+bash scripts/check.sh <baseline>
 ```
 
 ## Stop conditions

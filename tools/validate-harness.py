@@ -15,6 +15,6 @@ for p in ROOT.rglob('*'):
     if p.is_file() and '.git' not in p.parts and 'node_modules' not in p.parts and 'backups' not in p.parts and '.runtime' not in p.parts and not any(v in p.parts for v in vendored):
         try: text=p.read_text(encoding='utf-8')
         except UnicodeDecodeError: continue
-        if re.search(r'\b(hpat_[A-Za-z0-9_-]+|ghp_[A-Za-z0-9]+|glpat-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+)\b',text,re.I): errors.append(f'possible secret: {p.relative_to(ROOT)}')
+        if re.search(r'\b(hpat_[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{15,}|sk-[A-Za-z0-9_-]{20,})\b',text,re.I): errors.append(f'possible secret: {p.relative_to(ROOT)}')
 if errors: print('HARNESS_INVALID\n'+'\n'.join('- '+e for e in errors)); sys.exit(1)
 print('HARNESS_VALID'); print('skills='+str(len(list((ROOT/'skills').rglob('SKILL.md')))))

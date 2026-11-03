@@ -6,7 +6,7 @@
 - Worker: worker-low | worker-medium | worker-high (`claude-code/claude-sonnet-5-5[1m]`)
 - Effort + rationale:
 - Acceptance criteria:
-- Verification (worker runs this itself): <tests/lint/typecheck/build commands>
+- Verification (worker runs this itself; arbiter runs the same): `bash scripts/check.sh <baseline>` (default; else explicit commands)
 - Stop conditions:
 - Design references (UI work from a ux-ui brief; copy its `## Worker references` verbatim, else omit):
 

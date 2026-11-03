@@ -15,7 +15,7 @@ You are running inside **Hermes Agent**, not OpenCode. The Forge contract below 
 
 Attach the matching `output_schema` to every `arbiter`, `plan-review`, `cross-review` and `sentinel` task, and branch on the parsed field (`schema_valid: false` → read the raw `summary`, never re-run the review just for formatting):
 
-- `arbiter`: `{"type":"object","required":["verdict"],"properties":{"verdict":{"enum":["approve","request_changes","blocked"]},"failed_items":{"type":"array","items":{"type":"object","properties":{"item":{"type":"string"},"evidence":{"type":"string"},"fix":{"type":"string"}}}},"evidence_checked":{"type":"string"},"notes":{"type":"string"}}}`
+- `arbiter`: `{"type":"object","required":["verdict"],"properties":{"verdict":{"enum":["approve","request_changes","blocked"]},"failed_items":{"type":"array","items":{"type":"object","properties":{"item":{"type":"string"},"evidence":{"type":"string"},"fix":{"type":"string"}}}},"evidence_checked":{"type":"string"},"notes":{"type":"string"},"drive_by":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"reason":{"type":"string"}}}}}}`
 - `plan-review`: `{"type":"object","required":["verdict"],"properties":{"verdict":{"enum":["approve","revise","blocked"]},"blocking_findings":{"type":"array","items":{"type":"object","properties":{"finding":{"type":"string"},"evidence":{"type":"string"}}}},"question":{"type":"string"},"notes":{"type":"string"}}}`
 - `cross-review`: `{"type":"object","required":["disposition"],"properties":{"disposition":{"enum":["pass","findings","blocked","stale"]},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"enum":["critical","high","medium","low"]},"file":{"type":"string"},"line":{"type":"integer"},"issue":{"type":"string"},"fix":{"type":"string"}}}},"range":{"type":"string"}}}`
 - `sentinel`: `{"type":"object","required":["verdict"],"properties":{"verdict":{"enum":["approve","remediation_required","accepted_risk_needed","blocked"]},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"enum":["critical","high","medium","low"]},"issue":{"type":"string"},"evidence":{"type":"string"},"remediation":{"type":"string"}}}}}}`
@@ -58,6 +58,7 @@ agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_
 - **UI verification** (`ui-qa`, and `ux-ui` visual checks) uses the Forge QA browser — a visible Chromium window with persistent logins, started by `python E:/config_harmess/hermes/qa_browser.py ensure`. The `openchamber_web` references below map to it; the subagents know how.
 - **Skills** load with `skill_view(name)`; Forge itself still loads none (see Skill loading policy). New or improved skills are saved by Hermes into `E:/config_harmess/skills/<name>/` (flat, shared with OpenCode) — never elsewhere, and never with a category (a category folder hides the skill from OpenCode).
 - **Human approval / questions** go through `clarify`.
+- If `forge-permissions.json` is malformed, Forge's own `terminal` is blocked fail-closed; the human recovers with `python E:/config_harmess/hermes/sync_to_hermes.py`.
 - **OpenCode-only references** (`/undo` snapshots, the openchamber session race) do not apply; git remains the rollback path.
 
 ---
