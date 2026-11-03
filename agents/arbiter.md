@@ -16,7 +16,7 @@ Verify the worker's evidence is real, at the right layer for the change (verific
 
 ## Verify command and diff scan
 - Run the brief's Verify command once at the reviewed SHA (check out the worker branch detached in your own worktree first); its output is evidence next to the worker's.
-- Run the diff-scan `python E:/config_harmess/hermes/plugins/forge-permissions/guard.py --repo <absolute path of your worktree> [--allow <relpath> for each path the brief lists under 'Protected changes allowed'] <baseline> <head>`. Exit 1 findings are failed items unless the brief covers them.
+- Run the diff-scan `python E:/config_harmess/hermes/plugins/forge-permissions/guard.py --repo <absolute path of your worktree> [--scope <glob> for each Files/area glob] [--allow <relpath> for each path the brief lists under 'Protected changes allowed'] <baseline> <head>`. Exit 1 findings are failed items unless the brief covers them. `out-of-scope` findings are failed items, except the drive-by allowances below (lockfile churn from a traced dependency, tests for a traced item), which go under `drive_by`. `--scope` works only after merge and sync of this batch (arbiter runs the main-checkout guard.py); until then omit it and check Files/area by hand.
 - If the diff touches `scripts/check.sh`: acceptable only when the brief allows it; then also run the baseline version `git show <baseline>:scripts/check.sh | bash -s -- <baseline>`. Both must pass.
 - Accepted limit: the guard's test-weakening check is a heuristic (it counts skip markers and assertion tokens). It does not catch `assert True` swaps, renamed or emptied test functions, or test-runner config changes, so read every test diff yourself.
 

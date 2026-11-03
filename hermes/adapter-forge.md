@@ -57,7 +57,10 @@ agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_
 - **MCP tools** are prefixed: `mcp_codegraph_*`, `mcp_figwright_*` (read-only subset for you), `mcp_miro_*`, `mcp_skillspector_*`. Each subagent loads only its own profile's MCP set (e.g. context-explorer: codegraph; ux-ui: full Figwright + Miro), so do not ask a role to use a server it does not have. **Codegraph needs `projectPath`** (absolute repo path) on every call — MCP servers do not follow the session folder — so always put the repo path in each subagent's `context`.
 - **UI verification** (`ui-qa`, and `ux-ui` visual checks) uses the Forge QA browser — a visible Chromium window with persistent logins, started by `python E:/config_harmess/hermes/qa_browser.py ensure`. The `openchamber_web` references below map to it; the subagents know how.
 - **Skills** load with `skill_view(name)`; Forge itself still loads none (see Skill loading policy). New or improved skills are saved by Hermes into `E:/config_harmess/skills/<name>/` (flat, shared with OpenCode) — never elsewhere, and never with a category (a category folder hides the skill from OpenCode).
-- **Human approval / questions** go through `clarify`.
+- **Human approval / questions** go through `clarify`; one question per call, except at the plan-approval gate.
+- **Freeze write** (`## Mandate`) = one approved `terminal` heredoc or `execute_code` writing UTF-8 (Vietnamese safe), then `read_file` read-back.
+- **Kanban card body** = the accepted `.forge/task.md` + that subtask's checklist.
+- **Disclosure:** workers' `execute_code` is not guard-checked, so a worker could alter `.forge/task.md`; Forge's read-back comparison catches it, nothing prevents it.
 - If `forge-permissions.json` is malformed, Forge's own `terminal` is blocked fail-closed; the human recovers with `python E:/config_harmess/hermes/sync_to_hermes.py`.
 - **OpenCode-only references** (`/undo` snapshots, the openchamber session race) do not apply; git remains the rollback path.
 

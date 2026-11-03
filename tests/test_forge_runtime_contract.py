@@ -185,6 +185,53 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertNotIn("git add -A`)", read("hermes/overrides/_worker.md").split("blocked")[0])
         self.assertNotIn("(`git add -A &&", read("hermes/overrides/_worker.md"))
 
+    def test_mandate_and_talking_contract(self):
+        forge = read("agents/forge.md")
+        mandate = forge.split("\n## Mandate\n")[1].split("\n## ")[0]
+        for needle in ["git check-ignore -q .forge/task.md", "info/exclude", "read it back", "huly.mjs ticket", "verbatim", "mandate:", "Changes log", "MR description"]:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, mandate)
+        self.assertNotIn("Policy version", forge)
+        talking = forge.split("\n## Talking to the human\n")[1].split("\n## ")[0]
+        for needle in ["Vietnamese", "One question", "recommended", "[ask]", "templates/final-report.md"]:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, talking)
+        self.assertTrue("2-4" in talking or "2–4" in talking)
+        self.assertNotIn("together with plan approval", forge)
+        self.assertLessEqual(len(forge.splitlines()), 165)
+        self.assertIn("templates/task-brief.md", forge)
+
+        skill = read("skills/forge-fullstack/SKILL.md")
+        for gone in ["Batch the human gates", "into one `clarify` form", "before building the `clarify` form"]:
+            self.assertNotIn(gone, skill)
+        for needle in ["## Intent", "## Mandate", "## Changes log"]:
+            self.assertIn(needle, skill)
+
+        brief = read("templates/task-brief.md")
+        for needle in ["## Intent", "## Mandate", "## Changes log", "Status:", "Revision:", "Accepted by:", "Files/area", "Out of scope", "Review route", "Assumptions"]:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, brief)
+        report = read("templates/final-report.md")
+        order = [report.index(h) for h in ["Cần bạn làm gì", "Kết quả", "Bằng chứng"]]
+        self.assertEqual(order, sorted(order))
+
+        for w in ["low", "medium", "high"]:
+            text = read(f"agents/worker-{w}.md")
+            self.assertIn("mandate:", text)
+            self.assertIn(".forge/", text)
+
+        arbiter = read("agents/arbiter.md")
+        for needle in ["--scope <glob>", "out-of-scope", "after merge"]:
+            self.assertIn(needle, arbiter)
+        plan_review = read("agents/plan-review.md")
+        self.assertIn("**Mandate (moderate+):**", plan_review)
+        self.assertIn("do not read `.forge/`", plan_review)
+
+        adapter = read("hermes/adapter-forge.md")
+        for needle in ["execute_code", "`read_file` read-back", "Kanban card body", "one question per call"]:
+            self.assertIn(needle, adapter)
+        self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
+
 
 if __name__ == "__main__":
     unittest.main()
