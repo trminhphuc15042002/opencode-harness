@@ -600,16 +600,23 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 # Text inside a quoted string is NOT executed by us: `echo git add -A` is allowed, but
 # `bash -c "git add -A"` and `eval ...` are looked into. Unbalanced quotes fall back to whitespace splitting.
 #
-# Accepted limits (the mandatory diff-scan at review is the backstop): stdin split across several
-# process_manage writes; `$(echo git)` / `$g` as the command name; `xargs git add`; `$((1<<EOF))`
-# arithmetic followed by a terminated fake body; heredocs inside backticks; `python - <<EOF`
-# shelling out; plumbing that stages without `git add` (read-tree, apply --cached, hash-object).
+# Heredoc bodies are never dropped: they are only cut out of the line they belong to (so their quotes
+# cannot unbalance it) and every body line, delimiter line included, is scanned as a command line of
+# its own. A misdetected heredoc (`$'EOF'`, `(( 1<<N ))`) is therefore harmless. Quoted words are never
+# separators or redirections.
+#
+# Accepted limits (the mandatory diff-scan at review is the backstop): command substitution inside
+# double quotes or backticks (`x="$(git add -A)"`, ``echo `git add -A` ``); `eval $'git add -A'`; stdin
+# split across several process_manage writes; `$(echo git)` / `$g` as the command name; `xargs git add`;
+# `python - <<EOF` shelling out; plumbing that stages without `git add` (read-tree, apply --cached,
+# hash-object, plain `update-index <path>`); brace / variable expansion of policy file names;
+# policy-name glob false positives (`ls forge-*`, `rm f*.json` are blocked); a heredoc body that
+# literally contains a blocked command (`cat <<EOF > notes.txt` with a `git add -A` line) is blocked.
 # ---------------------------------------------------------------------------
 
 _GIT_WRAPPERS = ("env", "command", "sudo", "time", "exec", "nohup", "builtin", "!", "{", "then", "do", "else", "if")
 _SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
 _ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-_SEPARATORS = (";", "&&", "||", "|", "&", "(", ")", "|&", ";;")
 _COMMIT_VALUE_SHORT = "mFCct"
 _COMMIT_VALUE_LONG = ("--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author", "--date",
                       "--cleanup", "--fixup", "--squash", "--trailer")
@@ -621,7 +628,6 @@ _POLICY_NAMES = ("guard-allow", GUARD_CONFIG, "forge-permissions")
 _POLICY_FILES = ("forge-permissions.json", GUARD_CONFIG, "guard-allow.json")
 _POLICY_GLOB_LITERALS = 6  # a glob token needs this many literal chars to count as naming a policy file (not `*.json`)
 _EXPAND_TIMEOUT = 10
-_HEREDOC_SHELL = re.compile(r"(?<![\w./-])(?:bash|sh|zsh|dash|ksh|eval|source)(?![\w.-])")
 _HEREDOC_WORD_END = " \t\r\n;&|()<>"
 _PUNCT = frozenset("();<>|&")
 _FD_PREFIX = re.compile(r"^(?:\d+|\{[A-Za-z_]\w*\})$")
@@ -647,7 +653,9 @@ def _heredoc_delim(command: str, i: int) -> "tuple[str, bool] | None":
     word: "list[str]" = []
     while j < n and command[j] not in _HEREDOC_WORD_END:
         c = command[j]
-        if c == "\\" and j + 1 < n:
+        if c == "$" and j + 1 < n and command[j + 1] in "'\"":
+            j += 1
+        elif c == "\\" and j + 1 < n:
             word.append(command[j + 1])
             j += 2
         elif c == "'":
@@ -688,13 +696,15 @@ def _split_lines(command: str) -> "list[str]":
 
     Backslash-newline is a line continuation (joined); newlines inside quotes, ``$( )`` and comment
     text stay in place. A frame stack tracks ``'``, ``"``, ``$(`` and ``(`` (quotes nest inside
-    ``$(`` and ``$(`` inside ``"``). Heredoc bodies are never quote-tracked: they are dropped up to
-    the first line that is exactly the delimiter (``<<-`` ignores leading tabs), unless the heredoc's
-    own line feeds a shell (``bash <<EOF``, ``... | sh``, ``eval``, ``source``), where the body stays
-    as command lines. A delimiter that never appears keeps the rest as normal lines (fail closed).
+    ``$(`` and ``$(`` inside ``"``). Heredoc bodies are never quote-tracked: they are cut out of the line they belong
+    to, up to the first line that is exactly the delimiter (``<<-`` ignores leading tabs), and every
+    body line plus the delimiter line comes back as a line of its own (after the line it belongs to),
+    so nothing in a body escapes scanning. A delimiter that never appears keeps the rest as normal
+    lines (fail closed).
     Unbalanced quotes / ``$(`` keep the rest in one chunk, which the caller splits loosely.
     """
     lines: "list[str]" = []
+    deferred: "list[str]" = []
     buf: "list[str]" = []
     stack: "list[str]" = []
     pending: "list[tuple[str, bool]]" = []
@@ -763,60 +773,105 @@ def _split_lines(command: str) -> "list[str]":
             continue
         elif ch == "\n":
             resume = i + 1
-            if pending:
-                if _HEREDOC_SHELL.search("".join(buf)) is None:
-                    for delim, strip in pending:
-                        nxt = _heredoc_end(command, resume, delim, strip)
-                        if nxt is None:
-                            break
-                        resume = nxt
-                pending = []
+            for delim, strip in pending:
+                nxt = _heredoc_end(command, resume, delim, strip)
+                if nxt is None:
+                    break
+                deferred.extend(command[resume:nxt].split("\n"))
+                resume = nxt
+            pending = []
             if "$(" in stack:
                 buf.append("\n")
             else:
                 lines.append("".join(buf))
-                buf = []
+                lines.extend(deferred)
+                buf, deferred = [], []
             i = resume
             continue
         else:
             buf.append(ch)
         i += 1
     lines.append("".join(buf))
+    lines.extend(deferred)
     return [ln.rstrip("\r") for ln in lines if ln.strip()]
+
+
+def _tokenize(line: str) -> "list[tuple[str, bool]]":
+    """Shell words of one line as (text, is_operator); raises ValueError on an unbalanced quote.
+
+    Quotes and backslashes are resolved like ``shlex`` (posix); an operator is a run of UNQUOTED
+    ``();<>|&`` characters, so a quoted ``';'`` / ``'>'`` stays a plain word.
+    """
+    out: "list[tuple[str, bool]]" = []
+    i, n = 0, len(line)
+    while i < n:
+        if line[i] in " \t\r\n":
+            i += 1
+        elif line[i] in _PUNCT:
+            j = i
+            while j < n and line[j] in _PUNCT:
+                j += 1
+            out.append((line[i:j], True))
+            i = j
+        else:
+            word: "list[str]" = []
+            while i < n and line[i] not in " \t\r\n" and line[i] not in _PUNCT:
+                c = line[i]
+                if c == "\\":
+                    if i + 1 >= n:
+                        raise ValueError("No escaped character")
+                    word.append(line[i + 1])
+                    i += 2
+                elif c == "'":
+                    end = line.find("'", i + 1)
+                    if end < 0:
+                        raise ValueError("No closing quotation")
+                    word.append(line[i + 1:end])
+                    i = end + 1
+                elif c == '"':
+                    i += 1
+                    while i < n and line[i] != '"':
+                        if line[i] == "\\" and i + 1 < n and line[i + 1] in '"\\':
+                            i += 1
+                        word.append(line[i])
+                        i += 1
+                    if i >= n:
+                        raise ValueError("No closing quotation")
+                    i += 1
+                else:
+                    word.append(c)
+                    i += 1
+            out.append(("".join(word), False))
+    return out
 
 
 def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list[str]]":
     """Command segments of ``command``: words only, with separators and redirections removed.
 
-    A punctuation token (only ``();<>|&``) with a paren is a separator (``cat <(git add -A)`` is
-    still scanned); one with ``<`` / ``>`` is a redirection: it and the word after it (target, fd,
+    An unquoted punctuation token (only ``();<>|&``) with a paren is a separator (``cat <(git add -A)``
+    is still scanned); one with ``<`` / ``>`` is a redirection: it and the word after it (target, fd,
     heredoc delimiter, here-string) are dropped, and a ``;`` / ``&&`` / ``||`` in the operator
-    (``;>f``) also ends the segment. A numeric or ``{name}`` word right before it is the fd and is
-    dropped too. shlex loses adjacency, so ``git add 2 >log`` drops a path named ``2`` and
-    ``git commit -m 5 >x file`` can hide ``file`` (accepted; contrived). ``sink`` collects every
-    plain word, redirect targets included, for the policy-file name check.
+    (``;>f``) also ends the segment. Quoted punctuation (``-m ';'``) is an ordinary word. A numeric or
+    ``{name}`` word right before it is the fd and is dropped too. Adjacency is lost, so
+    ``git add 2 >log`` drops a path named ``2`` and ``git commit -m 5 >x file`` can hide ``file``
+    (accepted; contrived). ``sink`` collects every plain word, redirect targets included, for the
+    policy-file name check.
     """
-    import shlex
-
     segments: "list[list[str]]" = [[]]
     for line in _split_lines(command):
         try:
-            lex = shlex.shlex(line, posix=True, punctuation_chars=True)
-            lex.whitespace_split = True
-            lex.commenters = ""
-            tokens = list(lex)
+            tokens = _tokenize(line)
         except ValueError:
             tokens = []
             for part in re.split(r"(\n|[();<>|&]+)", line):
                 if part == "\n":
-                    tokens.append(";")
+                    tokens.append((";", True))
                 elif part and set(part) <= _PUNCT:
-                    tokens.append(part)
+                    tokens.append((part, True))
                 else:
-                    tokens.extend(w.strip("\"'") for w in part.split())
+                    tokens.extend((w.strip("\"'"), False) for w in part.split())
         skip = 0
-        for idx, tok in enumerate(tokens):
-            punct = bool(tok) and set(tok) <= _PUNCT
+        for idx, (tok, punct) in enumerate(tokens):
             if skip:
                 if not punct:
                     skip -= 1
@@ -835,7 +890,7 @@ def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list
                     segments.append([])
                 elif segments[-1] and _FD_PREFIX.match(segments[-1][-1]):
                     segments[-1].pop()
-                skip = 2 if tok == "<<" and tokens[idx + 1:idx + 2] == ["-"] else 1
+                skip = 2 if tok == "<<" and tokens[idx + 1:idx + 2] == [("-", False)] else 1
         segments.append([])  # an unquoted newline ends the command
     return [seg for seg in segments if seg]
 

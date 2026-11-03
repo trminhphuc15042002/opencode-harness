@@ -1185,20 +1185,50 @@ class RedirectHeredocTests(unittest.TestCase):
                             "git commit -F - <<- 'EOF'\nsubj\nEOF", 'git commit -F - <<"EOF"\nsubj\nEOF',
                             "git commit -F - <<E\"OF\"\nsubj\nEOF"))
 
-    def test_heredoc_bodies_are_not_commands(self):
-        self.assertAllowed(("cat <<EOF > notes.txt\ngit add -A\nEOF", "cat <<'EOF' >n.md\nDon't\ngit commit -am x\nEOF\ngit status",
+    def test_heredoc_bodies_are_scanned(self):
+        self.assertRule(("cat <<EOF > notes.txt\ngit add -A\nEOF", "cat <<'EOF' >n.md\nDon't\ngit commit -am x\nEOF\ngit status",
                             "cat <<A <<'B'\ngit add -A\nA\ngit add .\nB\ngit status",
                             "cat <<EOF\r\ngit add -A\r\nEOF\r\ngit status", "cat <<EOF\ngit add -A\nEOF",
-                            "cat <<-EOF\n\tgit add -A\n\tEOF\ngit status", "cat <<EOF 2>&1\ngit add -A\nEOF"))
+                            "cat <<-EOF\n\tgit add -A\n\tEOF\ngit status", "cat <<EOF 2>&1\ngit add -A\nEOF"),
+                        "git-add-all")
+
+    def test_heredoc_with_harmless_body_allowed(self):
+        self.assertAllowed(("cat <<'EOF' > notes.md\nDon't worry, \"quotes\" fine\nEOF\ngit status",
+                            "cat <<EOF > notes.txt\nplain text\n\nmore text\nEOF", "cat <<-EOF\n\tindented\n\tEOF\ngit status",
+                            'git commit -m "$(cat <<\'EOF\'\nfix: don\'t break "q\nEOF\n)" 2>&1',
+                            'git commit -m "$(cat <<\'EOF\'\nfix: thing (partial\n\nCo-Authored-By: X <a@b.com>\nsee `x` and $(y) ; | &\nEOF\n)"'))
 
     def test_command_substitution_heredoc_message_allowed(self):
         self.assertAllowed(('git commit -m "$(cat <<\'EOF\'\nfix: don\'t break "q\nEOF\n)"',
                             'git commit -m "$(cat <<\'EOF\'\nsubj\n\nbody\nEOF\n)"',
-                            'git commit -m "$(cat <<EOF\nsubj\nEOF\n)" 2>&1',
-                            'git commit -m "$(cat <<\'EOF\'\ngit add -A\nEOF\n)"\ngit status'))
+                            'git commit -m "$(cat <<EOF\nsubj\nEOF\n)" 2>&1'))
+
+    def test_command_substitution_heredoc_body_is_scanned(self):
+        self.assertRule(('git commit -m "$(cat <<\'EOF\'\ngit add -A\nEOF\n)"\ngit status',
+                         'bash -c "$(cat <<EOF\ngit add -A\nEOF\n)"', 'eval "$(cat <<EOF\ngit add -A\nEOF\n)"',
+                         '$(cat <<EOF\ngit add -A\nEOF\n)', 'sh -c "$(cat <<\'EOF\'\ngit commit -am x\nEOF\n)"'), "git-add-all")
 
     def test_arithmetic_shift_is_not_a_heredoc(self):
         self.assertAllowed(("echo $((1<<2))\ngit status", "echo $((1 << 2))\ngit log"))
+
+    def test_misdetected_heredocs_cannot_hide_commands(self):
+        self.assertRule(("cat <<$'EOF'\nEOF\ngit add -A\n$EOF", 'cat <<$"EOF"\nEOF\ngit add -A\n$EOF',
+                         "(( x = 1<<2 ))\ngit add -A\n2", "echo $((1<<EOF))\ngit add -A\nEOF"), "git-add-all")
+
+    def test_ansi_c_heredoc_delimiter_dropped_dollar(self):
+        split = self.guard._split_lines
+        self.assertEqual(split("cat <<$'EOF'\nDon't\nEOF\ngit status\n# it's"),
+                         ["cat <<$'EOF'", "Don't", "EOF", "git status", "# it's"])
+
+    def test_quoted_punctuation_is_not_an_operator(self):
+        self.assertRule(("git commit -m ';' -a", "git commit -m '|' -a", "git commit -m '>' -a", "git commit -m '&&' -a",
+                         'git commit -m "<" -a', "git commit -m '(' -a"), "git-add-all")
+        self.assertRule(("git add '>' .env", "git add ';' .env"), "protected-path")
+        self.assertAllowed(("git commit -m 'a; b | c > d'", 'git commit -m "x && y"', "git commit -m ';'",
+                            "git commit -m 'a>b' 2>&1", "echo '>' > out.txt"))
+
+    def test_separators_constant_removed(self):
+        self.assertFalse(hasattr(self.guard, "_SEPARATORS"))
 
     def test_git_config_reads_and_plain_keys_allowed(self):
         self.assertAllowed(("git config --get alias.co", "git config user.name x", "git config --list", "git config -l",
@@ -1227,28 +1257,29 @@ class RedirectHeredocTests(unittest.TestCase):
                          "cat <<EOF\nx\nEOF \ngit add -A", "cat <<EOF\nx\nEOF\ngit add -A\ncat <<B\ngit add .",
                          "cat <<A <<B\nx\nA\ngit add -A", "echo $((1<<2))\ngit add -A"), "git-add-all")
 
-    def test_heredoc_feeding_a_shell_keeps_body_as_commands(self):
+    def test_heredoc_feeding_a_shell_is_blocked(self):
         self.assertRule(("bash <<EOF\ngit add -A\nEOF", "cat <<EOF | sh\ngit add -A\nEOF", "sh <<'EOF'\ngit commit -am x\nEOF",
                          'bash -c "cat <<EOF\nx\nEOF\ngit add -A"', 'bash -c "cat <<EOF\ngit add -A\nEOF\ngit add ."',
                          "eval <<EOF\ngit add -A\nEOF"), "git-add-all")
 
     def test_heredoc_regions_end_at_exact_delimiter_line(self):
         split = self.guard._split_lines
-        self.assertEqual(split("cat <<EOF\nx\nEOF\ngit add -A"), ["cat <<EOF", "git add -A"])
+        self.assertEqual(split("cat <<EOF\nx\nEOF\ngit add -A"), ["cat <<EOF", "x", "EOF", "git add -A"])
         self.assertEqual(split("cat <<EOF\nx\nEOFX\ngit add -A"), ["cat <<EOF", "x", "EOFX", "git add -A"])
         self.assertEqual(split("cat <<EOF\nx\n EOF\ngit add -A"), ["cat <<EOF", "x", " EOF", "git add -A"])
-        self.assertEqual(split("cat <<EOF\r\nx\r\nEOF\r\ngit add -A"), ["cat <<EOF", "git add -A"])
-        self.assertEqual(split("cat <<-EOF\n\tx\n\t\tEOF\ngit add -A"), ["cat <<-EOF", "git add -A"])
+        self.assertEqual(split("cat <<EOF\r\nx\r\nEOF\r\ngit add -A"), ["cat <<EOF", "x", "EOF", "git add -A"])
+        self.assertEqual(split("cat <<-EOF\n\tx\n\t\tEOF\ngit add -A"), ["cat <<-EOF", "\tx", "\t\tEOF", "git add -A"])
         self.assertEqual(split("cat <<EOF\nx\n\tEOF\ngit add -A"), ["cat <<EOF", "x", "\tEOF", "git add -A"])
-        self.assertEqual(split("cat <<A <<B\nx\nA\ny\nB\ngit add -A"), ["cat <<A <<B", "git add -A"])
+        self.assertEqual(split("cat <<A <<B\nx\nA\ny\nB\ngit add -A"), ["cat <<A <<B", "x", "A", "y", "B", "git add -A"])
         self.assertEqual(split("cat <<EOF\ngit add -A"), ["cat <<EOF", "git add -A"])
         self.assertEqual(split("cat <<<EOF\ngit add -A"), ["cat <<<EOF", "git add -A"])
-        self.assertEqual(split("cat <<'EOF' >n\nDon't\nEOF\ngit status\n# it's"), ["cat <<'EOF' >n", "git status", "# it's"])
+        self.assertEqual(split("cat <<'EOF' >n\nDon't\nEOF\ngit status\n# it's"),
+                         ["cat <<'EOF' >n", "Don't", "EOF", "git status", "# it's"])
 
     def test_substitution_frames_survive_odd_quotes(self):
         split = self.guard._split_lines
         self.assertEqual(split('git commit -m "$(cat <<\'EOF\'\nsubj "q\nEOF\n)"\ngit add -A'),
-                         ['git commit -m "$(cat <<\'EOF\'\n)"', "git add -A"])
+                         ['git commit -m "$(cat <<\'EOF\'\n)"', 'subj "q', "EOF", "git add -A"])
         self.assertEqual(split("echo $(echo 'a\nb')\ngit add -A"), ["echo $(echo 'a\nb')", "git add -A"])
         self.assertEqual(split('echo "$(echo "x\ny")"\nls'), ['echo "$(echo "x\ny")"', "ls"])
 
