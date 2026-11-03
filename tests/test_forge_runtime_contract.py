@@ -94,14 +94,12 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertFalse((ROOT / "skills" / name).exists())
 
     def test_routing_policy_has_short_user_visible_notice_and_no_fallback(self):
+        forge = read("agents/forge.md")
+        for marker in ["## Route notice", "Difficulty:", "Planning:", "Worker:"]:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, forge)
         content = read("workflows/routing.md")
-        for marker in [
-            "## Route notice",
-            "Difficulty:",
-            "Planning:",
-            "Worker:",
-            "No automatic or temporary fallback worker",
-        ]:
+        for marker in ["agents/forge.md", "No automatic or temporary fallback worker"]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
 
@@ -133,15 +131,17 @@ class ForgeRuntimeContractTests(unittest.TestCase):
 
     def test_worker_skill_requires_the_same_one_line_route_notice(self):
         content = read("skills/worker-dispatch/SKILL.md")
+        for marker in ["Route notice", "agents\\forge.md", "No fallback worker"]:
+            with self.subTest(marker=marker):
+                self.assertIn(marker, content)
+        forge = read("agents/forge.md")
         for marker in [
-            "Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
             "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
             "Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
-            "No fallback worker",
         ]:
             with self.subTest(marker=marker):
-                self.assertIn(marker, content)
+                self.assertIn(marker, forge)
 
 
 if __name__ == "__main__":

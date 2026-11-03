@@ -22,3 +22,4 @@ Thumbs.db
 
 # Third-party git clone, kept on disk but not tracked
 skills/ponytail/
+.worktrees/
