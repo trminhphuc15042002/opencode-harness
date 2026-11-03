@@ -12,7 +12,8 @@ The PO reviews `git diff <sha they graded> <new head>`. A rebase rewrites those 
 2. `git merge origin/main --no-commit --no-ff`, then `git status --short | grep -E '^(UU|AA|DU|UD)'` to list conflicted files. Usually one or two.
 3. Find what each side changed before editing: `git diff <merge-base> origin/main -- <file>` and `git diff <graded sha> <branch head> -- <file>`. Resolve by intent, keep both sides' edits.
 4. Commit the merge, then run the repo's full verify (install, typecheck, lint, all package tests, build) in that worktree: main also brings engine/package changes that can break the branch even when the conflict was one doc file. Retry `next build` once on the known security-notice gate.
-5. Push (plain push, fast-forward) after the human has approved pushing this branch; report the new head, the files conflicted, and the verify counts. Tell the human the cleanup of the temp worktree is pending their OK.
+5. Fold any pending doc-only fix (Forge cannot edit files, so a `worker-low` makes it) in before the last push: it lands on top of the merge commit and changes the head. In the MR note give the final head and say which commits changed code (the graded range) and which are merge/doc only, so the PO does not re-grade the merge as new work.
+6. Push (plain push, fast-forward) after the human has approved pushing this branch; report the new head, the files conflicted, and the verify counts. Tell the human the cleanup of the temp worktree is pending their OK.
 
 ## Conflict inside a huge one-line file (HTML wireframes, minified data)
 
