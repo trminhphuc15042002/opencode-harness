@@ -49,6 +49,9 @@ Supported priorities: `NoPriority`, `Urgent`, `High`, `Medium`, `Low`.
 - Status is returned as an id (e.g. `tracker:status:Done`); check it before offering a status change — the ticket may already be in the target state.
 - There is no comment command. To post a comment, either give the user a ready-to-paste line or, only with their approval, use the logged-in browser UI. Never put a progress note into the ticket description, which holds the requirement, unless asked.
 - Dates are epoch milliseconds (`dueDate`, `modifiedOn`).
+- `update-ticket --description` REPLACES the whole description. Read the current text first, save it to a file, edit that one sentence in Python (assert the old text occurs exactly once), diff old vs new (only the intended line may differ; CRLF/LF line-ending noise is expected), then pass `--description "$(cat new.md)"`. Read back and confirm status, estimation, dueDate and comment count are unchanged.
+- Scratch files: bash `$TMPDIR` is `/tmp` for bash but native Python/Node cannot see it. When a native program must read what bash wrote, use a Windows-style scratch path (`C:/Users/<user>/AppData/Local/hermes/profiles/<profile>/cache/scratch`).
+- Test-case wording (TC-xx steps, expected results) usually lives in the repo evidence doc, not in the ticket. The ticket description holds only acceptance criteria and the Done-evidence line (e.g. the test-case count). Grep the repo before promising to edit TCs on Huly; the likely ticket edit is the count/date line.
 
 ## Closing the loop on a ticket's follow-up work
 
