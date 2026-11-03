@@ -602,8 +602,11 @@ def rule_test_weakening(ctx: Context) -> "tuple[str, str] | None":
 #
 # Heredoc bodies are never dropped: they are only cut out of the line they belong to (so their quotes
 # cannot unbalance it) and every body line, delimiter line included, is scanned as a command line of
-# its own. A misdetected heredoc (`$'EOF'`, `(( 1<<N ))`) is therefore harmless. Quoted words are never
-# separators or redirections.
+# its own, but a body line never moves the tracked cwd (bash does not run it). `<<` inside `(( ))` /
+# `$(( ))` is arithmetic, not a heredoc; a heredoc detected by mistake (`$'EOF'`) only ever adds scanned
+# lines. Quoted words are never separators or redirections. The tracked cwd ignores `cd` inside a
+# subshell, pipeline or background job, and a `cd` that leaves the repo or cannot be resolved blocks the
+# `git add` / `git stage` that follows it (rule `unresolved`).
 #
 # Accepted limits (the mandatory diff-scan at review is the backstop): command substitution inside
 # double quotes or backticks (`x="$(git add -A)"`, ``echo `git add -A` ``); `eval $'git add -A'`; stdin
@@ -691,7 +694,20 @@ def _heredoc_end(command: str, pos: int, delim: str, strip: bool) -> "int | None
     return None
 
 
-def _split_lines(command: str) -> "list[str]":
+def _arith_end(command: str, i: int) -> int:
+    """Index just after the ``))`` closing the arithmetic ``((`` at ``command[i:]``, 0 if it is a nested subshell."""
+    depth = 0
+    for j in range(i, len(command)):
+        if command[j] == "(":
+            depth += 1
+        elif command[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return j + 1 if command[j - 1] == ")" and j - 1 > i else 0
+    return 0
+
+
+def _split_lines(command: str, body: "list[bool] | None" = None) -> "list[str]":
     """Split on UNQUOTED newlines (``\\n`` / ``\\r\\n``): the shell runs each line as its own command.
 
     Backslash-newline is a line continuation (joined); newlines inside quotes, ``$( )`` and comment
@@ -701,10 +717,13 @@ def _split_lines(command: str) -> "list[str]":
     body line plus the delimiter line comes back as a line of its own (after the line it belongs to),
     so nothing in a body escapes scanning. A delimiter that never appears keeps the rest as normal
     lines (fail closed).
+    ``body`` (optional) receives one flag per returned line, True for heredoc body / delimiter lines.
+    ``<<`` inside ``((`` ... ``))`` / ``$((`` ... ``))`` is arithmetic and never starts a heredoc.
     Unbalanced quotes / ``$(`` keep the rest in one chunk, which the caller splits loosely.
     """
-    lines: "list[str]" = []
+    lines: "list[tuple[str, bool]]" = []
     deferred: "list[str]" = []
+    arith = 0
     buf: "list[str]" = []
     stack: "list[str]" = []
     pending: "list[tuple[str, bool]]" = []
@@ -743,11 +762,13 @@ def _split_lines(command: str) -> "list[str]":
             stack.append(ch)
             buf.append(ch)
         elif command.startswith("$(", i):
+            arith = max(arith, _arith_end(command, i + 1) if command.startswith("$((", i) else 0)
             stack.append("$(")
             buf.append("$(")
             i += 2
             continue
         elif ch == "(":
+            arith = max(arith, _arith_end(command, i) if command.startswith("((", i) else 0)
             stack.append("(")
             buf.append(ch)
         elif ch == ")":
@@ -765,7 +786,7 @@ def _split_lines(command: str) -> "list[str]":
             i += 3
             continue
         elif command.startswith("<<", i):
-            found = _heredoc_delim(command, i)
+            found = _heredoc_delim(command, i) if i >= arith else None
             if found:
                 pending.append(found)
             buf.append("<<")
@@ -783,17 +804,20 @@ def _split_lines(command: str) -> "list[str]":
             if "$(" in stack:
                 buf.append("\n")
             else:
-                lines.append("".join(buf))
-                lines.extend(deferred)
+                lines.append(("".join(buf), False))
+                lines.extend((ln, True) for ln in deferred)
                 buf, deferred = [], []
             i = resume
             continue
         else:
             buf.append(ch)
         i += 1
-    lines.append("".join(buf))
-    lines.extend(deferred)
-    return [ln.rstrip("\r") for ln in lines if ln.strip()]
+    lines.append(("".join(buf), False))
+    lines.extend((ln, True) for ln in deferred)
+    kept = [(ln.rstrip("\r"), flag) for ln, flag in lines if ln.strip()]
+    if body is not None:
+        body.extend(flag for _, flag in kept)
+    return [ln for ln, _ in kept]
 
 
 def _tokenize(line: str) -> "list[tuple[str, bool]]":
@@ -845,7 +869,13 @@ def _tokenize(line: str) -> "list[tuple[str, bool]]":
     return out
 
 
-def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list[str]]":
+class _Seg(list):
+    """Words of one command; ``nocd`` marks a segment whose ``cd`` cannot move the tracked cwd (heredoc body line, subshell, pipeline, background job)."""
+
+    nocd = False
+
+
+def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[_Seg]":
     """Command segments of ``command``: words only, with separators and redirections removed.
 
     An unquoted punctuation token (only ``();<>|&``) with a paren is a separator (``cat <(git add -A)``
@@ -855,10 +885,12 @@ def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list
     ``{name}`` word right before it is the fd and is dropped too. Adjacency is lost, so
     ``git add 2 >log`` drops a path named ``2`` and ``git commit -m 5 >x file`` can hide ``file``
     (accepted; contrived). ``sink`` collects every plain word, redirect targets included, for the
-    policy-file name check.
+    policy-file name check. Each segment carries ``nocd`` (see ``_Seg``).
     """
-    segments: "list[list[str]]" = [[]]
-    for line in _split_lines(command):
+    segments: "list[_Seg]" = [_Seg()]
+    flags: "list[bool]" = []
+    depth, pipe = 0, False
+    for line, is_body in zip(_split_lines(command, flags), flags):
         try:
             tokens = _tokenize(line)
         except ValueError:
@@ -883,15 +915,20 @@ def _split_segments(command: str, sink: "list[str] | None" = None) -> "list[list
                 if sink is not None:
                     sink.append(tok)
                 segments[-1].append(tok)
+                segments[-1].nocd = segments[-1].nocd or is_body or depth > 0 or pipe
             elif "(" in tok or ")" in tok or ("<" not in tok and ">" not in tok):
-                segments.append([])
+                depth = max(0, depth + tok.count("(") - tok.count(")"))
+                pipe = tok in ("|", "|&")
+                segments[-1].nocd = segments[-1].nocd or tok in ("|", "|&", "&")
+                segments.append(_Seg())
             else:
                 if ";" in tok or "&&" in tok or "||" in tok:
-                    segments.append([])
+                    segments.append(_Seg())
                 elif segments[-1] and _FD_PREFIX.match(segments[-1][-1]):
                     segments[-1].pop()
                 skip = 2 if tok == "<<" and tokens[idx + 1:idx + 2] == [("-", False)] else 1
-        segments.append([])  # an unquoted newline ends the command
+        segments.append(_Seg())  # an unquoted newline ends the command
+        pipe = False
     return [seg for seg in segments if seg]
 
 
@@ -1103,6 +1140,15 @@ def _terminal_git(ctx: Context, seg: "list[str]", cwd: str, depth: int = 0) -> "
     return None
 
 
+def _stages(seg: "list[str]") -> bool:
+    """Segment that runs ``git add`` / ``git stage`` (directly, or inside ``bash -c`` / ``eval`` text)."""
+    parsed = _git_args_of(seg)
+    if parsed is not None:
+        return bool(parsed[0]) and parsed[0][0] in ("add", "stage")
+    shell = os.path.basename(seg[0]).lower() in _SHELLS + ("eval",)
+    return shell and re.search(r"\bgit\b.*\b(add|stage)\b", " ".join(seg)) is not None
+
+
 def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
     if (ctx.tool_name != "terminal" and ctx.tool_name not in PROCESS_TOOLS) or not ctx.targets:
         return None
@@ -1119,10 +1165,22 @@ def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
     hit = _policy_token_hit(words)
     if hit:
         return hit
+    root = ctx.targets[0].root
+    lost = False
     for seg in segs:
-        if os.path.basename(seg[0]) == "cd" and len(seg) >= 2 and not seg[1].startswith(("-", "~", "$")):
-            cwd = os.path.normpath(seg[1] if os.path.isabs(seg[1]) else os.path.join(cwd, seg[1]))
+        if os.path.basename(seg[0]) == "cd":
+            if not seg.nocd:
+                tgt = seg[1] if len(seg) > 1 else "~"
+                new = None if tgt.startswith(("-", "~")) or "$" in tgt or "`" in tgt else \
+                    os.path.normpath(tgt if os.path.isabs(tgt) else os.path.join(cwd, tgt))
+                rel = relpath(new, root) if new else ".."
+                if rel == ".." or rel.startswith("../") or os.path.isabs(rel):
+                    lost = True
+                else:
+                    cwd, lost = new, lost and not os.path.isabs(tgt)
             continue
+        if lost and _stages(seg):
+            return ("unresolved", "git add after a cd outside the repo or to an unknown directory: run git commands from inside the repo with workdir")
         hit = _terminal_git(ctx, seg, cwd)
         if hit:
             return hit

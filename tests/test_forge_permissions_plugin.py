@@ -1215,6 +1215,43 @@ class RedirectHeredocTests(unittest.TestCase):
         self.assertRule(("cat <<$'EOF'\nEOF\ngit add -A\n$EOF", 'cat <<$"EOF"\nEOF\ngit add -A\n$EOF',
                          "(( x = 1<<2 ))\ngit add -A\n2", "echo $((1<<EOF))\ngit add -A\nEOF"), "git-add-all")
 
+    def test_heredoc_body_never_moves_cwd(self):
+        self.assertRule(("cat <<EOF\ncd /\nEOF\ngit add .env", "cat <<'EOF' > n.md\ncd /\nEOF\ngit add .env",
+                         "cat <<-EOF\n\tcd /\n\tEOF\ngit add .env", 'git commit -m "$(cat <<EOF\ncd /\nEOF\n)"\ngit add .env'),
+                        "protected-path")
+        split, flags = self.guard._split_lines, []
+        self.assertEqual(split("cat <<EOF\nx\nEOF\ngit add -A", flags), ["cat <<EOF", "x", "EOF", "git add -A"])
+        self.assertEqual(flags, [False, True, True, False])
+
+    def test_cd_in_subshell_or_pipeline_keeps_outer_cwd(self):
+        self.assertRule(("(cd /); git add .env", "(cd / && ls); git add .env", "echo $(cd /); git add .env",
+                         "cd / | cat; git add .env", "cd / &\ngit add .env", "true | cd /; git add .env",
+                         "(\ncd /\n)\ngit add .env"), "protected-path")
+
+    def test_cd_outside_repo_or_unknown_blocks_staging(self):
+        self.assertRule(("cd /; git add .env", "cd /; git add a.py", "cd ..; git add a.py", "cd; git add a.py",
+                         "cd ~; git add a.py", "cd -; git add a.py", "cd $X; git add a.py", "cd sub/$X; git add a.py",
+                         "cd /\ncd sub\ngit add a.py", "cd /; bash -c 'git add a.py'", "cd /; git stage a.py"), "unresolved")
+        self.assertIn(self.run_cmd('cd "$X"; git add -A')[0], ("git-add-all", "unresolved"))
+        self.assertRule(("cd /; git add -A",), "unresolved")
+
+    def test_cd_inside_repo_keeps_working(self):
+        top = self.repo.replace("\\", "/")
+        self.assertAllowed(("cd sub && git add a.py", "(cd sub && make); git add src/a.py", "cd sub; git commit -m x",
+                            "cd sub; cd ..; git add a.py", f"cd /; cd {top}/sub; git add a.py", "cd / ; git status",
+                            "cd /tmp && ls; git commit -m x", "cd -P . ; git status"))
+        self.assertRule(("cd sub; git add -A", "cd sub; git commit -am x"), "git-add-all")
+
+    def test_shift_inside_arithmetic_is_not_a_heredoc(self):
+        self.assertAllowed(("echo $((1<<2))\ngit status", "(( x = 1<<2 ))\ngit status", "echo $(( 1 << 2 ))\ngit log",
+                            "cat <<EOF > notes.md\ncd somewhere\nEOF\ngit status", "((cd sub); ls) <<EOF\nx\nEOF\ngit status"))
+        self.assertRule(("(( x = 1<<EOF ))\necho 'x\nEOF\n'; git add -A; echo '",
+                         "echo $((1<<EOF))\necho 'x\nEOF\n'; git add -A; echo '"), "git-add-all")
+        flags = []
+        self.assertEqual(self.guard._split_lines("(( x = 1<<EOF ))\ngit status\nEOF", flags),
+                         ["(( x = 1<<EOF ))", "git status", "EOF"])
+        self.assertEqual(flags, [False, False, False])
+
     def test_ansi_c_heredoc_delimiter_dropped_dollar(self):
         split = self.guard._split_lines
         self.assertEqual(split("cat <<$'EOF'\nDon't\nEOF\ngit status\n# it's"),
