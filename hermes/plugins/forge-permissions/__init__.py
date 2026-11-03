@@ -41,6 +41,9 @@ POLICY_FILE = "forge-permissions.json"
 # (E:/config_harmess/skills/hermes-learned), which every agent is allowed to improve.
 EDIT_TOOLS = {"write_file", "patch"}
 SHELL_TOOLS = {"terminal", "process", "execute_code"}
+# Hermes registers its background-process tool as ``process_manage``. It follows no shell policy
+# (read-only agents poll with it), but a guarded worker's stdin text still goes through the guard.
+GUARD_ONLY_TOOLS = {"process_manage"}
 
 RECOVER = "python E:/config_harmess/hermes/sync_to_hermes.py"
 INVALID: Any = object()  # cached marker: forge-permissions.json present but not trustworthy
@@ -178,7 +181,7 @@ def _evaluate(tool_name: str, args: Any, task_id: Any, policy: dict[str, Any]):
             # process / execute_code have no single command to glob: they follow the "*" fallback.
             fallback = rule if isinstance(rule, str) else rule.get("*", "allow") if isinstance(rule, dict) else "allow"
             directive = _directive(str(fallback), agent, tool_name)
-    else:
+    elif tool_name not in GUARD_ONLY_TOOLS:
         return None
 
     if directive is not None and directive.get("action") == "block":

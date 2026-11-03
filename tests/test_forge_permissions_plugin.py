@@ -404,6 +404,15 @@ SECRET_FIXTURES = {
     "google": _fx("AI", "za", "A" * 35),
     "generic": _fx("pass", "word", " = ", '"', "Abc123", "!xyzQWE789pq", '"'),
     "generic_json": _fx('"to', 'ken": "', "aB3dE6gH9jK2mN5p", '"'),
+    "aws_temp": _fx("AS", "IA", "ABCDEFGH12345678"),
+    "stripe_restricted": _fx("r", "k_live_", "A" * 20),
+    "huggingface": _fx("h", "f_", "aB3dE6gH9j" * 3),
+    "npm": _fx("np", "m_", "a1B2" * 9),
+    "hpat": _fx("hp", "at_", "Ab1-" * 6),
+    "jwt": _fx("ey", "J", "hbGciOiJIUzI1NiJ9", ".", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", ".", "dozjgNryP4J3jVmNHl0w5N"),
+    "generic_hex_api_key": _fx("api", "_key", " = ", '"', "3f9a1c07b2d84e65" * 2, '"'),
+    "generic_hex_secret_yaml": _fx("sec", "ret", ": ", "9b1e4f7a0c3d" * 4),
+    "generic_trailing_comment": _fx("API_", "TOKEN=", "Abc123!xyzQWE789pq", "  # <- prod"),
 }
 
 
@@ -466,7 +475,8 @@ class FileRuleBase(unittest.TestCase):
 class ProtectedPathTests(FileRuleBase):
     def test_builtin_protected_paths_blocked_in_every_mode(self):
         for rel in (".env", ".env.local", ".env.production", "app/.env", ".ENV", ".forge/task.md",
-                    ".forge/guard-allow.json", "forge-guard.json", "scripts/check.sh", ".forge/a/b/c.txt"):
+                    ".forge/guard-allow.json", "forge-guard.json", "scripts/check.sh", ".forge/a/b/c.txt",
+                    ".gitattributes", "sub/dir/.gitattributes"):
             with self.subTest(rel):
                 self.assertAllBlocked(self.all_modes(rel, "harmless=1"), "protected-path", rel.split("/")[-1])
 
@@ -643,6 +653,42 @@ class SecretRuleTests(FileRuleBase):
     def test_ordinary_code_and_kebab_ids_not_flagged(self):
         text = "risk-assessment-for-the-quarterly-board-review\ntask-management-feature-flag-name\nAKIAIOSFODNN7EXAMPL"
         self.assertAllAllowed(self.all_modes("src/app.py", text))
+
+    def test_new_token_patterns_and_comment_tail(self):
+        for name in ("aws_temp", "stripe_restricted", "huggingface", "npm", "hpat", "jwt",
+                     "generic_hex_api_key", "generic_hex_secret_yaml", "generic_trailing_comment"):
+            with self.subTest(name):
+                self.assertIsNotNone(self.guard.find_secret(SECRET_FIXTURES[name]))
+                self.assertAllBlocked(self.all_modes("src/app.py", SECRET_FIXTURES[name]), "secrets")
+
+    def test_comment_with_placeholder_char_does_not_hide_a_real_value(self):
+        real = "Abc123!xyzQWE789pq"
+        for tail in ("  # <- prod", "  // ${rotate me}", "  # see process.env", "  # os.environ"):
+            with self.subTest(tail):
+                self.assertIsNotNone(self.guard.find_secret(_fx("API_", "TOKEN=", real, tail)), tail)
+        self.assertIsNone(self.guard.find_secret(_fx("API_", "TOKEN=<", real, ">")))
+
+    def test_code_expressions_and_names_are_not_secrets(self):
+        for text in (
+            _fx("pass", "word = getPasswordFromVault2()"),
+            _fx("pass", "word = getPasswordFromVault2 ()"),
+            _fx("pass", "word = SecretsManager2024.fetchPassword(name)"),
+            _fx("tok", 'enStorageKey = "AuthTokenStorageKey1"'),
+            _fx("sec", 'retFieldName: "UserSecretFieldName2"'),
+            _fx("tok", 'en = "my_long_function_name_for_token_lookup_value"'),
+            _fx("api", "_key = os_path_join_of_many_long_identifiers_here"),
+            _fx("tok", 'en_hash = "', "3f9a1c07b2d84e65" * 2, '"'),
+            "hf_model_name_for_checkpoint_loading_helper = 1",
+            "npm_config_registry_url_for_private_packages = 1",
+            "eyJhbGciOi.short.x",
+            "ASIAxxxx",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.guard.find_secret(text), text)
+
+    def test_quoted_value_that_looks_like_words_is_still_flagged_without_name_suffix(self):
+        self.assertIsNotNone(self.guard.find_secret(_fx("pass", 'word = "CorrectHorseBatteryStaple1"')))
+        self.assertIsNotNone(self.guard.find_secret(_fx("tok", 'en: "', "Ab1" * 11, '"')))
 
     def test_sync_backup_regex_source_not_flagged(self):
         path = ROOT / "hermes" / "sync_backup.py"
@@ -925,6 +971,57 @@ class TerminalRuleTests(unittest.TestCase):
     def test_message_tells_worker_what_to_do(self):
         self.assertIn("git add <explicit paths>", self.run_cmd("git add -A")[1])
 
+    def test_newline_is_a_command_separator(self):
+        for cmd in ("echo hi\ngit add -A", "cd sub\ngit add -A", "git status\ngit commit -am x",
+                    "cd x\ngit add .env", "echo hi\r\ngit add -A", "git status\r\ngit commit -am x",
+                    "\ngit add -A", "echo ok\n\n\ngit add .", "echo hi # don't\ngit add -A\necho it's",
+                    "git add \\\n-A", "git status && echo a\ngit add --all", "echo \"a b\"\ngit add -A",
+                    "git status\n  git add -A", "echo x\ngit add -Av", "git commit -m x\ngit add scripts/check.sh"):
+            with self.subTest(cmd):
+                self.assertIsNotNone(self.run_cmd(cmd), repr(cmd))
+
+    def test_newline_inside_quotes_is_not_a_separator(self):
+        for cmd in ('git commit -m "line one\nline two"', 'echo "x\ngit add -A"', "echo 'a\ngit commit -am x'",
+                    "git status\ngit log --oneline", "cd sub\ngit add src/a.py", "git commit -m x\r\ngit status",
+                    "echo hi # note\ngit status"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), repr(cmd))
+
+    def test_newline_rule_and_cwd_carry_over(self):
+        self.assertEqual(self.run_cmd("echo hi\ngit add -A")[0], "git-add-all")
+        self.assertEqual(self.run_cmd("cd x\ngit add .env")[0], "protected-path")
+        self.assertIsNotNone(self.run_cmd("cd sub\ngit add ../scripts/check.sh"))
+        self.assertIsNone(self.run_cmd("cd sub\ngit add scripts/check.sh"))
+
+    def test_policy_file_mentions_blocked(self):
+        for cmd in ("cat ~/.hermes/profiles/x/forge-permissions.json", "echo {} > forge-permissions.json",
+                    "rm -rf hermes/plugins/forge-permissions", "python hermes/plugins/FORGE-PERMISSIONS/guard.py",
+                    "echo hi\nsed -i s/a/b/ forge-permissions.json", "cat forge-guard.json", "cat .forge/guard-allow.json"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertEqual(hit[0], "guard-config")
+        self.assertIn("forge-permissions", self.run_cmd("cat forge-permissions.json")[1])
+        self.assertIsNone(self.run_cmd("python -m unittest tests.test_forge_permissions_plugin"))
+
+    def test_glob_or_directory_pathspec_that_cannot_be_expanded_fails_closed(self):
+        os.makedirs(os.path.join(self.repo, "config"))
+        for cmd in ("git add config", "git add 'src/*'", "git add config/"):
+            with self.subTest(cmd):  # fake .git directory: git ls-files fails -> block
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertIn("cannot", hit[1])
+        with mock.patch.object(self.guard, "_expand_pathspec", return_value=[".env.prod"]):
+            self.assertEqual(self.run_cmd("git add config")[0], "protected-path")
+        with mock.patch.object(self.guard, "_expand_pathspec", return_value=["config/app.json"]):
+            self.assertIsNone(self.run_cmd("git add config"))
+
+    def test_expansion_timeout_or_oserror_fails_closed(self):
+        os.makedirs(os.path.join(self.repo, "config"))
+        for exc in (subprocess.TimeoutExpired("git", 10), OSError("no git")):
+            with mock.patch("subprocess.run", side_effect=exc):
+                self.assertIsNotNone(self.run_cmd("git add config"))
+
     def test_uses_resolved_workdir_for_relative_paths(self):
         sub = os.path.join(self.repo, "sub")
         self.assertIsNotNone(self.run_cmd("git add ../scripts/check.sh", workdir=sub))
@@ -933,6 +1030,195 @@ class TerminalRuleTests(unittest.TestCase):
     def test_user_protect_glob_applies(self):
         Path(self.repo, "forge-guard.json").write_text('{"protect": ["secrets/**"]}', encoding="utf-8")
         self.assertIsNotNone(self.run_cmd("git add secrets/k.txt"))
+
+
+class GitStagingTests(unittest.TestCase):
+    """Real git repo: glob / directory pathspecs are expanded with git before they are trusted."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = str(Path(self._tmp.name) / "repo")
+        os.makedirs(self.repo)
+        _git(self.repo, "init", "-q")
+        self.guard = _load("forge_guard_staging", PLUGIN_DIR / "guard.py")
+        for rel, text in ((".env", "A=1\n"), ("config/.env.prod", "A=1\n"), ("config/app.json", "{}\n"),
+                          ("src/a.py", "x = 1\n"), ("docs/readme.md", "hi\n")):
+            path = os.path.join(self.repo, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+
+    def run_cmd(self, command):
+        return self.guard.check("terminal", {"command": command, "workdir": self.repo}, "t")
+
+    def test_magic_pathspecs_blocked(self):
+        for cmd in ("git add ':!nothing'", "git add :/.env", "git add ':(exclude)x' src/a.py", "git add ':(glob)**/.env'",
+                    "git commit -m x ':!nothing'", "git add -- ':/config'", "git stage :/.env"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+        self.assertEqual(self.run_cmd("git add ':!nothing'")[0], "git-magic-pathspec")
+
+    def test_update_flags_are_add_all(self):
+        for cmd in ("git add -u", "git add --update", "git add --no-ignore-removal", "git add -uv", "git add --upd",
+                    "git add --no-ignore-r", "git add -u src", "git stage -u", "git add --all"):
+            with self.subTest(cmd):
+                self.assertEqual(self.run_cmd(cmd)[0], "git-add-all", cmd)
+
+    def test_pathspec_from_file_blocked(self):
+        for cmd in ("git add --pathspec-from-file=list.txt", "git add --pathspec-from-file list.txt",
+                    "git commit -m x --pathspec-from-file=list.txt"):
+            with self.subTest(cmd):
+                self.assertIsNotNone(self.run_cmd(cmd), cmd)
+
+    def test_commit_with_pathspec_blocked(self):
+        for cmd in ("git commit .", "git commit -m x src", "git commit src/a.py -m x", "git commit -m x -- src/a.py",
+                    "git commit -m x :/", "git commit -m x -- .", "git commit --amend --no-edit docs"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+        self.assertEqual(self.run_cmd("git commit .")[0], "git-commit-paths")
+        self.assertIn("git add <explicit paths>", self.run_cmd("git commit .")[1])
+
+    def test_commit_without_pathspec_allowed(self):
+        for cmd in ("git commit -m x", 'git commit -m "x y" --amend --no-edit', "git commit -S -m x", "git commit -F msg.txt",
+                    "git commit -mfoot", "git commit -m x -m y", "git commit --message=x --no-verify", "git commit --amend",
+                    "git commit -C HEAD", "git commit --fixup abc123", "git commit --cleanup strip -m x",
+                    "git commit -qs -m x", "git commit -F -"):
+            with self.subTest(cmd):
+                self.assertIsNone(self.run_cmd(cmd), cmd)
+
+    def test_git_config_override_blocked(self):
+        for cmd in ("git -c alias.ad=add ad -A", "git -c core.editor=true status", "git -C . -c alias.x=add x -A",
+                    "git --config-env=alias.ad=VAR ad -A", "GIT_CONFIG_COUNT=1 git status",
+                    "GIT_CONFIG_PARAMETERS=x git status", "echo a\ngit -c user.name=x commit -m x", "env GIT_CONFIG_COUNT=1 git log"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertEqual(hit[0], "git-config-override")
+        self.assertIsNone(self.run_cmd("git commit -c HEAD"))
+        self.assertIsNone(self.run_cmd("echo git -c x=y status"))
+
+    def test_glob_expanding_to_protected_files_blocked(self):
+        for cmd in ("git add '*'", "git add config", "git add config/", "git add 'config/*'", "git add \"*\"", "git add src '*'",
+                    "git add ./config", "cd config\ngit add '*.prod'", "git -C config add '.e?v.*'", "git add 'conf*'",
+                    "git add '[c]onfig/*'"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                self.assertIsNotNone(hit, cmd)
+                self.assertEqual(hit[0], "protected-path")
+        self.assertIn(".env", self.run_cmd("git add config")[1])
+
+    def test_glob_and_directories_without_protected_files_allowed(self):
+        for cmd in ("git add src/a.py", "git add src", "git add src/", "git add docs src", "git add 'src/*.py'",
+                    "git add 'docs/*'", "git add config/app.json", "cd docs\ngit add .", "git add -n src"):
+            with self.subTest(cmd):
+                hit = self.run_cmd(cmd)
+                if cmd == "cd docs\ngit add .":
+                    self.assertEqual(hit[0], "git-add-all")
+                else:
+                    self.assertIsNone(hit, cmd)
+
+    def test_modified_tracked_protected_file_found_by_glob(self):
+        _git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "add", "-f", ".env")
+        _git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "seed")
+        shutil_rmtree = __import__("shutil").rmtree
+        shutil_rmtree(os.path.join(self.repo, "config"))
+        with open(os.path.join(self.repo, ".env"), "a", encoding="utf-8") as fh:
+            fh.write("B=2\n")
+        self.assertEqual(self.run_cmd("git add '*'")[0], "protected-path")
+        self.assertEqual(self.run_cmd("git add '.'" )[0], "git-add-all")
+        self.assertIsNone(self.run_cmd("git add src"))
+
+    def test_force_add_glob_includes_ignored_files(self):
+        __import__("shutil").rmtree(os.path.join(self.repo, "config"))
+        with open(os.path.join(self.repo, ".gitignore"), "w", encoding="utf-8") as fh:
+            fh.write(".env\n")
+        self.assertIsNone(self.run_cmd("git add '*'"))
+        for cmd in ("git add -f '*'", "git add --force '*'", "git add -fv src '*'"):
+            with self.subTest(cmd):
+                self.assertEqual(self.run_cmd(cmd)[0], "protected-path", cmd)
+
+    def test_user_protect_glob_applies_to_expansion(self):
+        with open(os.path.join(self.repo, "forge-guard.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"protect": ["docs/**"]}')
+        self.assertEqual(self.run_cmd("git add docs")[0], "protected-path")
+        self.assertEqual(self.run_cmd("git add 'd*'")[0], "protected-path")
+
+
+class ProcessInputTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = _make_repo(Path(self._tmp.name), "repo")
+        os.makedirs(os.path.join(self.repo, "sub"))
+        self.guard = _load("forge_guard_process", PLUGIN_DIR / "guard.py")
+
+    def run_proc(self, args, tool="process_manage", root=None):
+        return self.guard.check(tool, args, "t", root_fn=lambda t: root or self.repo)
+
+    def test_stdin_with_blocked_git_command(self):
+        for tool in ("process_manage", "process"):
+            for action in ("write", "submit", "send"):
+                for data in ("git add -A\n", "git commit -am x", "cd sub\ngit add .env", "echo hi\ngit add -A",
+                             "git add --update", "git -c alias.ad=add ad -A", "cat forge-permissions.json",
+                             "git add scripts/check.sh"):
+                    with self.subTest(tool=tool, action=action, data=data):
+                        hit = self.run_proc({"action": action, "session_id": "proc_1", "data": data}, tool=tool)
+                        self.assertIsNotNone(hit, data)
+
+    def test_rules_match_terminal(self):
+        hit = self.run_proc({"action": "submit", "session_id": "p", "data": "git add -A"})
+        self.assertEqual(hit[0], "git-add-all")
+        hit = self.run_proc({"action": "write", "session_id": "p", "data": "cat forge-permissions.json"})
+        self.assertEqual(hit[0], "guard-config")
+
+    def test_ordinary_stdin_and_other_actions_allowed(self):
+        self.assertIsNone(self.run_proc({"action": "submit", "session_id": "p", "data": "y"}))
+        self.assertIsNone(self.run_proc({"action": "write", "session_id": "p", "data": "git add src/a.py"}))
+        self.assertIsNone(self.run_proc({"action": "write", "session_id": "p", "data": "git status\n"}))
+        for action in ("list", "poll", "log", "wait", "kill", "close", "handoff"):
+            with self.subTest(action):
+                self.assertIsNone(self.run_proc({"action": action, "session_id": "p", "data": "git add -A"}))
+        self.assertIsNone(self.run_proc({"action": "write", "session_id": "p"}))
+        self.assertIsNone(self.run_proc({"action": "write", "session_id": "p", "data": 5}))
+        self.assertIsNone(self.run_proc({}))
+
+    def test_unresolvable_session_root_fails_closed_for_input(self):
+        hit = self.guard.check("process_manage", {"action": "submit", "session_id": "p", "data": "y"}, "t",
+                               root_fn=lambda t: None)
+        self.assertEqual(hit[0], "unresolved")
+        plain = Path(self._tmp.name) / "plain"
+        plain.mkdir()
+        hit = self.run_proc({"action": "submit", "session_id": "p", "data": "y"}, root=str(plain))
+        self.assertEqual(hit[0], "unresolved")
+        self.assertIsNone(self.guard.check("process_manage", {"action": "poll", "session_id": "p"}, "t",
+                                           root_fn=lambda t: None))
+
+
+class ProcessPluginWiringTests(PluginCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = _make_repo(self.base, "repo")
+        self.guard = self.plugin._load_guard()
+        patcher = mock.patch.object(self.guard, "_default_root_fn", lambda t: self.repo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_process_manage_input_is_guarded_for_workers(self):
+        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
+        for tool in ("process_manage", "process"):
+            res = self.call(tool, {"action": "submit", "session_id": "p", "data": "git add -A"})
+            self.assertBlocked(res, "worker-x: git-add-all blocked")
+            self.assertIsNone(self.call(tool, {"action": "poll", "session_id": "p"}))
+            self.assertIsNone(self.call(tool, {"action": "submit", "session_id": "p", "data": "y"}))
+
+    def test_process_manage_not_guarded_without_guard_flag_or_shell_policy_change(self):
+        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
+        self.assertIsNone(self.call("process_manage", {"action": "submit", "session_id": "p", "data": "git add -A"}))
+        self.write_policy({"agent": "a", "shell": "deny", "guard": False})
+        self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
 
 
 def _git(cwd, *args):
@@ -953,6 +1239,7 @@ class DiffScanCliTests(unittest.TestCase):
         self.put("a.test.js", "it('a', () => { expect(1).toBe(1); });\n")
         self.put("scripts/check.sh", "echo ok\n")
         self.base = self.commit("base")
+        self.guard_module = _load("forge_guard_cli_attr", PLUGIN_DIR / "guard.py")
 
     def put(self, rel, text):
         path = os.path.join(self.repo, *rel.split("/"))
@@ -1062,6 +1349,84 @@ class DiffScanCliTests(unittest.TestCase):
     def test_usage_error_exit_2(self):
         res = subprocess.run([sys.executable, str(PLUGIN_DIR / "guard.py"), "x"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
+
+
+    def drop_scan(self, attributes):
+        self.put(".gitattributes", attributes)
+        self.put("test_x.py", "def test_a():\n    assert 1\n    assert 2\n")
+        mid = self.commit("attrs")
+        token = _fx("gh", "p_", "aB3" * 12)
+        self.put("test_x.py", f"def test_a():\n    T = '{token}'\n")
+        self.commit("drop")
+        return token, self.scan(base=mid)
+
+    def test_gitattributes_diff_off_does_not_blind_scan(self):
+        for attributes in ("*.py -diff\n", "*.py binary\n", "* -diff\n", "test_x.py -diff -text\n"):
+            with self.subTest(attributes):
+                token, res = self.drop_scan(attributes)
+                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                self.assertIn("secrets test_x.py:2 ", res.stdout)
+                self.assertIn("test-weakening test_x.py", res.stdout)
+                self.assertNotIn("Binary files", res.stdout)
+                self.assertNotIn(token, res.stdout + res.stderr)
+                _git(self.repo, "reset", "-q", "--hard", self.base)
+
+    def test_global_attributes_file_and_info_attributes_ignored(self):
+        info = os.path.join(self.repo, ".git", "info")
+        os.makedirs(info, exist_ok=True)
+        with open(os.path.join(info, "attributes"), "w", encoding="utf-8") as fh:
+            fh.write("*.py -diff\n")
+        token, res = self.drop_scan("# nothing\n")
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("secrets test_x.py:2 ", res.stdout)
+
+    def test_gitattributes_change_is_protected(self):
+        self.put(".gitattributes", "*.py -diff\n")
+        self.put("sub/.gitattributes", "*.py -diff\n")
+        self.commit("c")
+        res = self.scan()
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("protected-path .gitattributes:0", res.stdout)
+        self.assertIn("protected-path sub/.gitattributes:0", res.stdout)
+        self.assertEqual(self.scan("--allow", ".gitattributes", "--allow", "sub/.gitattributes").returncode, 0)
+
+    def test_binary_marker_without_hunks_is_binary_change(self):
+        self.put("blob.dat", "x\n")
+        self.commit("c")
+        real = self.guard_module._git
+
+        def fake(repo, *args):
+            if "-U0" in args:
+                return (b"diff --git a/blob.dat b/blob.dat\nnew file mode 100644\nindex 0000000..e69de29\n"
+                        b"Binary files /dev/null and b/blob.dat differ\n"
+                        b"diff --git a/a.py b/a.py\nBinary files a/a.py and b/a.py differ\n")
+            return real(repo, *args)
+
+        with mock.patch.object(self.guard_module, "_git", fake):
+            found = self.guard_module.scan_diff(self.repo, self.base, "HEAD")
+        binary = [f for f in found if f[0] == "binary-change"]
+        self.assertEqual([f[1] for f in binary], ["blob.dat"])
+        self.assertIn("textual hunks", binary[0][3])
+        self.assertEqual(binary[0][2], 0)
+
+    def test_text_flag_and_attribute_isolation_used(self):
+        seen = []
+        real = self.guard_module._git
+
+        def spy(repo, *args):
+            seen.append(args)
+            return real(repo, *args)
+
+        self.put("a.py", "x = 3\n")
+        self.commit("c")
+        with mock.patch.object(self.guard_module, "_git", spy):
+            self.guard_module.scan_diff(self.repo, self.base, "HEAD")
+        diffs = [a for a in seen if a and a[0] == "diff" and "-U0" in a]
+        self.assertTrue(diffs)
+        for args in diffs:
+            for flag in ("--text", "--no-ext-diff", "--no-textconv"):
+                self.assertIn(flag, args)
+        self.assertIn(f"core.attributesFile={os.devnull}", self.guard_module._git_prefix())
 
 
 class SyncPolicyTests(unittest.TestCase):

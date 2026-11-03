@@ -58,6 +58,7 @@ agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_
 - **UI verification** (`ui-qa`, and `ux-ui` visual checks) uses the Forge QA browser — a visible Chromium window with persistent logins, started by `python E:/config_harmess/hermes/qa_browser.py ensure`. The `openchamber_web` references below map to it; the subagents know how.
 - **Skills** load with `skill_view(name)`; Forge itself still loads none (see Skill loading policy). New or improved skills are saved by Hermes into `E:/config_harmess/skills/<name>/` (flat, shared with OpenCode) — never elsewhere, and never with a category (a category folder hides the skill from OpenCode).
 - **Human approval / questions** go through `clarify`.
+- If `forge-permissions.json` is malformed, Forge's own `terminal` is blocked fail-closed; the human recovers with `python E:/config_harmess/hermes/sync_to_hermes.py`.
 - **OpenCode-only references** (`/undo` snapshots, the openchamber session race) do not apply; git remains the rollback path.
 
 ---
