@@ -19,4 +19,14 @@ Pitfalls of the audit-as-marker pattern (each one cost a review round):
 - **Prove the red side for each safety mechanism** (child-before-parent order, per-row savepoint, cross-year marker): the brief requires a temp trigger/CHECK test for each and an output showing it fails when the mechanism is removed; a green suite alone showed none of them was exercised.
 - **Actor option:** blank means null; a non-blank value is validated against the users table before the transaction (exported function, unit-tested), not at insert time.
 - **Manual deploy script:** if the db image COPYs input files from `data/`, the rsync-based manual deploy must include exactly those files (`--include` dirs and files, then `--exclude '/data/**'`; verify with `rsync -an --itemize-changes` in an alpine container since the host has no rsync).
+## Post-merge evidence run (loader ticket's Done proof)
+
+The PO asks for dump + loader twice + output + a catalogue screenshot in the MR. Steps:
+1. **Pick the environment from the latest PO ruling, not the first pasted feedback**: recall memory for a later "no staging, run on local build" decision; when the feedback text and memory disagree, ask ONE `clarify` (local dev DB recommended). Never ssh to the staging host unasked.
+2. Dump first: `docker exec <pg-container> sh -c 'pg_dump -U <user> -d <db>' > $TMPDIR/bk/<name>.sql` (no `pg_dump` on the host). Run from a worktree of current `origin/main`; copy `.env` in (never print it).
+3. A local DB is often behind: compare `select count(*) from drizzle.__drizzle_migrations` with the migration file count, then run `db:migrate` and `db:seed:dev` (human has OK'd the run) before the loader.
+4. Run the CLI twice with `NACC_ENV=development` and keep the raw output. Check the second run is 0 new / 0 changed, and count audit rows by action (`audit_log` columns are `table_name`, `row_id`, `action`, not `entity_type`): total must equal first-run inserts + changes, unchanged after run two.
+5. Before promising a screenshot, read the screen's data source (`lib/**/source.ts`): if it still points at the mock, a screenshot shows mock data; give DB counts instead and say so in the MR note.
+6. Post one MR note (`glab mr note create`) on the follow-up MR with commit SHA, environment, both outputs, DB counts and the screenshot caveat; the human moves the ticket to Done.
+
 - **MR description edits:** workers cannot write outside the git repo (permission hook); tell them to leave the updated description as an untracked file in their worktree and Forge copies it. Check the reviewer's premise before briefing ("audit already written per row" was not true in code); say so to the worker.
