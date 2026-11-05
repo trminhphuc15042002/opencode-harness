@@ -198,7 +198,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn(needle, talking)
         self.assertTrue("2-4" in talking or "2–4" in talking)
         self.assertNotIn("together with plan approval", forge)
-        self.assertLessEqual(len(forge.splitlines()), 165)
+        self.assertLessEqual(len(forge.splitlines()), 140)
         self.assertIn("templates/task-brief.md", forge)
 
         skill = read("skills/forge-fullstack/SKILL.md")
