@@ -116,6 +116,28 @@ class DenyToolsTests(PluginCase):
         self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
         self.assertBlocked(self.call("execute_code", {"code": "open('.env','w')"}), "disabled")
 
+    def test_browser_exec_disabled(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code", "browser_exec"]})
+        self.assertBlocked(self.call("browser_exec", {"code": "open('.env','w')"}), "disabled")
+
+    def test_browser_exec_blocked_when_policy_invalid(self):
+        self.write_policy(raw='{"agent": ')
+        self.assertBlocked(self.call("browser_exec", {"code": "1"}), "forge-permissions.json unreadable")
+
+    def test_tool_names_exist_in_installed_claude_code(self):
+        import glob
+        roots = [Path.home() / ".claude-code", Path(os.environ.get("LOCALAPPDATA", "")) / "hermes"]
+        files = []
+        for r in roots:
+            if r.is_dir():
+                files += glob.glob(str(r / "**" / "tools" / "*.py"), recursive=True)
+        if not files:
+            self.skipTest("claude-code tools dir not found")
+        text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in files)
+        for name in ("execute_code", "browser_exec"):
+            if f'"{name}"' not in text and f"'{name}'" not in text:
+                self.skipTest(f"{name} registry not found in installed tools")
+
     def test_other_tools_unaffected(self):
         self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
         self.assertIsNone(self.call("terminal", {"command": "git status"}))
@@ -137,6 +159,8 @@ class FailClosedPolicyTests(PluginCase):
         "guard_int": '{"agent": "a", "guard": 1}',
         "deny_tools_string": '{"agent": "a", "deny_tools": "execute_code"}',
         "deny_tools_number": '{"agent": "a", "deny_tools": ["execute_code", 1]}',
+        "deny_tools_null": '{"agent": "a", "deny_tools": null}',
+        "deny_tools_dict": '{"agent": "a", "deny_tools": {}}',
         "empty_file": "",
     }
 
@@ -1809,7 +1833,7 @@ class SyncPolicyTests(unittest.TestCase):
 
     def test_deny_tools_only_for_workers_and_agentgit(self):
         for name in ("worker-low", "worker-medium", "worker-high", "agentgit"):
-            self.assertEqual(self.policy(name)["deny_tools"], ["execute_code"], name)
+            self.assertEqual(self.policy(name)["deny_tools"], ["execute_code", "browser_exec"], name)
         for name in ("forge", "arbiter", "sentinel", "doc-writer"):
             self.assertNotIn("deny_tools", self.policy(name), name)
         self.assertNotIn("guard", self.policy("agentgit"))

@@ -205,7 +205,7 @@ def permission_policy(name: str, perm: dict, known_mcp: list[str]) -> dict:
     if name in WORKER_OVERRIDE:
         policy["guard"] = True
     if name in NO_EXEC_CODE:
-        policy["deny_tools"] = ["execute_code"]
+        policy["deny_tools"] = ["execute_code", "browser_exec"]
     return policy
 
 
