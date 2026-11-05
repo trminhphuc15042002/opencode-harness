@@ -122,8 +122,8 @@ Pool per agent; each agent's own cap (1-2 per run) decides how many it loads. `p
 
 | Agent | Skills (on demand) |
 |---|---|
-| `brainstorm-low` / `brainstorm` | `brainstorming`, `writing-plans` + mandatory Ponytail gate (can it be skipped / smallest version?); `websearch`/`webfetch` on demand for outside facts, cited under `## Sources` |
-| `plan-review` | `boring-guardrail` |
+| `brainstorm-low` / `brainstorm` | `brainstorming`, `writing-plans`, `system-design-review` (when the plan touches data/API/job/load/failure) + mandatory Ponytail gate (can it be skipped / smallest version?); `websearch`/`webfetch` on demand for outside facts, cited under `## Sources` |
+| `plan-review` | `boring-guardrail`, `system-design-review` |
 | `worker-low`, `worker-medium` | `ponytail full`; `test-driven-development` for new logic; `systematic-debugging` for bugs |
 | `worker-high` | `ponytail lite`; `test-driven-development`; `systematic-debugging` |
 | `arbiter` | `verification-before-completion`, `ponytail-review` |

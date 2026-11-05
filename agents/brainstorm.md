@@ -85,6 +85,7 @@ Use `websearch` / `webfetch` only when the plan depends on a fact that is not in
 ## Skills (load on demand, max 2 per run)
 - Ambiguous requirement or new feature design: `brainstorming`.
 - Approved design that needs a step-by-step implementation plan: `writing-plans`.
+- Plan touches data, API, background job, load or partial failure: `system-design-review`.
 - Do not load implementation or orchestration skills (TDD, debugging, subagent-driven-development, executing-plans).
 
 ## Ponytail gate (mandatory, before Options)
