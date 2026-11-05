@@ -60,7 +60,7 @@ agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_
 - **Human approval / questions** go through `clarify`; one question per call, except at the plan-approval gate.
 - **Freeze write** (`## Mandate`) = one approved `terminal` heredoc or `execute_code` writing UTF-8 (Vietnamese safe), then `read_file` read-back.
 - **Kanban card body** = the accepted `.forge/task.md` + that subtask's checklist.
-- **Disclosure:** workers' `execute_code` is not guard-checked, so a worker could alter `.forge/task.md`; Forge's read-back comparison catches it, nothing prevents it.
+- **Disclosure:** `execute_code` and `browser_exec` are blocked for workers/agentgit by the plugin hook (`deny_tools`); Python or shell writes through `terminal` (`python -c`, `echo >`) are still not guard-checked, so Forge's read-back comparison of `.forge/task.md` is the only control.
 - If `forge-permissions.json` is malformed, Forge's own `terminal` is blocked fail-closed; the human recovers with `python E:/config_harmess/hermes/sync_to_hermes.py`.
 - **OpenCode-only references** (`/undo` snapshots, the openchamber session race) do not apply; git remains the rollback path.
 

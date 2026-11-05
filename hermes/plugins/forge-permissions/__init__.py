@@ -13,7 +13,8 @@ Policy shape::
      "shell": "allow" | "deny" | "ask" | {"<glob>": "allow|deny|ask", ...},
      "mcp": ["codegraph", ...],          # MCP servers this agent may call
      "mcp_known": ["codegraph", ...],    # every harness MCP server (others pass through)
-     "guard": true}                      # optional bool: also run guard.check() (workers)
+     "guard": true,                      # optional bool: also run guard.check() (workers)
+     "deny_tools": ["execute_code"]}     # optional list[str]: tools blocked outright
 
 A missing policy file leaves the profile untouched. A policy file that is present but
 unreadable / invalid / ambiguous (bad JSON, non-object, duplicate keys, non-bool
@@ -40,7 +41,7 @@ POLICY_FILE = "forge-permissions.json"
 # skill_manage is deliberately NOT an edit tool: it only writes into skills.create_dir
 # (E:/config_harmess/skills/hermes-learned), which every agent is allowed to improve.
 EDIT_TOOLS = {"write_file", "patch"}
-SHELL_TOOLS = {"terminal", "process", "execute_code"}
+SHELL_TOOLS = {"terminal", "process", "execute_code", "browser_exec"}
 # Hermes registers its background-process tool as ``process_manage``. It follows no shell policy
 # (read-only agents poll with it), but a guarded worker's stdin text still goes through the guard.
 GUARD_ONLY_TOOLS = {"process_manage"}
@@ -110,6 +111,9 @@ def _policy() -> Any:
             raise ValueError("policy is not a JSON object")
         if "guard" in data and not isinstance(data["guard"], bool):
             raise ValueError("'guard' is not a boolean")
+        if "deny_tools" in data and not (isinstance(data["deny_tools"], list)
+                                         and all(isinstance(t, str) for t in data["deny_tools"])):
+            raise ValueError("'deny_tools' is not a list of strings")
     except Exception as exc:
         logger.warning("forge-permissions: invalid %s: %s", path, exc)
         data = INVALID
@@ -171,6 +175,11 @@ def _profile_name() -> str:
 def _evaluate(tool_name: str, args: Any, task_id: Any, policy: dict[str, Any]):
     agent = str(policy.get("agent") or "agent")
     args = args if isinstance(args, dict) else {}
+
+    if tool_name in (policy.get("deny_tools") or []):
+        return {"action": "block",
+                "message": f"[forge-permissions] {agent}: {tool_name} is disabled for this agent; "
+                           "use terminal (heredoc) or write_file."}
 
     if tool_name.startswith("mcp_"):
         allowed = policy.get("mcp")

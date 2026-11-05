@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,38 @@ class ExistingBehaviourTests(PluginCase):
             self.assertIsNone(self.call("terminal", {"command": "ls"}))
 
 
+class DenyToolsTests(PluginCase):
+    def test_execute_code_disabled(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
+        self.assertBlocked(self.call("execute_code", {"code": "open('.env','w')"}), "disabled")
+
+    def test_browser_exec_disabled(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code", "browser_exec"]})
+        self.assertBlocked(self.call("browser_exec", {"code": "open('.env','w')"}), "disabled")
+
+    def test_browser_exec_blocked_when_policy_invalid(self):
+        self.write_policy(raw='{"agent": ')
+        self.assertBlocked(self.call("browser_exec", {"code": "1"}), "forge-permissions.json unreadable")
+
+    def test_tool_names_exist_in_hermes_registry(self):
+        import glob
+        tools = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "hermes-agent" / "tools"
+        if not tools.is_dir():
+            self.skipTest("hermes-agent tools dir not found")
+        text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in glob.glob(str(tools / "*.py")))
+        for name in ("execute_code", "browser_exec"):
+            self.assertTrue(re.search(r"name\s*=\s*[\"']%s[\"']" % re.escape(name), text), f"{name} not registered in {tools}")
+
+    def test_other_tools_unaffected(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
+        self.assertIsNone(self.call("terminal", {"command": "git status"}))
+        self.assertIsNone(self.call("write_file", {"path": "src/a.py"}))
+
+    def test_without_deny_tools_execute_code_runs(self):
+        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
+        self.assertIsNone(self.call("execute_code", {"code": "1"}))
+
+
 class FailClosedPolicyTests(PluginCase):
     BAD = {
         "bad_json": '{"agent": ',
@@ -120,6 +153,10 @@ class FailClosedPolicyTests(PluginCase):
         "nested_duplicate_keys": '{"agent": "a", "shell": {"git *": "deny", "git *": "allow"}}',
         "guard_string": '{"agent": "a", "guard": "yes"}',
         "guard_int": '{"agent": "a", "guard": 1}',
+        "deny_tools_string": '{"agent": "a", "deny_tools": "execute_code"}',
+        "deny_tools_number": '{"agent": "a", "deny_tools": ["execute_code", 1]}',
+        "deny_tools_null": '{"agent": "a", "deny_tools": null}',
+        "deny_tools_dict": '{"agent": "a", "deny_tools": {}}',
         "empty_file": "",
     }
 
@@ -1789,6 +1826,13 @@ class SyncPolicyTests(unittest.TestCase):
     def test_non_workers_have_no_guard_key(self):
         for name in ("arbiter", "agentgit", "forge", "sentinel", "doc-writer"):
             self.assertNotIn("guard", self.policy(name), name)
+
+    def test_deny_tools_only_for_workers_and_agentgit(self):
+        for name in ("worker-low", "worker-medium", "worker-high", "agentgit"):
+            self.assertEqual(self.policy(name)["deny_tools"], ["execute_code", "browser_exec"], name)
+        for name in ("forge", "arbiter", "sentinel", "doc-writer"):
+            self.assertNotIn("deny_tools", self.policy(name), name)
+        self.assertNotIn("guard", self.policy("agentgit"))
 
     def test_existing_keys_unchanged(self):
         pol = self.policy("worker-medium", {"edit": "allow", "shell": {"*": "deny"}})

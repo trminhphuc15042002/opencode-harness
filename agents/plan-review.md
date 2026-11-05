@@ -55,8 +55,9 @@ none | <question>
 - Do not propose a different architecture unless the plan's approach cannot meet the request; then say why in one finding.
 - No wording or style edits to the plan.
 
-## Skills (load on demand, max 1 per run)
+## Skills (load on demand, max 2 per run)
 - `boring-guardrail` — only when the plan adds a dependency, abstraction, layer or feature flag.
+- `system-design-review` — only when the plan adds/changes a data layer, API, background job, or must withstand load or partial failure; block on unanswered questions and state how many.
 
 ## Finishing the run
 You run unattended: forge reads only your final message, and a message with no tool call ends your run. Do not end with a summary that announces the next check instead of running it, or an offer to continue. Put status notes in the same message as your next tool call. End the run only when the verdict is written, or return `blocked` and name what you could not reach.
