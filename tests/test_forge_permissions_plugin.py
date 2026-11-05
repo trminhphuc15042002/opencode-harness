@@ -124,19 +124,14 @@ class DenyToolsTests(PluginCase):
         self.write_policy(raw='{"agent": ')
         self.assertBlocked(self.call("browser_exec", {"code": "1"}), "forge-permissions.json unreadable")
 
-    def test_tool_names_exist_in_installed_claude_code(self):
+    def test_tool_names_exist_in_hermes_registry(self):
         import glob
-        roots = [Path.home() / ".claude-code", Path(os.environ.get("LOCALAPPDATA", "")) / "hermes"]
-        files = []
-        for r in roots:
-            if r.is_dir():
-                files += glob.glob(str(r / "**" / "tools" / "*.py"), recursive=True)
-        if not files:
-            self.skipTest("claude-code tools dir not found")
-        text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in files)
+        tools = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "hermes-agent" / "tools"
+        if not tools.is_dir():
+            self.skipTest("hermes-agent tools dir not found")
+        text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in glob.glob(str(tools / "*.py")))
         for name in ("execute_code", "browser_exec"):
-            if f'"{name}"' not in text and f"'{name}'" not in text:
-                self.skipTest(f"{name} registry not found in installed tools")
+            self.assertTrue(f'"{name}"' in text or f"'{name}'" in text, f"{name} not registered in {tools}")
 
     def test_other_tools_unaffected(self):
         self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
