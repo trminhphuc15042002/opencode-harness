@@ -111,6 +111,21 @@ class ExistingBehaviourTests(PluginCase):
             self.assertIsNone(self.call("terminal", {"command": "ls"}))
 
 
+class DenyToolsTests(PluginCase):
+    def test_execute_code_disabled(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
+        self.assertBlocked(self.call("execute_code", {"code": "open('.env','w')"}), "disabled")
+
+    def test_other_tools_unaffected(self):
+        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
+        self.assertIsNone(self.call("terminal", {"command": "git status"}))
+        self.assertIsNone(self.call("write_file", {"path": "src/a.py"}))
+
+    def test_without_deny_tools_execute_code_runs(self):
+        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
+        self.assertIsNone(self.call("execute_code", {"code": "1"}))
+
+
 class FailClosedPolicyTests(PluginCase):
     BAD = {
         "bad_json": '{"agent": ',
@@ -120,6 +135,8 @@ class FailClosedPolicyTests(PluginCase):
         "nested_duplicate_keys": '{"agent": "a", "shell": {"git *": "deny", "git *": "allow"}}',
         "guard_string": '{"agent": "a", "guard": "yes"}',
         "guard_int": '{"agent": "a", "guard": 1}',
+        "deny_tools_string": '{"agent": "a", "deny_tools": "execute_code"}',
+        "deny_tools_number": '{"agent": "a", "deny_tools": ["execute_code", 1]}',
         "empty_file": "",
     }
 
@@ -1789,6 +1806,13 @@ class SyncPolicyTests(unittest.TestCase):
     def test_non_workers_have_no_guard_key(self):
         for name in ("arbiter", "agentgit", "forge", "sentinel", "doc-writer"):
             self.assertNotIn("guard", self.policy(name), name)
+
+    def test_deny_tools_only_for_workers_and_agentgit(self):
+        for name in ("worker-low", "worker-medium", "worker-high", "agentgit"):
+            self.assertEqual(self.policy(name)["deny_tools"], ["execute_code"], name)
+        for name in ("forge", "arbiter", "sentinel", "doc-writer"):
+            self.assertNotIn("deny_tools", self.policy(name), name)
+        self.assertNotIn("guard", self.policy("agentgit"))
 
     def test_existing_keys_unchanged(self):
         pol = self.policy("worker-medium", {"edit": "allow", "shell": {"*": "deny"}})

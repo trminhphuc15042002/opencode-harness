@@ -5,3 +5,4 @@
 - Run the verification commands from the brief **inside your worktree** and paste the raw output (command, exit code, failures) into your report, plus `git log --oneline -n <k>` of your commits.
 - Never merge, rebase onto, or push other branches. Forge merges after the arbiter approves.
 
+- `execute_code` is blocked for you by the plugin hook (`deny_tools`). Write files with `write_file`/`patch`, or run commands with `terminal`.
