@@ -41,7 +41,7 @@ POLICY_FILE = "forge-permissions.json"
 # skill_manage is deliberately NOT an edit tool: it only writes into skills.create_dir
 # (E:/config_harmess/skills/hermes-learned), which every agent is allowed to improve.
 EDIT_TOOLS = {"write_file", "patch"}
-SHELL_TOOLS = {"terminal", "process", "execute_code"}
+SHELL_TOOLS = {"terminal", "process", "execute_code", "browser_exec"}
 # Hermes registers its background-process tool as ``process_manage``. It follows no shell policy
 # (read-only agents poll with it), but a guarded worker's stdin text still goes through the guard.
 GUARD_ONLY_TOOLS = {"process_manage"}
