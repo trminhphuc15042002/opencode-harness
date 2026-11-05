@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -131,7 +132,7 @@ class DenyToolsTests(PluginCase):
             self.skipTest("hermes-agent tools dir not found")
         text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in glob.glob(str(tools / "*.py")))
         for name in ("execute_code", "browser_exec"):
-            self.assertTrue(f'"{name}"' in text or f"'{name}'" in text, f"{name} not registered in {tools}")
+            self.assertTrue(re.search(r"name\s*=\s*[\"']%s[\"']" % re.escape(name), text), f"{name} not registered in {tools}")
 
     def test_other_tools_unaffected(self):
         self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
