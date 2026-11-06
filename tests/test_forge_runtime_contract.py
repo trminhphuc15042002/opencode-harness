@@ -262,8 +262,9 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for line in skill.splitlines():
             if not (line.startswith("- **") and "references/" in line):
                 continue
-            # Pre-existing plain-form bullets (not rewritten by the slimming), exempt by title only.
-            if line.startswith(("- **Seed/data-loading script briefs:**", "- **MR blocked by conflicts")):
+            # Two pre-existing plain-form pointers kept as is (rewording them was out of the ticket's scope).
+            # Matched by EXACT full title on purpose: a prefix would silently exempt future bullets.
+            if line.startswith(("- **Seed/data-loading script briefs:**", "- **MR blocked by conflicts / behind target after a push:**")):
                 continue
             m = re.search(re.escape(shape) + r'([A-Za-z0-9_.-]+\.md)"', line)
             if not m or not (base / "references" / m.group(1)).is_file() or "see `references/" in line:
