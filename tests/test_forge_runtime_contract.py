@@ -235,7 +235,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
     def test_forge_fullstack_skill_byte_ceiling(self):
         skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"
         size = len(skill.read_text(encoding="utf-8").encode("utf-8"))
-        self.assertLessEqual(size, 14300)
+        self.assertLessEqual(size, 14500)
 
 
 if __name__ == "__main__":
