@@ -232,6 +232,11 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(needle, adapter)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
+    def test_forge_fullstack_skill_byte_ceiling(self):
+        skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"
+        size = len(skill.read_text(encoding="utf-8").encode("utf-8"))
+        self.assertLessEqual(size, 41900)
+
 
 if __name__ == "__main__":
     unittest.main()
