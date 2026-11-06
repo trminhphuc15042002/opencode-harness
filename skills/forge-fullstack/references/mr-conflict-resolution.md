@@ -4,7 +4,7 @@ Use when the human reports the forge host (GitLab) blocking an open MR: "merge c
 
 ## Merge, do not rebase
 
-The PO reviews `git diff <sha they graded> <new head>`. A rebase rewrites those commits and breaks that diff; a merge of `origin/main` keeps them. Rebase only when the human or PO asks for it (see the rebase bullet in SKILL.md).
+The PO reviews `git diff <sha they graded> <new head>`. A rebase rewrites those commits and breaks that diff; a merge of `origin/main` keeps them. Rebase only when the human or PO asks for it (see the bullet "Rebase onto main when the base MR just merged, with a type-only fallout" in `references/mr-publish-and-po-rounds.md`).
 
 ## Steps
 

@@ -19,4 +19,4 @@ Applies when the MR changes only a Markdown spec such as `docs/test-cases.md` an
 - **No spec line numbers**: refer to the spec by section name; line numbers drift. Use a regex sweep (`, dòng ~\d+`) and re-grep for leftovers.
 - **Question numbering out of section order**: add one sentence next to the section's numbering note explaining why a later number sits in an earlier section.
 - **Run-order tables**: when a section's case needs a shared test company, say in the company table and the order bullet whether it runs before or after the long-running cases, and update any case whose expected counts depend on it.
-- The MR description is a separate edit (`glab mr update`, see the MR-description bullet in SKILL.md); if the CLI token is too weak, hand the human paste-ready text.
+- The MR description is a separate edit (`glab mr update`, see the bullet "Editing an existing MR description" in `references/mr-publish-and-po-rounds.md`); if the CLI token is too weak, hand the human paste-ready text.
