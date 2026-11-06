@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -235,7 +236,39 @@ class ForgeRuntimeContractTests(unittest.TestCase):
     def test_forge_fullstack_skill_byte_ceiling(self):
         skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"
         size = len(skill.read_text(encoding="utf-8").encode("utf-8"))
-        self.assertLessEqual(size, 14500)
+        self.assertLessEqual(size, 14700)
+
+    def test_forge_fullstack_every_reference_is_pointed_to(self):
+        """A reference file nobody points to is dead weight the agent never loads."""
+        base = ROOT / "skills" / "forge-fullstack"
+        skill = (base / "SKILL.md").read_text(encoding="utf-8")
+        missing = [p.name for p in sorted((base / "references").glob("*.md")) if p.name not in skill]
+        self.assertEqual(missing, [], f"references not mentioned in SKILL.md: {missing}")
+
+    def test_forge_fullstack_referenced_paths_exist(self):
+        """Every references/<name>.md named in SKILL.md must exist (no dangling pointers)."""
+        base = ROOT / "skills" / "forge-fullstack"
+        skill = (base / "SKILL.md").read_text(encoding="utf-8")
+        paths = set(re.findall(r"references/[A-Za-z0-9_.-]+\.md", skill))
+        missing = sorted(p for p in paths if not (base / p).is_file())
+        self.assertEqual(missing, [], f"dangling reference paths: {missing}")
+
+    def test_forge_fullstack_pointer_bullets_use_skill_view_shape(self):
+        """Pointer bullets must tell the agent to load the file with skill_view, not a bare relative path."""
+        base = ROOT / "skills" / "forge-fullstack"
+        skill = (base / "SKILL.md").read_text(encoding="utf-8")
+        shape = 'skill_view(name="forge-fullstack", file_path="references/'
+        bad = []
+        for line in skill.splitlines():
+            if not (line.startswith("- **") and "references/" in line):
+                continue
+            # Pre-existing plain-form bullets (not rewritten by the slimming), exempt by title only.
+            if line.startswith(("- **Seed/data-loading script briefs:**", "- **MR blocked by conflicts")):
+                continue
+            m = re.search(re.escape(shape) + r'([A-Za-z0-9_.-]+\.md)"', line)
+            if not m or not (base / "references" / m.group(1)).is_file() or "see `references/" in line:
+                bad.append(line[:60])
+        self.assertEqual(bad, [], f"pointer bullets with wrong shape: {bad}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 ---
 name: forge-fullstack
 description: Use when orchestrating a ticketed full-stack task.
-version: 1.1.0
+version: 1.2.0
 author: Forge Harness
 license: MIT
 metadata:
@@ -42,6 +42,8 @@ No fallback worker: a provider or worker failure is a disclosed blocker. Do not 
 Never implement in base checkout or self-certify final completion.
 
 ## Pitfalls
+
+Only rules that apply to every ticket stay below. File a new situational lesson in the matching `references/<topic>.md` (skill_manage patch with file_path) and name its topic in that file's pointer bullet.
 
 - **Ticket intake, estimates and follow-up tickets:** When the human asks for an estimate or hours, hands you a follow-up or review-leftover ticket (several unrelated items), asks whether a ticket is already partly merged or whether to wait for an MR, when ticket counts and labels must be checked against the docs, or when you split a follow-up into one MR per item (including after an early PO merge), handle an item that changes both code and the FO/spec doc, or work autonomously and pipelined after "keep going, any order", load `skill_view(name="forge-fullstack", file_path="references/ticket-intake-and-follow-ups.md")` first; skipping it loses the per-item MR flow, the status check for partly merged tickets and the rule that hour estimates are the human's field.
 - **Missing ticket text:** if the ticket body is not in the repo/docs/memory, say so at intake and treat the approved checklists as the acceptance criteria; a spec inferred from a title is a guess the human must confirm.
