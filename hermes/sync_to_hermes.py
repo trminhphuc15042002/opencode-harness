@@ -94,6 +94,7 @@ AGENT_MCP: dict[str, list[str]] = {
 }
 WORKER_OVERRIDE = {"worker-low", "worker-medium", "worker-high"}
 NO_EXEC_CODE = WORKER_OVERRIDE | {"agentgit"}
+FENCE_PROFILES = frozenset(WORKER_OVERRIDE | {"ui-qa", "arbiter", "sentinel", "cross-review"})  # not forge, not agentgit
 
 DRY = False
 
@@ -204,6 +205,8 @@ def permission_policy(name: str, perm: dict, known_mcp: list[str]) -> dict:
               "_source": f"agents/{name}.md"}
     if name in WORKER_OVERRIDE:
         policy["guard"] = True
+    if name in FENCE_PROFILES:
+        policy["base_fence"] = True
     if name in NO_EXEC_CODE:
         policy["deny_tools"] = ["execute_code", "browser_exec"]
     return policy
