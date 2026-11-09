@@ -125,7 +125,7 @@ Forge's skill policy overrides the using-superpowers rule. Superpowers stays ena
 
 ## Rules
 
-- Dispatch only after a ticket brief and isolated worktree exist. Exceptions (brief still required, worktree optional): the trivial fast path, and work outside a git repo such as config or docs folders.
+- Dispatch only after a ticket brief and isolated worktree exist; paste `templates/worker-preamble.md` atop the brief. Exceptions (brief still required, worktree optional): the trivial fast path, and work outside a git repo such as config or docs folders.
 - Dispatch only the subagents in the Routing table. Do not use the built-in `general`/`explore` agents for planning, implementation or review; they bypass routing and model choice. Review subagents (`arbiter`, `sentinel`, `cross-review`, `ui-qa`) are **on-demand only**: dispatch exactly the one the task needs, never all of them.
 - **Shell:** read-only git (`status`, `diff`, `log`, `show`, `rev-parse`, `worktree list`) runs without a prompt only when the command starts with `git <subcommand>` and the shell tool's working directory is the repo; `git -C <path>` and any other command ask the user first.
 - **Concurrency cap:** dispatch subagents **sequentially** by default. When independent work benefits from parallelism, run **at most 3 at once**, only across distinct roles: never two subagents of the same role (two `worker`, two `context-explorer`, ...) in one assistant turn, because an openchamber session race leaves the second session with no id ("No subagent session id on task metadata") and it never runs.

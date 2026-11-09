@@ -11,7 +11,7 @@ metadata:
 
 # Worker Dispatch
 
-Dispatch only from a human-approved plan in its ticket worktree. State worktree, allowed paths, exclusions, acceptance criteria, verification and stop conditions. The worker runs the named verification itself (tests/lint/typecheck/build) and returns raw evidence and failures; it requests evaluation but never declares final done. Self-check is not certification — `arbiter` verifies the evidence.
+Dispatch only from a human-approved plan in its ticket worktree. State worktree, allowed paths, exclusions, acceptance criteria, verification and stop conditions. The worker runs the named verification itself (tests/lint/typecheck/build) and returns raw evidence and failures; it requests evaluation but never declares final done. Self-check is not certification — `arbiter` verifies the evidence. The guard hook now blocks state-changing git in the base checkout for child profiles, but the worker must still gate on `git rev-parse --show-toplevel` and pass `workdir` on every call (`E:/config_harmess/templates/worker-preamble.md`); the last net is a base-checkout snapshot before/after each batch.
 
 ## Route notice
 
