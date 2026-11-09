@@ -2083,6 +2083,25 @@ class BaseFenceTests(unittest.TestCase):
         self.assertIs(self.guard.is_base_checkout(""), False)
         self.assertIs(self.guard.is_base_checkout(None), False)
 
+    @staticmethod
+    def _gitbash(path, prefix="/"):
+        p = Path(path).as_posix()
+        return prefix + p[0].lower() + p[2:]
+
+    def test_git_bash_style_workdir_is_normalised(self):
+        if os.name != "nt":
+            self.skipTest("Git Bash drive paths (/c/...) only exist on Windows")
+        for label, workdir, commands, expected in (
+            ("B", self._gitbash(self.B), ("git merge x", "git reset --hard"), "block"),
+            ("BSUB", self._gitbash(self.BSUB), ("git merge x", "git reset --hard"), "block"),
+            ("B cygdrive", self._gitbash(self.B, "/cygdrive/"), ("git merge x", "git reset --hard"), "block"),
+            ("W", self._gitbash(self.W), ("git merge x",), "allow"),
+        ):
+            for command in commands:
+                with self.subTest(where=label, command=command):
+                    self.assertEqual(self.verdict(command, workdir), expected)
+        self.assertEqual(self.verdict("git merge x", None), "nowd")
+
     def test_writers_allowed_in_secondary_worktree(self):
         self.rows([(c, "W", "allow") for c in FENCE_WRITERS] + [(c, "WSUB", "allow") for c in FENCE_WRITERS[:4]])
 
