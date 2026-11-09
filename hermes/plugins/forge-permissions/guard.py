@@ -1730,7 +1730,7 @@ def check_base_fence(tool_name: str, args: Any, task_id: str, *, resolver: "Call
 
     def base_dir() -> "str | None":
         if not base_box:
-            base_box.append(resolve_workdir(args, task_id, root_fn, resolver) if explicit else None)
+            base_box.append(resolve_workdir({**args, "workdir": _fence_native(workdir.strip())}, task_id, root_fn, resolver) if explicit else None)
         return base_box[0]
 
     muts = []
