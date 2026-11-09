@@ -181,6 +181,9 @@ def _fence_message(agent: str, hit: Any, guard: Any) -> str:
     if kind == guard.BASE_FENCE_NO_WORKDIR:
         return (f"[forge-permissions] {agent}: base-checkout fence: chạy lại đúng lệnh với "
                 "workdir=<đường dẫn tuyệt đối worktree của bạn>")
+    if kind == guard.BASE_FENCE_RERUN:
+        return (f"[forge-permissions] {agent}: base-checkout fence: chạy lại với workdir=<đường dẫn tuyệt đối "
+                f"worktree của bạn> và chạy git đứng riêng ({detail})")
     return (f"[forge-permissions] {agent}: base-checkout fence: {detail}. "
             "Không thử cách vòng; trả blocker bắt đầu bằng guard: cho Forge")
 
