@@ -1243,45 +1243,37 @@ RULES.extend([rule_protected_path, rule_secrets, rule_test_weakening, rule_termi
 # (refs, stash and config are shared by every worktree). A linked worktree (``.git`` is a file) is free to
 # merge / reset / commit. The target directory is the call's explicit ``workdir`` plus any ``git -C`` chain;
 # the shell cwd is never simulated: a git command that changes things without an explicit ``workdir`` is
-# refused, so is one combined with cd / pushd / popd, GIT_DIR-style variables, ``env -C`` or
+# refused, so is one combined with cd / pushd / popd, GIT_DIR-style variables (any letter case), ``env -C`` or
 # ``--git-dir`` / ``--work-tree``. Read-only git (status, log, diff ...) runs anywhere, with or without a workdir.
 # Commands without the word git never touch the filesystem. Same tokenizer and wrapper scan as the staging rules
 # (every token whose basename is ``git`` starts a git command; sh / eval / env -S text is re-parsed two levels deep,
 # deeper text that mentions git is refused). A segment run by a pure-read tool (grep, rg, echo, cat, ls ... after
-# env / sudo / time wrappers) holds only arguments, so its ``git`` words are not commands. A shell that reads its
-# commands from stdin (``echo ... | bash``, ``bash <<< ...``) cannot be checked, so it is refused when the call
-# mentions git anywhere. Input over 64 KB or with over 2000 ``(`` that mentions git is refused without parsing.
+# env / sudo / time wrappers) holds only arguments, so its ``git`` words are not commands. Input over 64 KB that
+# mentions git is refused without parsing.
 #
-# Git can be made to run an arbitrary command by configuration, so the exec surface (``-c`` / ``--config-env`` keys,
-# command-running environment prefixes) is ALLOW-listed, and only where it matters: when the target is the base
-# checkout, the call has no explicit workdir, or the text is process stdin. In a linked worktree those checks are
-# skipped. Always refused, everywhere: GIT_DIR / GIT_WORK_TREE / GIT_COMMON_DIR / GIT_INDEX_FILE / GIT_CONFIG_*
-# assigned or exported outside a one-command prefix, GIT_ALLOW_PROTOCOL, ``-c`` keys core.worktree / alias.* /
-# include* / protocol.*, ``::`` remote helpers and ``--upload-pack`` / ``--exec`` / ``--receive-pack`` / ``--pager`` for
-# fetch / pull / push / ls-remote / clone, ``git grep -O``, a standalone export of PAGER / EDITOR / VISUAL (and other
-# command-running variables) with a non-trivial value. ``git -C`` is resolved against the physical workdir.
+# The root incident was an accident (a worker without a workdir ran its first git command in the base checkout),
+# so only accidents are fenced. Always refused, everywhere: GIT_DIR / GIT_WORK_TREE / GIT_COMMON_DIR /
+# GIT_INDEX_FILE / GIT_CONFIG_* assigned or exported outside a one-command prefix, ``-c`` keys core.worktree /
+# alias.* / include*, ``git grep -O``.
 #
-# Accepted limits (the end-of-batch snapshot of the base checkout is the backstop): python -c / script files /
-# make or npm scripts / git hooks that call git, ``$(echo git)`` / ``$g``, command substitution inside double
-# quotes, ANSI-C quoting (``$'\x67it'``),
-# powershell / cmd text, ``gh pr checkout``, a remote whose configured URL is a local path, stdin split across
-# several process writes, variables set through ``source`` / ``.`` files, ``git diff --output=<file>``,
-# ``core.alternateRefsCommand`` (not reachable at the base through the -c allow-list), writes straight into ``.git``.
+# Accepted limits (the snapshot of the base checkout before / after each batch is the backstop): any deliberate
+# way to make git run a command (``-c`` / env command settings, ``ext::`` helpers, ``--upload-pack``, a shell that
+# reads stdin, ``source /dev/stdin``, ``env -S``, refmap, ``--exec-path``), python -c / script files / make or npm
+# scripts / git hooks that call git, ``$(echo git)`` / ``$g``, command substitution inside double quotes, ANSI-C
+# quoting (``$'\x67it'``), powershell / cmd text, ``gh pr checkout``, a remote whose configured URL is a local path,
+# variables set through ``source`` / ``.`` files, ``git diff --output=<file>``, writes straight into ``.git``.
 # ---------------------------------------------------------------------------
 
 BASE_FENCE_NO_WORKDIR = "no-workdir"
 BASE_FENCE_BLOCKED = "base-checkout"
 BASE_FENCE_RERUN = "rerun"
 _FENCE_MAX_CHARS = 64 * 1024
-_FENCE_MAX_PARENS = 2000
 
 _FENCE_READONLY = ("status", "diff", "log", "show", "rev-parse", "rev-list", "merge-base", "ls-files", "ls-tree",
                    "cat-file", "blame", "grep", "describe", "shortlog", "for-each-ref", "show-ref", "ls-remote",
                    "cherry", "range-diff", "name-rev", "check-ignore", "check-attr", "var", "version", "help",
                    "count-objects", "verify-commit", "whatchanged", "show-branch")
 _FENCE_ANYWHERE = ("update-ref", "gc", "prune", "filter-branch", "maintenance")
-_FENCE_REMOTE_CMDS = ("fetch", "pull", "push", "ls-remote", "clone")
-_FENCE_REMOTE_EXEC_OPTS = ("--upload-pack", "--exec", "--receive-pack", "--pager")
 _FENCE_REFLOG_READ = ("", "show", "exists", "list")
 _FENCE_SYMREF_FLAGS = ("-q", "--quiet", "--short", "--no-short", "--recurse", "--no-recurse")
 _FENCE_TAG_WRITE = ("asmfFued", ("--annotate", "--sign", "--message", "--force", "--file", "--local-user", "--edit",
@@ -1293,26 +1285,15 @@ _FENCE_CONFIG_WRITE = ("e", ("--add", "--unset", "--unset-all", "--replace-all",
 _FENCE_REPLACE_WRITE = ("dfe", ("--delete", "--edit", "--graft", "--convert-graft-file", "--force"))
 _FENCE_PURE_READ = ("grep", "egrep", "fgrep", "rg", "ag", "echo", "printf", "cat", "ls", "wc", "head", "tail")
 _FENCE_WRAPPERS = ("env", "sudo", "time", "nohup", "command", "exec", "!")
-_FENCE_SHELLS = ("bash", "sh", "zsh", "dash", "ksh", "fish", "ash")
-_FENCE_SHELL_VALUE_OPTS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 _FENCE_ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 _FENCE_DECL = ("export", "declare", "typeset", "readonly", "local")
 _FENCE_REDIRECT_ENV = re.compile(r"^(?:GIT_WORK_TREE|GIT_DIR|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_CONFIG\w*)$", re.I)
-_FENCE_PROTOCOL_ENV = re.compile(r"^GIT_ALLOW_PROTOCOL$", re.I)
-_FENCE_EXEC_ENV = re.compile(r"^(?:GIT_EXTERNAL_DIFF|GIT_PAGER|PAGER|GIT_SSH|GIT_SSH_COMMAND|GIT_ASKPASS|GIT_EDITOR|"
-                             r"GIT_SEQUENCE_EDITOR|GIT_PROXY_COMMAND|GIT_EXEC_PATH|EDITOR|VISUAL)$", re.I)
-_FENCE_PERSIST_HINT = re.compile(r"(?:PAGER|EDITOR|VISUAL)\s*=", re.I)
-_FENCE_SAFE_EXEC_VALUES = ("", "cat", "true", "false", ":")
-_FENCE_ENV_SAFE_PREFIX = ("LC_", "GIT_AUTHOR_", "GIT_COMMITTER_")
-_FENCE_ENV_SAFE_NAMES = ("LANG", "NO_COLOR", "GIT_TERMINAL_PROMPT")
+_FENCE_REDIRECT_TOKEN = re.compile(r"^(?:GIT_WORK_TREE|GIT_DIR|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_CONFIG\w*)(?:=|$)", re.I)
 _FENCE_GLOBAL_FLAGS = ("-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
                        "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks",
                        "--no-advice", "--version", "--help", "-h", "--html-path", "--man-path", "--info-path")
 _FENCE_GLOBAL_EQ = ("--namespace", "--exec-path", "--attr-source", "--super-prefix", "--list-cmds")
-_FENCE_ALWAYS_KEYS = _CONFIG_INCLUDE_KEYS + ("core.worktree", "protocol.")
-_FENCE_SAFE_KEYS = ("color.", "user.", "core.quotepath", "advice.", "commit.gpgsign", "merge.conflictstyle", "rebase.",
-                    "core.autocrlf", "core.safecrlf", "i18n.", "log.", "diff.algorithm", "diff.renames",
-                    "diff.colormoved")
+_FENCE_ALWAYS_KEYS = _CONFIG_INCLUDE_KEYS + ("core.worktree",)
 _FENCE_BRANCH_SHORT = "vaqrli"
 _FENCE_BRANCH_LONG = ("--verbose", "--all", "--remotes", "--list", "--show-current", "--contains", "--no-contains",
                       "--merged", "--no-merged", "--points-at", "--sort", "--format", "--abbrev", "--no-abbrev",
@@ -1486,11 +1467,6 @@ def _fence_sub(args: "list[str]") -> "tuple[str, str | None, str | None]":
     flags, pos = _fence_flags(args)
     second = pos[0] if pos else ""
     shared = "is blocked in every checkout (refs, stash and config are shared by all worktrees)"
-    if sub in _FENCE_REMOTE_CMDS:
-        if any("::" in tok for tok in args[1:]):
-            return ("block", f"git {sub} with a '::' remote helper URL (ext::, fd::, helper::) can run an arbitrary command", None)
-        if _fence_has(flags, "u" if sub == "clone" else "", _FENCE_REMOTE_EXEC_OPTS):
-            return ("block", f"git {sub} --upload-pack / --exec / --receive-pack / --pager runs an arbitrary command", None)
     if sub in _FENCE_READONLY:
         if sub == "grep" and _fence_has(flags, "O", ("--open-files-in-pager",)):
             return ("block", "git grep -O/--open-files-in-pager runs an arbitrary command", None)
@@ -1578,49 +1554,33 @@ def _fence_sub(args: "list[str]") -> "tuple[str, str | None, str | None]":
     return ("mut", None, None)
 
 
-def _fence_invocation(seg: "list[str]", i: int) -> "tuple[str, str | None, str, str | None, list[str], list[str], bool]":
-    """(kind, detail, subcommand, worktree-add path, -C values, -c keys, --git-dir / --work-tree given) of the git at ``seg[i]``.
+def _fence_invocation(seg: "list[str]", i: int) -> "tuple[str, str | None, str, str | None, list[str], bool]":
+    """(kind, detail, subcommand, worktree-add path, -C values, --git-dir / --work-tree given) of the git at ``seg[i]``.
 
-    ``block`` is final (refused in every directory). The ``-c`` keys left in the result passed the always-refused
-    list (core.worktree, alias.*, include*, protocol.*); the caller checks them against the allow-list where it matters.
+    ``block`` is final (refused in every directory), including a ``-c`` key that redirects git or changes which
+    command it runs (core.worktree, alias.*, include*).
     """
     args, _chain, _override = _git_args_at(seg, i)
     parsed = _fence_globals(seg[i + 1:len(seg) - len(args)])
     if parsed is None:
-        return ("block", "an unrecognised git option before the subcommand could hide the real command", "", None, [], [],
+        return ("block", "an unrecognised git option before the subcommand could hide the real command", "", None, [],
                 False)
     dirs, keys, redirected = parsed
     bad = next((k for k in keys if k.startswith(_FENCE_ALWAYS_KEYS)), None)
     if bad:
-        return ("block", f"git -c / --config-env {bad} can redirect git or make it run an arbitrary command",
-                args[0] if args else "", None, dirs, keys, redirected)
+        return ("block", f"git -c / --config-env {bad} can redirect git or change which command it runs",
+                args[0] if args else "", None, dirs, redirected)
     if not args:
-        return ("read", None, "", None, dirs, keys, redirected)
+        return ("read", None, "", None, dirs, redirected)
     kind, detail, wt = _fence_sub(args)
-    return (kind, detail, args[0], wt, dirs, keys, redirected)
-
-
-def _fence_key_safe(key: str) -> bool:
-    return any(key.startswith(safe) if safe.endswith(".") else key == safe for safe in _FENCE_SAFE_KEYS)
-
-
-def _fence_env_safe(name: str, value: str) -> bool:
-    """A ``NAME=value`` prefix of a git command that cannot make git run something (checked where the target is the base)."""
-    up, low = name.upper(), value.strip().lower()
-    if up.startswith(_FENCE_ENV_SAFE_PREFIX) or up in _FENCE_ENV_SAFE_NAMES:
-        return True
-    if up in ("GIT_PAGER", "PAGER"):
-        return low == "cat"
-    if up in ("GIT_EDITOR", "GIT_SEQUENCE_EDITOR"):
-        return low in _FENCE_SAFE_EXEC_VALUES
-    return _FENCE_REDIRECT_ENV.match(name) is not None
+    return (kind, detail, args[0], wt, dirs, redirected)
 
 
 def _fence_pure_read(seg: "list[str]") -> bool:
     """Segment run by a pure-read tool (grep, echo, cat ...): a ``git`` word in it is an argument, not a command.
 
     Leading wrappers (env / sudo / time / nohup / command / exec / ``!``), their options and VAR=value words are skipped.
-    Tools that start other programs (find, xargs, sed, awk, sh, python, ssh, ``rg --pre``, ``ag --pager``) are never pure.
+    Tools that start other programs (find, xargs, sed, awk, sh, python, ssh, ``rg --pre``) are never pure.
     """
     for tok in seg:
         word = _word(tok)
@@ -1630,19 +1590,16 @@ def _fence_pure_read(seg: "list[str]") -> bool:
             return False
         if word == "rg":
             return not any(t.startswith(("--pre", "--hostname-bin")) for t in seg)
-        if word == "ag":
-            return not any(t.startswith("--pager") for t in seg)
         return True
     return False
 
 
 def _fence_env_hit(segs: "list[list[str]]") -> "str | None":
-    """Why an assignment / export of a git directory, git config or command-running variable is refused, else None.
+    """Why an assignment / export of a git directory or git config variable is refused, else None.
 
     The Hermes terminal keeps its environment between calls, so a standalone ``export GIT_DIR=<base>/.git`` makes a
     later ``git reset --hard`` run against the base checkout. ``VAR=x git log`` (the variable lives for that one
-    command) is fine for the directory variables; GIT_CONFIG_* and command-running variables (GIT_EXTERNAL_DIFF,
-    PAGER, GIT_SSH_COMMAND ...) can make read-only git run anything, so those are refused unless the value is harmless.
+    command) is fine for the directory variables; GIT_CONFIG_* can reconfigure git, so it is refused in any form.
     """
     for seg in segs:
         if seg and _word(seg[0]) == "set":
@@ -1657,8 +1614,6 @@ def _fence_env_hit(segs: "list[list[str]]") -> "str | None":
                 continue
             m = _FENCE_ASSIGN.match(tok)
             name, value = (m.group(1), m.group(2)) if m else (tok, None)
-            if _FENCE_PROTOCOL_ENV.match(name) and (value is not None or decl):
-                return f"{name} assigned or exported here can enable ext:: / fd:: remote helpers that run commands"
             if _FENCE_REDIRECT_ENV.match(name):
                 if value is None and not decl:
                     continue
@@ -1667,12 +1622,6 @@ def _fence_env_hit(segs: "list[list[str]]") -> "str | None":
                     return (f"{name} {'exported or ' if decl else ''}assigned here would redirect or reconfigure every "
                             "later git command (the terminal keeps its environment between calls); set the terminal "
                             "workdir instead")
-            elif _FENCE_EXEC_ENV.match(name) and (value is not None or decl):
-                inline = any(not _FENCE_ASSIGN.match(t) and not t.startswith("-") for t in seg[idx + 1:])
-                if (decl or not inline) and (value is None or value.strip().lower() not in _FENCE_SAFE_EXEC_VALUES):
-                    return (f"{name}{'=' + value if value is not None else ''} exported or assigned on its own would make "
-                            "every later git command run an arbitrary command (the terminal keeps its environment "
-                            "between calls)")
     return None
 
 
@@ -1681,27 +1630,6 @@ def _fence_shell_text(seg: "list[str]", k: int) -> "str | None":
     if _word(seg[k]) in ("fish", "ash"):
         return _shell_text(["bash"] + seg[k + 1:], 0)
     return _shell_text(seg, k)
-
-
-def _fence_reads_stdin(seg: "list[str]", k: int) -> bool:
-    """The shell at ``seg[k]`` has no ``-c`` text and no script file argument, so it reads its commands from stdin."""
-    rest = seg[k + 1:]
-    i = 0
-    while i < len(rest):
-        tok = rest[i]
-        if tok == "--":
-            return i + 1 >= len(rest)
-        if tok == "-":
-            return True
-        if tok in _FENCE_SHELL_VALUE_OPTS:
-            i += 2
-        elif len(tok) > 1 and tok[0] in "-+":
-            if tok[0] == "-" and not tok.startswith("--") and "s" in tok[1:]:
-                return True
-            i += 1
-        else:
-            return False
-    return True
 
 
 def _fence_collect(command: str, depth: int, scan: dict) -> None:
@@ -1715,9 +1643,6 @@ def _fence_collect(command: str, depth: int, scan: dict) -> None:
         for k in range(len(seg)):
             text = _fence_shell_text(seg, k)
             if text is None:
-                if (_word(seg[k]) in _FENCE_SHELLS and _fence_reads_stdin(seg, k)
-                        and not any(_word(tok) == "git" for tok in seg[:k])):
-                    scan["stdin_shell"] = True
                 continue
             if depth >= 2 or not text.strip():
                 scan["unreadable"] = scan["unreadable"] or any("git" in tok.lower() for tok in seg)
@@ -1785,20 +1710,17 @@ def check_base_fence(tool_name: str, args: Any, task_id: str, *, resolver: "Call
         return None
     plain = re.sub(r"[\\'\"]", "", command)
     mentions_git = "git" in plain.lower()
-    if not mentions_git and _FENCE_PERSIST_HINT.search(plain) is None:
+    if not mentions_git:
         return None
-    if len(command) > _FENCE_MAX_CHARS or command.count("(") > _FENCE_MAX_PARENS:
-        return (BASE_FENCE_RERUN, "command is too long or too complex to check (over 64 KB or 2000 '('): "
+    if len(command) > _FENCE_MAX_CHARS:
+        return (BASE_FENCE_RERUN, "command is too long to check (over 64 KB): "
                                   "chia nhỏ lệnh, split it into smaller calls and run git on its own")
-    scan: dict = {"words": [], "segs": [], "git": [], "unreadable": False, "shell_cd": False, "stdin_shell": False}
+    scan: dict = {"words": [], "segs": [], "git": [], "unreadable": False, "shell_cd": False}
     _fence_collect(command, 0, scan)
     if "`" in command:
         _fence_collect(command.replace("`", " ; "), 0, scan)
     if scan["unreadable"]:
         return (BASE_FENCE_BLOCKED, "git inside shell text that is nested too deep or missing cannot be checked")
-    if mentions_git and scan["stdin_shell"]:
-        return (BASE_FENCE_BLOCKED, "a shell that reads its commands from stdin (pipe, here-string, heredoc) in a call "
-                                    "that mentions git cannot be checked; pass the commands directly or use bash -c")
     env_why = _fence_env_hit(scan["segs"])
     if env_why:
         return (BASE_FENCE_BLOCKED, env_why)
@@ -1813,19 +1735,9 @@ def check_base_fence(tool_name: str, args: Any, task_id: str, *, resolver: "Call
 
     muts = []
     for seg, i in scan["git"]:
-        kind, detail, sub, wt, dirs, keys, redirected = _fence_invocation(seg, i)
+        kind, detail, sub, wt, dirs, redirected = _fence_invocation(seg, i)
         if kind == "block":
             return (BASE_FENCE_BLOCKED, detail or "")
-        loose_keys = [k for k in keys if not _fence_key_safe(k)]
-        loose_env = [f"{m.group(1)}={m.group(2)}" for tok in seg[:i]
-                     if (m := _FENCE_ASSIGN.match(tok)) and not _fence_env_safe(m.group(1), m.group(2))]
-        if loose_keys or loose_env:
-            heres = _fence_dests(base_dir(), dirs)
-            if heres is None or any(_fence_base_root(here) is not None for here in heres):
-                what = f"-c / --config-env {loose_keys[0]}" if loose_keys else loose_env[0]
-                return (BASE_FENCE_BLOCKED, f"{what} can make git run an arbitrary command, and this call has no worktree "
-                                            "workdir (or targets the base checkout); only harmless keys and variables "
-                                            "(color.*, user.*, LC_*, GIT_EDITOR=true ...) are accepted there")
         if kind != "read":
             muts.append((seg, i, sub, kind, wt, dirs, redirected))
     if not muts:
@@ -1835,7 +1747,7 @@ def check_base_fence(tool_name: str, args: Any, task_id: str, *, resolver: "Call
     sub = muts[0][2]
     if scan["shell_cd"] or any(w.lstrip("$") in _CD_WORDS for w in scan["words"]):
         return (BASE_FENCE_RERUN, f"cd / pushd / popd combined with `git {sub}`: pass workdir=<worktree> and run git alone")
-    if any(_GIT_DIR_ENV.match(tok) or _GIT_CONFIG_ENV.match(tok) for seg in scan["segs"] for tok in seg):
+    if any(_FENCE_REDIRECT_TOKEN.match(tok) for seg in scan["segs"] for tok in seg):
         return (BASE_FENCE_RERUN, f"GIT_DIR / GIT_WORK_TREE / GIT_COMMON_DIR / GIT_INDEX_FILE / GIT_CONFIG_* with `git {sub}`: "
                                   "cannot tell which tree it changes")
     for seg, i, sub, kind, wt, dirs, redirected in muts:
