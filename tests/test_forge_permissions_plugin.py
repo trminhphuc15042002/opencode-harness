@@ -1819,8 +1819,8 @@ FENCE_WRITERS = (
     "git revert HEAD", "git am patch.mbox", "git apply fix.patch", "git pull --ff-only",
     "git push origin feature/x", "git push -u origin HEAD", "git push --force-with-lease origin feature/x",
     "git commit -m 'fix git reset docs'", "git commit -m 'drop git branch -D x'", "git stash", "git stash save wip",
-    "git stash apply", "git branch newb", "git branch -u origin/main", "git tag v1",
-    "git remote add up https://example.com/x.git", "git init", "git clone https://example.com/x.git y",
+    "git stash apply", "git branch newb", "git tag v1", "git rebase --update-refs main",
+    "git init", "git clone https://example.com/x.git y",
     "git st", "git frobnicate --now",
 )
 FENCE_READONLY_AT_BASE = (
@@ -1860,13 +1860,14 @@ FENCE_ANYWHERE = (
     "git stash clear", "git config user.name x", "git config --global alias.x '!git reset'",
     "git config --unset user.name", "git config alias.x status", "git config --add remote.o.url x",
     "git -c alias.up='!git update-ref -d refs/heads/x' up", "git --super-prefix x status",
+    "git branch -u origin/main", "git remote add up https://example.com/x.git",
 )
 FENCE_WORKTREE_ADD_OK = (
     "git worktree add --detach @B/.worktrees/arb @SHA", "git worktree add -q --detach @B/.worktrees/arb2 @SHA",
     "git worktree add --detach .worktrees/arb3 @SHA", "git worktree add --detach @W/.worktrees/arb4 @SHA",
 )
 FENCE_BYPASS_AT_BASE = (
-    "echo hi\ngit merge x", "echo hi \\\ngit merge x", "cat <<EOF\nhello\nEOF\ngit merge x",
+    "echo hi\ngit merge x", "echo hi ; \\\ngit merge x", "cat <<EOF\nhello\nEOF\ngit merge x",
     "cat <<'EOF' >/dev/null\nDon't\nEOF\ngit reset --hard", "bash <<EOF\ngit reset --hard\nEOF",
     "bash -c 'git merge x'", "sh -lc \"git merge x\"", "eval \"git merge x\"", "env -S 'git merge x'",
     "sudo -u nobody git merge x", "timeout 5 git merge x", "nice -n 5 git merge x", "command git merge x",
@@ -1884,6 +1885,85 @@ FENCE_BYPASS_AT_WORKTREE_OK = (
     "git status && git merge --ff-only x", "git -c user.name=a commit -m x", "git merge x 2>&1 | tail -3",
     "env GIT_AUTHOR_NAME=a git commit -m x", "cd src && git status", "cd src && npm test", "npm test",
     "git commit -m 'fix cd script'", "git diff | head -5", "ls -la",
+)
+FENCE_EXEC_CONFIG = (
+    "git -c diff.external='git reset --hard;:' diff HEAD", "git -c core.fsmonitor='git reset --hard' status",
+    "git -c core.pager='sh -c \"git reset --hard\"' -p log", "git grep -O'git reset --hard' x",
+    "git grep --open-files-in-pager='git reset --hard' x", "git grep -n -O x", "git grep -nOsh x",
+    "git -c Diff.External=x diff", "git -c diff.astextplain.textconv=x diff", "git -c diff.foo.command=x diff",
+    "git -c pager.log=x log", "git -c core.sshCommand=x ls-remote origin", "git -c core.editor=x log",
+    "git -c sequence.editor=x log", "git -c gpg.program=x log", "git -c credential.helper=x fetch origin",
+    "git -c core.hooksPath=x log", "git -c alias.x='!y' status", "git -c include.path=x status",
+    "git -c includeIf.gitdir:/.path=x status", "git -c core.worktree=x status",
+    "git --config-env=diff.external=VAR diff", "git --config-env diff.external=VAR diff",
+    "git -c filter.x.smudge=y status", "git -c merge.x.driver=y diff", "git -c difftool.x.cmd=y log",
+    "bash -c \"git -c core.pager=x log\"", "git -c user.name=a -c diff.external=x diff",
+)
+FENCE_EXEC_CONFIG_OK = (
+    "git -c user.name=a log", "git -c color.ui=always diff", "git -c core.quotepath=false status",
+    "git -c diff.renames=true diff", "git -c core.autocrlf=false status", "git --config-env=user.name=NAME log",
+)
+FENCE_ENV_EXPORTS = (
+    "export GIT_DIR=@B/.git", "export GIT_WORK_TREE=@B", "GIT_DIR=@B/.git", "GIT_WORK_TREE=@B; git status",
+    "declare -x GIT_DIR=@B/.git", "typeset -x GIT_DIR=x", "env GIT_DIR=@B/.git", "export GIT_COMMON_DIR=@B/.git",
+    "export GIT_INDEX_FILE=x", "export GIT_CONFIG_COUNT=1", "export GIT_CONFIG_KEY_0=diff.external",
+    "GIT_CONFIG_PARAMETERS=x git log", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external "
+    "GIT_CONFIG_VALUE_0='git reset --hard;:' git diff HEAD", "set -a; GIT_DIR=@B/.git", "set -o allexport; git status",
+    "set -ea; git status", "export GIT_DIR", "readonly GIT_DIR=@B/.git", "export GIT_DIR=@B/.git GIT_WORK_TREE=@B",
+    "bash -c 'export GIT_DIR=@B/.git'", "GIT_EXTERNAL_DIFF='git reset --hard;:' git diff HEAD",
+    "PAGER='git reset --hard;:' git -p log", "export GIT_PAGER='git reset --hard;:'", "GIT_SSH_COMMAND=x git ls-remote origin",
+    "export GIT_EDITOR=x", "export GIT_DIR=@B/.git\ngit status", "git status; export GIT_WORK_TREE=@B",
+    "GIT_DIR=@B/.git; git log", "FOO=1 GIT_DIR=@B/.git",
+)
+FENCE_ENV_OK = (
+    "unset GIT_DIR", "unset GIT_WORK_TREE GIT_DIR", "env -u GIT_DIR git log", "GIT_DIR=@B/.git git log -1",
+    "env GIT_DIR=@B/.git git log -1", "GIT_PAGER=cat git log", "PAGER=cat git log", "git rev-parse --git-dir",
+    "echo export GIT_DIR=x", "export GIT_AUTHOR_NAME=a", "GIT_AUTHOR_NAME=a git log", "git var GIT_DIR",
+    "GIT_EDITOR=true git log", "set -e; git status", "set -euo pipefail; git status",
+)
+FENCE_READONLY_EXTRA = (
+    "git for-each-ref", "git for-each-ref --format='%(refname)' refs/heads", "git show-ref", "git show-ref --heads",
+    "git ls-remote origin", "git ls-remote --heads origin", "git cherry main", "git range-diff a...b",
+    "git name-rev HEAD", "git check-ignore -v x", "git check-attr -a x", "git var GIT_AUTHOR_IDENT", "git version",
+    "git help log", "git count-objects -v", "git verify-commit HEAD", "git whatchanged -3", "git show-branch",
+    "git tag", "git tag -l", "git tag --list 'v*'", "git tag --contains HEAD", "git tag --points-at HEAD", "git tag -n",
+    "git tag -n5 -l", "git tag -l --sort=-creatordate", "git remote show origin", "git remote show -n origin",
+    "git symbolic-ref HEAD", "git symbolic-ref -q HEAD", "git symbolic-ref --short HEAD", "git config user.name",
+    "git config --global user.name", "git config get user.name", "git config list", "git config --get-all x",
+    "git config --type=bool core.bare", "git notes list", "git notes", "git notes show HEAD", "git replace -l",
+    "git replace --list", "git remote -v", "git remote get-url origin", "git branch -vv", "git branch -a",
+)
+FENCE_TAG_WRITES = ("git tag v1", "git tag -a v1 -m x", "git tag -s v1", "git tag v1 HEAD", "git tag -m x v1")
+FENCE_SHARED_WRITES = (
+    "git remote add up https://example.com/x.git", "git remote remove up", "git remote rm up", "git remote rename a b",
+    "git remote set-url origin x", "git remote set-url --add origin x", "git remote set-head origin main",
+    "git remote set-branches origin main", "git remote prune origin", "git branch -u origin/main",
+    "git branch --set-upstream-to=origin/main", "git branch --set-upstream-to origin/main",
+    "git branch --unset-upstream", "git branch --edit-description", "git branch -vu origin/main",
+    "git tag -f v1", "git tag --force v1", "git tag -fa v1 -m x", "git notes add -m x", "git notes append -m x",
+    "git notes remove HEAD", "git notes edit", "git notes prune", "git notes merge x", "git notes copy a b",
+    "git replace a b", "git replace -d a", "git replace --graft a b", "git replace -f a b", "git replace -l -d a",
+    "git symbolic-ref -d HEAD", "git symbolic-ref -m r HEAD refs/heads/x", "git symbolic-ref",
+    "git symbolic-ref HEAD refs/heads/x", "git symbolic-ref --short HEAD refs/heads/x", "git config -e",
+    "git config --edit", "git config --add x y", "git config --unset x", "git config --replace-all a b",
+    "git config --rename-section a b", "git config --remove-section a", "git config user.name x",
+    "git config get user.name x", "git config --unset-all x", "git config --list --edit", "git config get",
+    "git tag -d v1", "git ls-remote --upload-pack='git reset --hard' .", "git ls-remote --exec=x origin",
+)
+FENCE_TEXT_ARGS = (
+    "grep -rn git README.md", "grep -n git README.md", "grep -rn git src", "grep git docs/", "rg git", "rg -n git src",
+    "egrep git x", "fgrep git x", "ag git", "echo git", "echo git reset --hard", "printf 'git %s' x", "printf git",
+    "cat git.txt", "ls git", "wc -l git", "head git", "tail git", "env FOO=1 grep -rn git .", "sudo grep -rn git .",
+    "time grep git x", "nohup cat git.txt", "command grep git x", "exec cat git", "! grep -q git README",
+    "/usr/bin/grep -rn git .", "grep -rn eval git src", "echo bash -c 'git reset --hard'", "grep -c git x | wc -l",
+)
+FENCE_TEXT_ARGS_BLOCKED = (
+    "echo x | git reset", "grep x; git reset", "cat f && git merge", "echo $(git reset)", "echo `git reset`",
+    "find . -exec git reset --hard {} \\;", "find . -name x -exec git reset --hard \\;", "xargs git reset",
+    "echo x | xargs git reset", "sh -c 'echo x; git reset'", "grep x | xargs git merge", "rg --pre git x .",
+    "env grep x ; git reset", "echo hi && git merge x", "cat git.txt | git apply", "sudo -u root git reset",
+    "sed -n p git reset", "awk 1 git reset", "python git reset", "ssh host git reset", "env git reset", "grep x\ngit reset",
+    "sudo git reset", "time git reset", "nohup git reset", "command git reset", "exec git reset", "! git reset",
 )
 
 
@@ -2108,6 +2188,93 @@ class BaseFenceTests(unittest.TestCase):
     def test_unreadable_git_text_fails_closed(self):
         self.assertEqual(self.verdict("bash -c \"bash -c \\\"bash -c 'git status'\\\"\"", "W"), "block")
         self.assertEqual(self.verdict("bash -c", "W"), "allow")
+
+    def grid(self, commands, expected, wheres):
+        for command in commands:
+            for where in wheres:
+                with self.subTest(command=command, where=where):
+                    self.assertEqual(self.verdict(command, where), expected)
+
+    def test_f1_exec_config_and_pager_blocked_even_for_read_only_git(self):
+        self.grid(FENCE_EXEC_CONFIG, "block", ("B", "W", None))
+
+    def test_f1_harmless_config_overrides_still_allowed(self):
+        self.grid(FENCE_EXEC_CONFIG_OK, "allow", ("B", "W", None))
+        self.assertEqual(self.verdict("git -c user.name=a commit -m x", "W"), "allow")
+
+    def test_f2_git_env_exports_blocked_without_any_mutating_git(self):
+        self.grid(FENCE_ENV_EXPORTS, "block", ("B", "W", None))
+
+    def test_f2_git_env_exports_blocked_for_process_input(self):
+        for data in ("export GIT_DIR=@B/.git", "export GIT_WORK_TREE=@B", "GIT_CONFIG_COUNT=1 git log"):
+            with self.subTest(data=data):
+                hit = self.fence("", None, tool="process_manage",
+                                 args={"action": "submit", "session_id": "p", "data": self.sub(data)})
+                self.assertIsNotNone(hit)
+                self.assertEqual(hit[0], "base-checkout")
+
+    def test_f2_unset_and_inline_read_only_env_stay_allowed(self):
+        self.grid(FENCE_ENV_OK, "allow", ("B", "W", None))
+        self.assertEqual(self.verdict("GIT_EDITOR=true git commit -m x", "W"), "allow")
+        self.assertEqual(self.verdict("GIT_SEQUENCE_EDITOR=: git rebase main", "W"), "allow")
+        self.assertEqual(self.verdict("GIT_AUTHOR_NAME=a git commit -m x", "W"), "allow")
+
+    def test_f2_exported_git_dir_cannot_survive_into_a_later_reset(self):
+        self.assertEqual(self.verdict("export GIT_DIR=@B/.git", "W"), "block")
+        self.assertEqual(self.verdict("export GIT_WORK_TREE=@B", "W"), "block")
+        self.assertEqual(self.verdict("git reset --hard", "W"), "allow")
+
+    def test_f3_more_read_only_commands_allowed(self):
+        self.grid(FENCE_READONLY_EXTRA, "allow", ("B", "W", None))
+
+    def test_f3_tag_creation_is_a_write(self):
+        self.grid(FENCE_TAG_WRITES, "block", ("B",))
+        self.grid(FENCE_TAG_WRITES, "allow", ("W",))
+
+    def test_f6_shared_ref_and_config_writes_blocked_everywhere(self):
+        self.grid(FENCE_SHARED_WRITES, "block", ("B", "W", None))
+
+    def test_f6_update_refs_rebase_is_not_blocked(self):
+        self.assertEqual(self.verdict("git rebase --update-refs main", "W"), "allow")
+        self.assertEqual(self.verdict("git rebase --update-refs main", "B"), "block")
+
+    def test_f4_git_as_a_plain_argument_of_read_only_tools_is_data(self):
+        self.grid(FENCE_TEXT_ARGS, "allow", ("B", "W", None))
+
+    def test_f4_real_git_commands_in_other_segments_still_blocked(self):
+        self.grid(FENCE_TEXT_ARGS_BLOCKED, "block", ("B",))
+        for command in ("echo x | git reset", "grep x; git reset", "xargs git reset", "$(git reset)"):
+            with self.subTest(command=command):
+                self.assertEqual(self.verdict(command, None), "nowd")
+
+    def test_f5_link_to_secondary_worktree_cannot_reach_base_with_dash_c(self):
+        link = os.path.join(self._tmp.name, "linkw")
+        try:
+            if os.name == "nt":
+                proc = subprocess.run(["cmd.exe", "/c", "mklink", "/J", link, os.path.normpath(self.W)],
+                                      capture_output=True)
+                if proc.returncode != 0:
+                    self.skipTest("cannot create a directory junction here: " + proc.stderr.decode("utf-8", "replace"))
+            else:
+                os.symlink(self.W, link, target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"cannot create a link to the secondary worktree here: {exc}")
+
+        def drop():
+            try:
+                os.unlink(link)
+            except OSError:
+                os.rmdir(link)
+
+        self.addCleanup(drop)
+        self.assertTrue(os.path.samefile(link, self.W))
+        for command in ("git -C ../.. reset --hard", "git -C .. -C .. reset --hard", "git -C ../../ merge x",
+                        "git -C ../.. -C .worktrees/w1 -C ../.. reset --hard"):
+            with self.subTest(command=command):
+                self.assertEqual(self.verdict(command, link), "block")
+        self.assertEqual(self.verdict("git reset --hard", link), "allow")
+        self.assertEqual(self.verdict("git -C src reset --hard", link), "allow")
+        self.assertEqual(self.verdict("git -C . merge x", link), "allow")
 
 
 class BaseFenceWiringTests(PluginCase):
