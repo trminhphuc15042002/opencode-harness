@@ -1044,8 +1044,8 @@ def _dir_env_hit(segs: "list[list[str]]") -> "tuple[str, str] | None":
     return None
 
 
-def _shell_hit(ctx: Context, seg: "list[str]", k: int, cwd: str, depth: int) -> "tuple[str, str] | None":
-    """``seg[k]`` is a shell / eval / env: re-parse the text it runs (``-c TEXT``, eval words, ``env -S`` string)."""
+def _shell_text(seg: "list[str]", k: int) -> "str | None":
+    """Command text the shell / eval / env at ``seg[k]`` re-parses (``-c TEXT``, eval words, ``env -S`` string), else None."""
     word, rest, text = _word(seg[k]), seg[k + 1:], None
     if word == "env":
         n = next((n for n, tok in enumerate(rest) if _ENV_SPLIT.match(tok)), None)
@@ -1057,6 +1057,12 @@ def _shell_hit(ctx: Context, seg: "list[str]", k: int, cwd: str, depth: int) -> 
         n = next((n for n, tok in enumerate(rest) if tok.startswith("-") and not tok.startswith("--") and "c" in tok), None)
         if n is not None:
             text = next((tok for tok in rest[n + 1:] if tok != "--"), "")
+    return text
+
+
+def _shell_hit(ctx: Context, seg: "list[str]", k: int, cwd: str, depth: int) -> "tuple[str, str] | None":
+    """``seg[k]`` is a shell / eval / env: re-parse the text it runs (``-c TEXT``, eval words, ``env -S`` string)."""
+    text = _shell_text(seg, k)
     if text is None:
         return None
     if depth >= 2 or not text.strip():
@@ -1228,6 +1234,364 @@ def rule_terminal(ctx: Context) -> "tuple[str, str] | None":
 
 
 RULES.extend([rule_protected_path, rule_secrets, rule_test_weakening, rule_terminal])
+
+
+# ---------------------------------------------------------------------------
+# Base-checkout fence: independent of check() / RULES (no repo requirement, no secrets, no protect-tests).
+# A profile with ``base_fence`` may not change refs / history / index of the BASE checkout (a repo root
+# whose ``.git`` is a directory) from a terminal call, and may never run ref-destroying git commands anywhere
+# (refs, stash and config are shared by every worktree). A linked worktree (``.git`` is a file) is free to
+# merge / reset / commit. The target directory is the call's explicit ``workdir`` plus any ``git -C`` chain;
+# the shell cwd is never simulated: a git command that changes things without an explicit ``workdir`` is
+# refused, so is one combined with cd / pushd / popd, GIT_DIR-style variables, ``env -C`` or
+# ``--git-dir`` / ``--work-tree``. Read-only git (status, log, diff ...) runs anywhere, with or without a workdir.
+# Commands without the word git never touch the filesystem. Same tokenizer and wrapper scan as the staging rules
+# (every token whose basename is ``git`` starts a git command; sh / eval / env -S text is re-parsed two levels deep,
+# deeper text that mentions git is refused).
+#
+# Accepted limits (the end-of-batch snapshot of the base checkout is the backstop): python -c / script files /
+# make or npm scripts / git hooks that call git, ``$(echo git)`` / ``$g``, command substitution inside double
+# quotes, ANSI-C quoting (``$'\x67it'``),
+# powershell / cmd text, ``gh pr checkout``, a remote whose configured URL is a local path, stdin split across
+# several process writes, an unrelated word ``git`` followed by an unknown word (``grep git README`` is treated
+# as an unknown git subcommand: refused in the base checkout and without a workdir).
+# ---------------------------------------------------------------------------
+
+BASE_FENCE_NO_WORKDIR = "no-workdir"
+BASE_FENCE_BLOCKED = "base-checkout"
+
+_FENCE_READONLY = ("status", "diff", "log", "show", "rev-parse", "rev-list", "merge-base", "ls-files", "ls-tree",
+                   "cat-file", "blame", "grep", "describe", "shortlog")
+_FENCE_ANYWHERE = ("update-ref", "symbolic-ref", "gc", "prune")
+_FENCE_GLOBAL_FLAGS = ("-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
+                       "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks",
+                       "--no-advice", "--version", "--help", "-h", "--html-path", "--man-path", "--info-path")
+_FENCE_GLOBAL_EQ = ("--namespace", "--exec-path", "--attr-source", "--super-prefix", "--list-cmds")
+_FENCE_CONFIG_KEYS = _CONFIG_INCLUDE_KEYS + ("core.worktree",)
+_FENCE_BRANCH_SHORT = "vaqrli"
+_FENCE_BRANCH_LONG = ("--verbose", "--all", "--remotes", "--list", "--show-current", "--contains", "--no-contains",
+                      "--merged", "--no-merged", "--points-at", "--sort", "--format", "--abbrev", "--no-abbrev",
+                      "--color", "--no-color", "--column", "--no-column", "--ignore-case", "--omit-empty", "--quiet")
+_FENCE_BRANCH_LIST = ("--list", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+_FENCE_VALUE_OPTS = ("--depth", "--deepen", "--shallow-since", "--shallow-exclude", "-j", "--jobs", "--upload-pack",
+                     "--refmap", "-o", "--server-option", "--negotiation-tip", "--filter", "--repo", "--receive-pack",
+                     "--exec", "--push-option")
+_FENCE_WT_ADD_OPTS = ("--detach", "-q", "--quiet", "--no-checkout", "--checkout")
+_FENCE_BAD_DIR = re.compile(r"[$`*?\[]|^~")
+_FENCE_MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/|$)")
+_FENCE_LOCAL_REMOTE = re.compile(r"^(?:[.~/\\]|file:|[A-Za-z]:[\\/])", re.I)
+
+
+def _fence_base_root(path: Any) -> "str | None":
+    """Root of the BASE checkout containing ``path`` (symlinks resolved), else None."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    root = find_repo_root(os.path.realpath(path))
+    if root is None:
+        return None
+    git_dir = os.path.join(root, ".git")
+    return root if os.path.isdir(git_dir) and not os.path.islink(git_dir) else None
+
+
+def is_base_checkout(path: Any) -> bool:
+    """True when ``path`` is inside a repo root whose ``.git`` is a directory (a linked worktree has a ``.git`` file)."""
+    return _fence_base_root(path) is not None
+
+
+def _fence_native(path: str) -> str:
+    """Git Bash / Cygwin drive path (``/c/Users/x``) as a Windows path; unchanged elsewhere."""
+    if os.name == "nt":
+        m = _FENCE_MSYS_DRIVE.match(path)
+        if m:
+            return f"{m.group(1).upper()}:/" + path[m.end():]
+    return path
+
+
+def _fence_flags(args: "list[str]") -> "tuple[list[str], list[str]]":
+    """(option tokens, positional tokens) of a git subcommand's arguments (``args[0]`` is the subcommand)."""
+    flags: "list[str]" = []
+    pos: "list[str]" = []
+    done = False
+    for tok in args[1:]:
+        if not done and tok == "--":
+            done = True
+        elif not done and tok.startswith("-") and len(tok) > 1:
+            flags.append(tok)
+        else:
+            pos.append(tok)
+    return flags, pos
+
+
+def _fence_has(flags: "list[str]", shorts: str, longs: "tuple[str, ...]" = ()) -> bool:
+    """A short letter in ``shorts`` (also inside a combined ``-vD``) or an unambiguous prefix of a long option in ``longs``."""
+    for tok in flags:
+        if tok.startswith("--"):
+            name = tok.partition("=")[0]
+            if len(name) >= 3 and any(long.startswith(name) for long in longs):
+                return True
+        elif any(ch in shorts for ch in tok[1:]):
+            return True
+    return False
+
+
+def _fence_remote_args(args: "list[str]") -> "tuple[list[str], list[str], str | None]":
+    """(options, positionals, --repo value) of fetch / pull / push; options in ``_FENCE_VALUE_OPTS`` take the next token."""
+    flags: "list[str]" = []
+    pos: "list[str]" = []
+    repo = None
+    skip = None
+    done = False
+    for tok in args[1:]:
+        if skip is not None:
+            if skip == "--repo":
+                repo = tok
+            skip = None
+        elif not done and tok == "--":
+            done = True
+        elif not done and tok.startswith("-") and len(tok) > 1:
+            flags.append(tok)
+            name, eq, value = tok.partition("=")
+            if name == "--repo" and eq:
+                repo = value
+            elif not eq and tok in _FENCE_VALUE_OPTS:
+                skip = tok
+        else:
+            pos.append(tok)
+    return flags, pos, repo
+
+
+def _fence_globals(region: "list[str]") -> "tuple[list[str], list[str], bool] | None":
+    """(-C values, -c / --config-env keys, --git-dir / --work-tree given) of the options before the subcommand.
+
+    None when an option is not recognised: it could swallow the subcommand name, so the call is refused.
+    Consumption mirrors ``_git_args_at``.
+    """
+    dirs: "list[str]" = []
+    keys: "list[str]" = []
+    redirected = False
+    i = 0
+    while i < len(region):
+        opt = region[i]
+        name, eq, value = opt.partition("=")
+        if opt in _GIT_VALUE_GLOBALS:
+            val = region[i + 1] if i + 1 < len(region) else ""
+            if opt == "-C":
+                dirs.append(val)
+            elif opt in ("-c", "--config-env"):
+                keys.append(val.partition("=")[0].lower())
+            elif opt in ("--git-dir", "--work-tree"):
+                redirected = True
+            i += 2
+            continue
+        if eq and name in ("--git-dir", "--work-tree"):
+            redirected = True
+        elif eq and name == "--config-env":
+            keys.append(value.partition("=")[0].lower())
+        elif opt not in _FENCE_GLOBAL_FLAGS and not (eq and name in _FENCE_GLOBAL_EQ):
+            return None
+        i += 1
+    return dirs, keys, redirected
+
+
+def _fence_worktree_add(args: "list[str]") -> "tuple[str, str | None, str | None]":
+    """``git worktree add``: only ``--detach <path> [<commit>]`` (plus quiet / checkout flags) is allowed."""
+    opts: "list[str]" = []
+    pos: "list[str]" = []
+    done = False
+    for tok in args[args.index("add") + 1:]:
+        if not done and tok == "--":
+            done = True
+        elif not done and tok.startswith("-") and len(tok) > 1:
+            opts.append(tok)
+        else:
+            pos.append(tok)
+    if "--detach" not in opts or any(o not in _FENCE_WT_ADD_OPTS for o in opts) or not 1 <= len(pos) <= 2:
+        return ("block", "git worktree add is only allowed as `--detach <path under .worktrees/> [<sha>]` "
+                         "(no -b / -B / -f / --lock)", None)
+    return ("wtadd", None, pos[0])
+
+
+def _fence_sub(args: "list[str]") -> "tuple[str, str | None, str | None]":
+    """(kind, detail, worktree-add path) for a git subcommand: kind is ``read``, ``mut``, ``wtadd`` or ``block``."""
+    sub = args[0]
+    flags, pos = _fence_flags(args)
+    second = pos[0] if pos else ""
+    shared = "is blocked in every checkout (refs, stash and config are shared by all worktrees)"
+    if sub in _FENCE_READONLY:
+        return ("read", None, None)
+    if sub in _FENCE_ANYWHERE:
+        return ("block", f"git {sub} {shared}", None)
+    if sub == "branch":
+        if _fence_has(flags, "dDfmMC", ("--delete", "--force", "--move")):
+            return ("block", f"git branch -f/-D/-d/-m/-M {shared}", None)
+        valid = all((f.partition("=")[0] in _FENCE_BRANCH_LONG) if f.startswith("--")
+                    else all(ch in _FENCE_BRANCH_SHORT for ch in f[1:]) for f in flags)
+        listing = any(f.partition("=")[0] in _FENCE_BRANCH_LIST or (not f.startswith("--") and "l" in f[1:]) for f in flags)
+        return ("read" if valid and (listing or not pos) else "mut", None, None)
+    if sub == "tag" and _fence_has(flags, "d", ("--delete",)):
+        return ("block", f"git tag -d {shared}", None)
+    if sub == "reflog":
+        if second in ("expire", "delete"):
+            return ("block", f"git reflog {second} {shared}", None)
+        return ("read", None, None)
+    if sub == "worktree":
+        if second == "list":
+            return ("read", None, None)
+        if second == "add":
+            return _fence_worktree_add(args)
+        return ("block", f"git worktree {second or '<none>'} {shared}", None)
+    if sub == "stash":
+        if second in ("drop", "clear", "pop", "branch"):
+            return ("block", f"git stash {second} {shared}", None)
+        return ("read" if second in ("list", "show") else "mut", None, None)
+    if sub == "config":
+        low = [a.lower() for a in args[1:]]
+        if any(a in _CONFIG_READ_FLAGS or a.startswith("--get") for a in low):
+            return ("read", None, None)
+        return ("block", f"git config (write form) {shared}", None)
+    if sub == "remote":
+        rest = args[1:]
+        return ("read" if not rest or rest[0] == "get-url" or all(t in ("-v", "--verbose") for t in rest) else "mut", None, None)
+    if sub in ("checkout", "switch") and _fence_has(flags, "", ("--ignore-other-worktrees",)):
+        return ("block", f"git {sub} --ignore-other-worktrees {shared}", None)
+    if sub in ("fetch", "pull", "push"):
+        opts, rpos, repo = _fence_remote_args(args)
+        remote = repo if repo is not None else (rpos[0] if rpos else None)
+        if sub == "push":
+            if remote is not None and _FENCE_LOCAL_REMOTE.match(remote):
+                return ("block", f"git push to a local path or '.' {shared}", None)
+            return ("mut", None, None)
+        if any(":" in p for p in rpos[1:]):
+            return ("block", f"git {sub} with a src:dst refspec {shared}", None)
+        if sub == "pull":
+            return ("mut", None, None)
+        if _fence_has(opts, "u", ("--update-head-ok",)):
+            return ("block", f"git fetch --update-head-ok {shared}", None)
+        if remote is not None and _FENCE_LOCAL_REMOTE.match(remote):
+            return ("block", f"git fetch from a local path or '.' {shared}", None)
+        return ("read", None, None)
+    return ("mut", None, None)
+
+
+def _fence_invocation(seg: "list[str]", i: int) -> "tuple[str, str | None, str, str | None, list[str]]":
+    """(kind, detail, subcommand, worktree-add path, -C values) of the git command at ``seg[i]``."""
+    args, _chain, _override = _git_args_at(seg, i)
+    parsed = _fence_globals(seg[i + 1:len(seg) - len(args)])
+    if parsed is None:
+        return ("block", "an unrecognised git option before the subcommand could hide the real command", "", None, [])
+    dirs, keys, redirected = parsed
+    if not args:
+        return ("read", None, "", None, dirs)
+    kind, detail, wt = _fence_sub(args)
+    if kind != "read":
+        if redirected:
+            return ("block", f"git --git-dir / --work-tree with `git {args[0]}`: cannot tell which tree it changes", args[0], None, dirs)
+        bad = next((k for k in keys if k.startswith(_FENCE_CONFIG_KEYS)), None)
+        if bad:
+            return ("block", f"git -c {bad} can redefine what `git {args[0]}` does", args[0], None, dirs)
+    return (kind, detail, args[0], wt, dirs)
+
+
+def _fence_collect(command: str, depth: int, scan: dict) -> None:
+    """Segments, plain words and git invocations of ``command`` and of the shell text nested in it."""
+    segs = _split_segments(command, scan["words"])
+    scan["segs"].extend(segs)
+    for seg in segs:
+        scan["shell_cd"] = scan["shell_cd"] or _shell_text_changes_dir(seg)
+        for k in range(len(seg)):
+            text = _shell_text(seg, k)
+            if text is None:
+                continue
+            if depth >= 2 or not text.strip():
+                scan["unreadable"] = scan["unreadable"] or any("git" in tok.lower() for tok in seg)
+            else:
+                _fence_collect(text, depth + 1, scan)
+        for i, tok in enumerate(seg):
+            if _word(tok) == "git":
+                scan["git"].append((seg, i))
+
+
+def _fence_under(path: str, home: str) -> bool:
+    p, h = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(home))
+    try:
+        return p != h and os.path.commonpath([p, h]) == h
+    except ValueError:
+        return False
+
+
+def _fence_worktree_path_ok(here: str, raw: str) -> bool:
+    """``raw`` (a ``git worktree add`` path) lies under ``<repo>/.worktrees/`` of ``here``'s repo or of its parent repo."""
+    if _FENCE_BAD_DIR.search(raw):
+        return False
+    root = find_repo_root(os.path.realpath(here))
+    if root is None:
+        return False
+    homes = [os.path.join(root, ".worktrees")]
+    if os.path.basename(os.path.dirname(root)) == ".worktrees":
+        homes.append(os.path.join(os.path.dirname(os.path.dirname(root)), ".worktrees"))
+    dest = os.path.normpath(os.path.join(here, _fence_native(raw)))
+    return any(_fence_under(dest, home) for home in homes)
+
+
+def check_base_fence(tool_name: str, args: Any, task_id: str, *, resolver: "Callable | None" = None,
+                     root_fn: "Callable | None" = None) -> "tuple[str, str] | None":
+    """None (allow) or ``(kind, detail)``: kind is ``BASE_FENCE_NO_WORKDIR`` or ``BASE_FENCE_BLOCKED``.
+
+    Applies to ``terminal`` and to ``process`` calls that send stdin text; anything else is out of scope.
+    Raises are NOT swallowed: the hook turns any exception into a block.
+    """
+    args = args if isinstance(args, dict) else {}
+    if tool_name == "terminal":
+        command = args.get("command")
+    elif tool_name in PROCESS_TOOLS:
+        command = _process_input(args)
+    else:
+        return None
+    if not isinstance(command, str) or "git" not in re.sub(r"[\\'\"]", "", command).lower():
+        return None
+    scan: dict = {"words": [], "segs": [], "git": [], "unreadable": False, "shell_cd": False}
+    _fence_collect(command, 0, scan)
+    if "`" in command:
+        _fence_collect(command.replace("`", " ; "), 0, scan)
+    if scan["unreadable"]:
+        return (BASE_FENCE_BLOCKED, "git inside shell text that is nested too deep or missing cannot be checked")
+    muts = []
+    for seg, i in scan["git"]:
+        kind, detail, sub, wt, dirs = _fence_invocation(seg, i)
+        if kind == "block":
+            return (BASE_FENCE_BLOCKED, detail or "")
+        if kind != "read":
+            muts.append((seg, i, sub, kind, wt, dirs))
+    if not muts:
+        return None
+    if tool_name != "terminal":
+        return (BASE_FENCE_BLOCKED, f"`git {muts[0][2]}` sent as process input: the directory it runs in cannot be checked")
+    workdir = args.get("workdir")
+    base = resolve_workdir(args, task_id, root_fn, resolver) if isinstance(workdir, str) and workdir.strip() else None
+    if base is None:
+        return (BASE_FENCE_NO_WORKDIR, "git command that changes things without an explicit workdir")
+    sub = muts[0][2]
+    if scan["shell_cd"] or any(w.lstrip("$") in _CD_WORDS for w in scan["words"]):
+        return (BASE_FENCE_BLOCKED, f"cd / pushd / popd combined with `git {sub}`: pass workdir=<worktree> and run git alone")
+    if any(_GIT_DIR_ENV.match(tok) or _GIT_CONFIG_ENV.match(tok) for seg in scan["segs"] for tok in seg):
+        return (BASE_FENCE_BLOCKED, f"GIT_DIR / GIT_WORK_TREE / GIT_COMMON_DIR / GIT_INDEX_FILE / GIT_CONFIG_* with `git {sub}`: "
+                                    "cannot tell which tree it changes")
+    for seg, i, sub, kind, wt, dirs in muts:
+        if any(_word(tok) == "env" for tok in seg[:i]) and any(_ENV_CHDIR.match(tok) for tok in seg[:i]):
+            return (BASE_FENCE_BLOCKED, f"env -C / --chdir with `git {sub}`: cannot tell which directory it runs in")
+        here = base
+        for raw in dirs:
+            if _FENCE_BAD_DIR.search(raw):
+                return (BASE_FENCE_BLOCKED, f"git -C {raw}: cannot tell which directory `git {sub}` runs in")
+            here = os.path.normpath(os.path.join(here, _fence_native(raw)))
+        if kind == "wtadd":
+            if not _fence_worktree_path_ok(here, wt or ""):
+                return (BASE_FENCE_BLOCKED, "git worktree add --detach is only allowed for a path under <repo>/.worktrees/")
+            continue
+        root = _fence_base_root(here)
+        if root is not None:
+            return (BASE_FENCE_BLOCKED, f"`git {sub}` would change the base checkout {root}")
+    return None
 
 
 # ---------------------------------------------------------------------------

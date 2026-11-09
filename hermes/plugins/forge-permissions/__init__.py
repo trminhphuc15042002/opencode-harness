@@ -14,11 +14,12 @@ Policy shape::
      "mcp": ["codegraph", ...],          # MCP servers this agent may call
      "mcp_known": ["codegraph", ...],    # every harness MCP server (others pass through)
      "guard": true,                      # optional bool: also run guard.check() (workers)
+     "base_fence": true,                 # optional bool: base-checkout fence for terminal git (guard.check_base_fence)
      "deny_tools": ["execute_code"]}     # optional list[str]: tools blocked outright
 
 A missing policy file leaves the profile untouched. A policy file that is present but
 unreadable / invalid / ambiguous (bad JSON, non-object, duplicate keys, non-bool
-``guard``) fails CLOSED: every edit and shell tool is blocked until
+``guard`` or ``base_fence``) fails CLOSED: every edit and shell tool is blocked until
 ``sync_to_hermes.py`` rewrites it. Hermes swallows exceptions raised by hooks and then
 RUNS the tool, so the hook body never lets an exception escape: it blocks instead.
 
@@ -45,6 +46,7 @@ SHELL_TOOLS = {"terminal", "process", "execute_code", "browser_exec"}
 # Hermes registers its background-process tool as ``process_manage``. It follows no shell policy
 # (read-only agents poll with it), but a guarded worker's stdin text still goes through the guard.
 GUARD_ONLY_TOOLS = {"process_manage"}
+_FENCE_TOOLS = {"terminal", "process", "process_manage"}  # base_fence: terminal + process calls that send stdin
 _PROCESS_NO_INPUT = ("list", "poll", "log", "wait", "kill", "close", "handoff")  # same as guard.py
 
 RECOVER = "python E:/config_harmess/hermes/sync_to_hermes.py"
@@ -111,6 +113,8 @@ def _policy() -> Any:
             raise ValueError("policy is not a JSON object")
         if "guard" in data and not isinstance(data["guard"], bool):
             raise ValueError("'guard' is not a boolean")
+        if "base_fence" in data and not isinstance(data["base_fence"], bool):
+            raise ValueError("'base_fence' is not a boolean")
         if "deny_tools" in data and not (isinstance(data["deny_tools"], list)
                                          and all(isinstance(t, str) for t in data["deny_tools"])):
             raise ValueError("'deny_tools' is not a list of strings")
@@ -172,6 +176,15 @@ def _profile_name() -> str:
         return "agent"
 
 
+def _fence_message(agent: str, hit: Any, guard: Any) -> str:
+    kind, detail = hit
+    if kind == guard.BASE_FENCE_NO_WORKDIR:
+        return (f"[forge-permissions] {agent}: base-checkout fence: chạy lại đúng lệnh với "
+                "workdir=<đường dẫn tuyệt đối worktree của bạn>")
+    return (f"[forge-permissions] {agent}: base-checkout fence: {detail}. "
+            "Không thử cách vòng; trả blocker bắt đầu bằng guard: cho Forge")
+
+
 def _evaluate(tool_name: str, args: Any, task_id: Any, policy: dict[str, Any]):
     agent = str(policy.get("agent") or "agent")
     args = args if isinstance(args, dict) else {}
@@ -210,6 +223,12 @@ def _evaluate(tool_name: str, args: Any, task_id: Any, policy: dict[str, Any]):
 
     if directive is not None and directive.get("action") == "block":
         return directive
+    if policy.get("base_fence") is True and tool_name in _FENCE_TOOLS and (
+            tool_name == "terminal" or _sends_process_input(args)):
+        guard = _load_guard()
+        hit = guard.check_base_fence(tool_name, args, str(task_id or ""))
+        if hit is not None:
+            return {"action": "block", "message": _fence_message(agent, hit, guard)}
     if policy.get("guard") is True:
         hit = _load_guard().check(tool_name, args, str(task_id or ""))
         if hit is not None:
