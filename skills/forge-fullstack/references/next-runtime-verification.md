@@ -23,6 +23,17 @@ Use when a ticket item changes something that only shows at runtime (an env flag
 - Prove it by pointing `DATABASE_URL` at a closed port (`postgres://u:p@127.0.0.1:1/x`, never the real `.env`) and requesting a page: expect HTTP 500, an HTML/RSC body with no `ECONNREFUSED`, `Failed query`, host or stack, and the project's error screen after hydration. curl alone shows only Next's empty `__next_error__` shell, so confirm the visible screen in a real browser (CDP) and compare the displayed digest with the digest printed in the server log. Click the retry button once and confirm it triggers exactly one refetch.
 - `global-error.tsx` (errors in the root layout) is a separate item; say it is not covered.
 
+## Empty-database check (first-run screens, e.g. "system has no company")
+
+A TC that says "run on an empty database, not staging" needs its own database; never empty the dev one.
+
+1. Docker Desktop off: ask the human, start it from the shell, poll `docker info`. Create a separate DB on the existing Postgres container: `docker exec <container> sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE <name>"'`. Ask first; it is additive and leaves the dev DB alone.
+2. Point commands at it by exporting `DATABASE_URL` built from the root `.env` with only the db name swapped (`sed -E 's#/[^/]+$#/<name>#'`, never print it). An exported variable wins over `--env-file-if-exists`, so the db scripts and the standalone server both pick it up even from a worktree that has no `.env`.
+3. `pnpm --filter @nacc/db db:migrate`, then the repo's create-user command for the first account (random throwaway password piped on stdin, kept in a scratch file, never echoed). Confirm with `select count(*)` that company and role tables are 0 and the user table is 1.
+4. Serve the branch build on a spare port (see "Serve the build"), curl-check that `/` redirects to the login page.
+5. Login: the browser tool must not type passwords, so the human logs in once in the QA browser (give the scratch file path, not the password); `ui-qa` then reuses the session for screenshots.
+6. Close-out: stop the server, confirm the port is free, and offer to drop the extra DB and delete the password file.
+
 ## Throwaway request counters
 
 To measure how often a function runs per request (query counts), add a temporary `console.log` on the production build, request one page, count lines before and after the change, and remove it before commit with `git diff` showing it gone. A Server Action POST is not covered by a render-scoped `cache`; measure it separately.
