@@ -20,3 +20,10 @@ Capture identity and acceptance criteria, verify base repository safety, then ru
 - `--dry-run` prints `SESSION_CWD` / `BRANCH` and must not mutate git.
 - Do **not** use disposable worktrees (OpenChamber `session.moveToWorktree`) for the ticket/PR lifecycle.
 - Ensure `.forge/` stays local-only (tool excludes it before writing `task.md`).
+
+## Resolving an existing MR's conflicts
+
+- Never merge in the base checkout when it is dirty. `git fetch origin main <branch>`, then `git worktree add -f ../<name>-wt origin/<branch> --detach`, `git merge --no-ff origin/main`, resolve, commit, `git push origin HEAD:<branch>` (no force).
+- Resolve by keeping main's new behaviour and the MR's intent; then update sibling tests that assert the changed text (case-sensitive regexes break on renamed labels).
+- A fresh worktree has no `node_modules`: run `pnpm install --frozen-lockfile` (offline store, ~10s) before vitest/eslint. Treat tsc errors on framework-generated types (e.g. Next `LayoutProps`) as pre-existing; confirm they are outside the diff.
+- Remove the worktree afterwards (ask the human first).
