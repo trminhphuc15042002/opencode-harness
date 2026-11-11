@@ -44,7 +44,7 @@ Supported priorities: `NoPriority`, `Urgent`, `High`, `Medium`, `Low`.
 
 ## CLI quirks (from the terminal tool)
 
-- Run with stdin closed and output captured to a file: `node scripts/huly.mjs ticket NACC-34 < /dev/null > $TMPDIR/t.txt 2>&1; grep -v "no document found" $TMPDIR/t.txt`. Without `< /dev/null` it exits with "stdin is not a tty"; the JSON is on stdout but is buried under dozens of harmless `no document found, failed to apply model transaction` lines, and `2>/dev/null` alone may print nothing.
+- Run in the FOREGROUND terminal with all three redirects: `node scripts/huly.mjs ticket NACC-34 < /dev/null > <scratch>/t.json 2>/dev/null`, then read the file. Dropping `2>/dev/null` (or using `2>&1`) or running it as a background/pty job makes the CLI exit 1 with "stdin is not a tty" and an empty or one-line file; if you see that, rerun in the foreground with the exact form above instead of switching to pty. The stderr noise is dozens of harmless `no document found, failed to apply model transaction` lines.
 - `ticket` returns only the comment COUNT, never comment text. To act on a PO/BA comment, rely on the text the user pasted; do not claim you verified it against Huly.
 - Status is returned as an id (e.g. `tracker:status:Done`); check it before offering a status change — the ticket may already be in the target state.
 - There is no comment command. To post a comment, either give the user a ready-to-paste line or, only with their approval, use the logged-in browser UI. Never put a progress note into the ticket description, which holds the requirement, unless asked.
