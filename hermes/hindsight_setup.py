@@ -9,7 +9,6 @@
     python E:/config_harmess/hermes/hindsight_setup.py ui stop
     python E:/config_harmess/hermes/hindsight_setup.py export --out <dir>   # bank -> unzipped transfer archive
     python E:/config_harmess/hermes/hindsight_setup.py import --src <dir>   # new machine: dir -> bank
-    python E:/config_harmess/hermes/hindsight_setup.py migrate-agentmemory  # one-time copy of agentmemory
 
 Design (see hermes/hindsight/config.json, the single source of truth, no secrets):
   * mode local_embedded: one local daemon (embedded PostgreSQL under ~/.pg0) shared by every
@@ -52,7 +51,7 @@ HERMES_ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")
 PROFILES_DIR = HERMES_ROOT / "profiles"
 SHARED_CONFIG = Path.home() / ".hindsight" / "config.json"
 KEY_SOURCES = ("HINDSIGHT_LLM_API_KEY", "DEEPSEEK_API_KEY")
-DAEMON_CMDS = {"start", "stop", "status", "export", "import", "migrate-agentmemory", "ui"}
+DAEMON_CMDS = {"start", "stop", "status", "export", "import", "ui"}
 
 
 def say(msg: str) -> None:
@@ -399,37 +398,6 @@ def cmd_import(a) -> int:
     return 0
 
 
-def cmd_migrate_agentmemory(a) -> int:
-    """Copy every agentmemory memory (REST :3111) into the bank, idempotently (document_id = am id)."""
-    import urllib.request
-
-    c, cfg = client()
-    secret = (Path.home() / ".agentmemory" / "secret").read_text(encoding="utf-8").strip()
-    req = urllib.request.Request("http://127.0.0.1:3111/agentmemory/memories",
-                                 headers={"Authorization": f"Bearer {secret}"})
-    mems = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))["memories"]
-    mems = [m for m in mems if m.get("isLatest", True)]
-    say(f"agentmemory: {len(mems)} memories -> bank {cfg['bank_id']}")
-    done = 0
-    for m in mems:
-        tags = ["source:agentmemory", f"type:{m.get('type', 'note')}"]
-        proj = m.get("project")
-        if proj:
-            tags.append("project:" + re.split(r"[\\/]", str(proj).rstrip("\\/"))[-1].lower())
-        text = (f"{m.get('title', '')}\n\n{m['content']}" if m.get("title") else m["content"]).strip()
-        if m.get("concepts"):
-            text += "\n\nConcepts: " + ", ".join(m["concepts"])
-        if m.get("files"):
-            text += "\nFiles: " + ", ".join(m["files"])
-        c.retain(cfg["bank_id"], text, timestamp=m.get("createdAt"),
-                 context=f"lesson migrated from agentmemory ({m.get('type', 'note')})",
-                 document_id=f"agentmemory-{m['id']}", tags=tags, update_mode="replace",
-                 metadata={"source": "agentmemory", "agentmemory_id": m["id"]}, retain_async=True)
-        done += 1
-    say(f"queued {done} retains (async; extraction runs on the daemon with the configured LLM)")
-    return 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -445,14 +413,13 @@ def main() -> int:
     p.add_argument("--src", required=True)
     p.add_argument("--force", action="store_true")
     p.add_argument("--target", help="bank to create (default: bank_id from config.json)")
-    sub.add_parser("migrate-agentmemory")
     p_ui = sub.add_parser("ui")
     p_ui.add_argument("action", nargs="?", default="start", choices=["start", "stop", "status"], help="UI action (default: start)")
     a = ap.parse_args()
     if a.cmd in DAEMON_CMDS:
         ensure_plugin_python()
     return {"apply": cmd_apply, "start": cmd_start, "stop": cmd_stop, "status": cmd_status, "export": cmd_export,
-            "import": cmd_import, "migrate-agentmemory": cmd_migrate_agentmemory, "ui": cmd_ui}[a.cmd](a)
+            "import": cmd_import, "ui": cmd_ui}[a.cmd](a)
 
 
 if __name__ == "__main__":

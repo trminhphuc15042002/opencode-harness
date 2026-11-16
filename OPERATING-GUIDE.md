@@ -44,7 +44,7 @@ mindmap
       Arbiter Sentinel
       human gate
     Durable knowledge
-      agentmemory
+      Hindsight
       accepted prevention
       optional OpenChamber Note
 ```
@@ -57,7 +57,7 @@ mindmap
 | Product repository | Source code, project ADR, project `AGENTS.md`, CI/test evidence | Harness-wide policy |
 | `E:\config_harmess` | Reusable rules, workflows, templates, agents, skills, harness tooling | Product source code |
 | OpenCode/OpenChamber state | Config, auth, sessions, runtime metadata | Git truth hoặc approved engineering lesson |
-| agentmemory | Session observations, recalled context, saved prevention lessons | Git, ticket, test output |
+| Hindsight | Recalled context, retained prevention lessons | Git, ticket, test output |
 | OpenChamber Notes/Plans | Evergreen human-readable map/rationale/approved cross-project knowledge | Git, ticket, test output, raw review |
 
 ```mermaid
@@ -125,7 +125,7 @@ Sau HARNESS-5, runtime chuyển sang OpenCode/OpenChamber (2026-10-20). Không t
 |---|---|
 | `E:\worktrees\<repo>\<TICKET>-<slug>` | Nơi worker thực sự thay đổi code; một ticket/PR có branch + worktree bền. |
 | `C:\Users\trmin\.config\opencode` | Config OpenCode live; `agent/` và `skills/` là junction vào repo này. |
-| `C:\Users\trmin\.agentmemory` | SQLite của agentmemory (server `:3111`, viewer `:3113`). |
+| `~/.hindsight` + `~/.pg0` | Hindsight daemon (profile `hermes`, cổng `:9177`), PostgreSQL nhúng, bank `pookchill`. |
 | `E:\backups\retired-2026-10-17\ObsidianMind` | Vault Obsidian cũ, đã ngừng dùng, chỉ để tra cứu. |
 
 ### Quy ước local metadata
@@ -145,7 +145,7 @@ Chi tiết đầy đủ: [OPENCODE-SETUP](OPENCODE-SETUP.md). Tóm tắt guardra
 | Default/primary agent | `forge` | Forge là primary agent duy nhất; mọi agent khác là subagent. |
 | Concurrency | Tuần tự mặc định, tối đa 3 subagent song song, không 2 subagent cùng vai trò trong 1 lượt | Giữ provider error rate thấp, tránh race session của OpenChamber. |
 | Quyền | `forge`, `arbiter`, `sentinel`, `cross-review`, `brainstorm*`, `context-explorer` có `edit: deny` | Reviewer/coordinator không tự sửa code. |
-| MCP | `codegraph`, `agentmemory`, `skillspector`, `miro` | Xem phần 7. |
+| MCP | `codegraph`, `hindsight`, `skillspector`, `miro` | Xem phần 7. |
 
 > Khi cần đổi config: sửa `C:\Users\trmin\.config\opencode\opencode.json` (hoặc file agent trong `E:\config_harmess\agents`), chạy `tools/sync-opencode-config.ps1`, rồi khởi động lại OpenChamber. Không đưa secret vào file harness.
 
@@ -198,7 +198,7 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 | Capability | State | Dùng để làm gì | Boundary |
 |---|---|---|---|
 | CodeGraph MCP | **RUNTIME: enabled** trong `opencode.json`. | Symbol/call graph, impact và affected-test discovery cho codebase lạ/cross-module. | Mỗi repo/worktree cần index; enabled không có nghĩa repo hiện tại đã index. |
-| agentmemory MCP | **RUNTIME: enabled**. | Recall/save lesson theo project hoặc global. | Không lưu secret, raw transcript. |
+| hindsight MCP | **RUNTIME: enabled**. | Recall/save lesson theo project hoặc global. | Không lưu secret, raw transcript. |
 | SkillSpector MCP | **RUNTIME: enabled**. | Scan skill/MCP bên thứ ba trước khi cài. | Chỉ đọc. |
 | Miro MCP | **RUNTIME: enabled** (remote). | Board/diagram khi user yêu cầu. | Thay đổi board là outward-facing, cần xác nhận. |
 | Browser Use local MCP | **RETIRED (2026-08-18)** — thay bằng OpenChamber web browser (`openchamber_web`); record tại [mcp/browser-use.md](mcp/browser-use.md). | — | Không re-activate. |
@@ -217,7 +217,7 @@ codegraph init
 
 ### Plugins
 
-- `@openchamber/opencode-claude` (provider `claude-code`) và `superpowers` khai báo trong `opencode.json`; `agentmemory-capture` nằm trong `plugins/`.
+- `@openchamber/opencode-claude` (provider `claude-code`) và `superpowers` khai báo trong `opencode.json`.
 - Không dùng plugin rewrite/nén output terminal: output gốc cần được giữ làm evidence.
 
 > Plugin/MCP là capability có privilege, không phải danh sách cần cài hết. Cài/bật/cấu hình là side effect cần human gate, source provenance và least privilege.
@@ -348,9 +348,9 @@ Một ticket chỉ sẵn sàng để **người** quyết định khi:
 
 ## 11. Learning, memory và OpenChamber Notes
 
-### agentmemory: runtime boundary
+### Hindsight: runtime boundary
 
-agentmemory tự capture mọi session OpenCode và inject context liên quan vào system prompt. Lesson phòng tránh (PM/review feedback) được lưu chủ động bằng `memory_save`. Không lưu secret, raw transcript hoặc suy đoán chưa verify. Chi tiết: [memory architecture](memory/ARCHITECTURE.md).
+Hindsight là memory dài hạn dùng chung OpenCode + Hermes (bank `pookchill`). Hermes tự recall/retain; OpenCode gọi tay `recall`/`retain` qua MCP `hindsight`. Lesson phòng tránh (PM/review feedback) được lưu chủ động bằng `retain` (tags `lesson`, `project:<repo>`). Không lưu secret, raw transcript hoặc suy đoán chưa verify. Chi tiết: [memory architecture](memory/ARCHITECTURE.md).
 
 ### Evidence-gated learning trên MAIN
 

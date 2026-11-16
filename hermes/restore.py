@@ -3,10 +3,10 @@
 
 Prerequisites you do by hand first (never automated, they are logins/secrets):
   1. Install Hermes (desktop app or installer) and run it once.
-  2. Install git, Python 3.11+, Node 24 + the MCP tools (codegraph, agentmemory, ...) at the same paths.
+  2. Install git, Python 3.11+, Node 24 + the MCP tools (codegraph, ...) at the same paths.
   3. `gh auth login`  (GitHub — both repos are private)
   4. `claude` -> log in (Claude Max; Hermes borrows this login)
-  4b. put DEEPSEEK_API_KEY=... in %LOCALAPPDATA%/hermes/.env (Hindsight memory extraction LLM)
+  4b. Hindsight extraction LLM = claude-code (reuses the `claude` login above)
   5. Clone the harness:  gh repo clone trminhphuc15042002/opencode-harness E:/config_harmess
      (OpenCode itself is NOT required: MCP definitions come from hermes/mcp-servers.json)
 
@@ -17,8 +17,7 @@ Then:
 What it does (agents, subagents, skills, memory, config, MCP):
   a. clones/pulls github.com/trminhphuc15042002/hermes-state
   b. puts back what the generator needs: superpowers + ~/.agents skill trees, MCP definitions,
-     and the agentmemory project memory (only if this machine has none, or --with-agentmemory)
-  c. runs sync_to_hermes.py -> recreates all 15 profiles (agents/subagents from agents/*.md),
+    c. runs sync_to_hermes.py -> recreates all 15 profiles (agents/subagents from agents/*.md),
      plugins, routes, per-agent MCP sets, shared skill dirs, QA-browser + kanban settings
   c2. Hindsight memory: plugin + memory.provider on every profile (via the generator), then the
      bank is imported from hermes-state/hindsight/ (only if this machine has no bank yet, or --with-hindsight)
@@ -113,9 +112,9 @@ def run_generator() -> None:
         raise RuntimeError("sync_to_hermes.py failed (see output above)")
 
 
-def restore_prereqs(with_agentmemory: bool) -> None:
-    """Things the generator itself needs (run BEFORE sync_to_hermes.py) + project memory."""
-    say("-> external skills, MCP definitions, project memory")
+def restore_prereqs() -> None:
+    """Things the generator itself needs (run BEFORE sync_to_hermes.py)."""
+    say("-> external skills, MCP definitions")
     # external skill trees (superpowers mirror + ~/.agents/skills) — only fill what is missing
     ext = STATE_REPO / "external-skills"
     for name, dst in (("superpowers", HERMES_ROOT / "forge-harness" / "superpowers-skills"),
@@ -127,34 +126,6 @@ def restore_prereqs(with_agentmemory: bool) -> None:
     snap = STATE_REPO / "mcp-servers.json"
     if snap.is_file() and not (HERE / "mcp-servers.json").exists():
         place(snap, HERE / "mcp-servers.json")
-    restore_agentmemory(with_agentmemory)
-
-
-def restore_agentmemory(force: bool) -> None:
-    """Project memory (agentmemory KV store). Restored automatically when this machine has none;
-    on a machine that already has memory only with --with-agentmemory (current data is kept as a .bak dir)."""
-    src = STATE_REPO / "agentmemory"
-    dst = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "agentmemory"
-    if not (src / "state_store.db").is_dir():
-        return
-    has_data = (dst / "state_store.db").is_dir() and any((dst / "state_store.db").iterdir())
-    if has_data and not force:
-        say("   agentmemory: this machine already has memory data — kept (use --with-agentmemory to replace)")
-        return
-    say(f"   agentmemory: restoring project memory -> {dst}")
-    if DRY:
-        return
-    cli = shutil.which("agentmemory")
-    if cli:
-        sh([cli, "stop"], check=False, timeout=60)
-    dst.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    for name in ("state_store.db", "stream_store"):
-        if (dst / name).exists():
-            shutil.move(str(dst / name), str(dst / f"{name}.bak-{stamp}"))
-        if (src / name).is_dir():
-            shutil.copytree(src / name, dst / name)
-    say("   agentmemory: restart it (open OpenCode/Hermes or run `agentmemory`) so the server loads the data")
 
 
 def restore_hindsight(force: bool) -> None:
@@ -254,8 +225,6 @@ def main() -> int:
     ap.add_argument("--skip-generator", action="store_true", help="profiles already generated")
     ap.add_argument("--with-hindsight", action="store_true",
                     help="replace this machine's existing Hindsight bank with the backup")
-    ap.add_argument("--with-agentmemory", action="store_true",
-                    help="replace this machine's existing agentmemory data with the backup (old data kept as .bak)")
     a = ap.parse_args()
     DRY = a.dry_run
     t0 = time.time()
@@ -268,7 +237,7 @@ def main() -> int:
         return 2
 
     fetch_state()
-    restore_prereqs(a.with_agentmemory)      # external skills + MCP defs the generator needs
+    restore_prereqs()      # external skills + MCP defs the generator needs
     if not a.skip_generator:
         run_generator()                      # agents/subagents/plugins/routes/MCP/skills config
     restore_profile_files()                  # memories need the profiles to exist
@@ -279,9 +248,8 @@ def main() -> int:
 
     say(f"\nDone in {int(time.time() - t0)}s. Still manual (logins/secrets never live in git):")
     say("  - the MCP binaries must exist at the same paths as on the old machine (see hermes/mcp-servers.json;")
-    say("    e.g. E:/opendesign/node24 for codegraph/agentmemory/figwright) — or edit that file and rerun the generator")
-    say("  - agentmemory (OpenCode only) server must be running (http://localhost:3111) to serve the restored memory")
-    say("  - Hindsight: DEEPSEEK_API_KEY in %LOCALAPPDATA%/hermes/.env, then `python hermes/hindsight_setup.py apply`; check with `... status`")
+    say("    e.g. E:/opendesign/node24 for codegraph/figwright) — or edit that file and rerun the generator")
+    say("  - Hindsight: `claude` must be logged in (llm_provider claude-code), then `python hermes/hindsight_setup.py apply`; check with `... status`")
     say("  - Miro: `hermes -p forge mcp login miro`; per-project tools (GitLab `glab auth login`, Huly HULY_PAT) as needed")
     say("  - codegraph indexes are per repo: Forge runs `codegraph init -y` on first use of each repo")
     say("  - open Forge INSIDE the code repo (Desktop project folder) so worktree isolation works")

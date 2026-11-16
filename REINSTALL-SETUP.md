@@ -21,7 +21,7 @@
 8. [Plugins](#8-plugins)
 9. [MCP](#9-mcp)
 10. [OpenChamber](#10-openchamber)
-11. [Memory: Agentmemory + OpenChamber](#11-memory-agentmemory--openchamber)
+11. [Memory: Hindsight + OpenChamber](#11-memory-hindsight--openchamber)
 12. [Testing — Test theo tầng](#12-testing--test-theo-tầng)
 13. [GitHub account routing](#13-github-account-routing)
 14. [Quy trình tái lập máy (từng bước)](#14-quy-trình-tái-lập-máy)
@@ -39,7 +39,7 @@ graph TD
         OCP[".opencode — skills junction + ~60 specialist agents"]
         OCB[".local/share/opencode — runtime, auth.json"]
         CHA[".config/openchamber — OpenChamber"]
-        AM[".agentmemory — SQLite memory"]
+        AM[".hindsight / .pg0 — Hindsight memory"]
         CLAUD[".claude — Claude Code config"]
         AGSK[".agents/skills — diagram-design"]
     end
@@ -47,7 +47,7 @@ graph TD
         HARNESS["E:\config_harmess — Forge Harness repo"]
     end
     subgraph LAYER3["RUNTIME SERVICES"]
-        AMS["agentmemory server :3111 / viewer :3113"]
+        AMS["Hindsight daemon :9177"]
         OCB2["OpenChamber desktop :57123"]
     end
     OC --> HARNESS
@@ -65,7 +65,7 @@ graph TD
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
-| `C:\Users\trmin\.agentmemory\` | SQLite memory (server :3111, viewer :3113) | ⚠️ data | ❌ |
+| `C:\Users\trmin\.hindsight\` + `~/.pg0` | Hindsight daemon + DB (bank: backup qua `hermes/sync_backup.py`) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
 | `C:\Users\trmin\.agents\skills\` | `diagram-design` | ✅ | ✅ |
@@ -277,18 +277,17 @@ Nguồn: `~/.config/opencode/plugins/` (5 file) + `package.json` deps.
 
 | Plugin | File | Chức năng |
 |---|---|---|
-| Agentmemory capture | `agentmemory-capture.ts` | Auto-capture mọi session → agentmemory server; inject memory context + instructions vào system prompt; `/recall` `/remember` |
 | AgentPet | `agentpet.js` (+ `plugin/agentpet.js`) | Pet/tracking (routing trigger) |
 | Claude-Mem | `claude-mem.js` | Memo/continuity (337KB, legacy) |
 | GK Hooks | `gk-hooks.js` | Hooks (gate) |
 
 `package.json` deps: `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` (github:obra/superpowers).
 
-**Agentmemory plugin chi tiết:**
-- Server: `http://localhost:3111`, viewer `http://localhost:3113`, SQLite tại `~/.agentmemory/`.
-- Tool surface: `memory_save`, `memory_recall`, `memory_smart_search`, `memory_sessions`, `memory_file_history`, `memory_lesson_save/recall`, `memory_governance_delete`, `memory_patterns`, `memory_consolidate`.
-- Routing: project knowledge scoped theo session cwd; global cho cross-project facts.
-- **PM/review feedback → lưu lesson ngay** bằng `memory_save`: content = bài học + context, concepts = 2-5 từ khóa, files, type = bug|pattern|preference; lesson phải tóm được **phòng tránh**.
+**Hindsight (MCP `hindsight`):**
+- Daemon: `http://127.0.0.1:9177`, MCP `http://127.0.0.1:9177/mcp/pookchill/`, LLM trích xuất = `claude-code` (Claude CLI login).
+- Tool surface: `recall`, `reflect`, `retain`, `sync_retain`, `list_memories`, `list_tags`, ...
+- Routing: tag `project:<repo>` cho project knowledge; không tag = global.
+- **PM/review feedback → lưu lesson ngay** bằng `retain`: tags `lesson`, `project:<repo>`, `type:<bug|pattern|preference|workflow>`; lesson phải tóm được **phòng tránh**.
 
 ---
 
@@ -319,18 +318,18 @@ Config: `C:\Users\trmin\.config\openchamber\`.
 
 ---
 
-## 11. Memory: Agentmemory + OpenChamber
+## 11. Memory: Hindsight + OpenChamber
 
 ```mermaid
 flowchart LR
-    S[Session] --> P[agentmemory-capture plugin]
-    P --> AM[Agentmemory SQLite + server :3111]
+    S[Session] --> P[hindsight MCP recall/retain]
+    P --> AM[Hindsight bank pookchill :9177]
     AM -->|inject context| SP[System prompt session sau]
-    F[PM/review feedback] --> L[memory_save lesson]
+    F[PM/review feedback] --> L[retain lesson]
     OK[Accepted knowledge] --> O[OpenChamber Notes/Plans - human layer]
 ```
 
-- **Agentmemory** = raw automatic layer (mọi session, injection tự động).
+- **Hindsight** = memory dài hạn dùng chung OpenCode + Hermes (Hermes auto-recall/retain; OpenCode gọi tay qua MCP).
 - **OpenChamber Notes/Plans** = human layer — kiến thức user cần đọc/duyệt.
 - **Obsidian + OCR (gỡ ngày 2026-10-17):** vault chuyển sang `E:\backups\retired-2026-10-17\ObsidianMind`; skill kepano, `open-code-review` và config `.opencodereview` lưu dạng zip cùng thư mục; CLI `@alibaba-group/open-code-review` đã `npm uninstall -g`. Review dùng `arbiter`/`sentinel`/`cross-review`.
 
@@ -382,7 +381,7 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 
 ## 14. Quy trình tái lập máy
 
-> **Trước khi cài lại máy:** `E:\config_harmess` là repo quan trọng nhất, remote `origin` = `https://github.com/trminhphuc15042002/opencode-harness.git` (branch `main`). Commit + push mọi thay đổi trước khi cài lại. Phần nằm ngoài repo (`~/.config/opencode`, `~/.agentmemory`, `auth.json`, `~/.ssh`...) vẫn phải backup riêng.
+> **Trước khi cài lại máy:** `E:\config_harmess` là repo quan trọng nhất, remote `origin` = `https://github.com/trminhphuc15042002/opencode-harness.git` (branch `main`). Commit + push mọi thay đổi trước khi cài lại. Phần nằm ngoài repo (`~/.config/opencode`, `~/.hindsight`, `auth.json`, `~/.ssh`...) vẫn phải backup riêng.
 
 ### Bước 1 — Backup trước khi cài lại
 ```powershell
@@ -392,23 +391,22 @@ Worker tự quyết rung theo trigger ở trên — không chạy full suite khi
 #  - C:\Users\trmin\.opencode\           (skills junctions + agents)
 #  - C:\Users\trmin\.local\share\opencode\auth.json   (OAuth/API keys)
 #  - C:\Users\trmin\.config\openchamber\
-#  - C:\Users\trmin\.agentmemory\        (data memory)
+#  - C:\Users\trmin\.hindsight\ (bank được backup bởi hermes/sync_backup.py -> hermes-state)
 #  - C:\Users\trmin\.claude\             (nếu dùng)
 #  - C:\Users\trmin\.agents\skills\
 #  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
-#  - .env của agentmemory (OPENAI_API_KEY) tại ~/.agentmemory/.env
 ```
 
 ### Bước 2 — Cài phần mềm nền
 1. Windows + Git (Git-Bash) + Node.js LTS + Python (cho tools python).
 2. `npm i -g opencode` (bản dùng với `@opencode-ai/plugin` 1.14.x).
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
-4. Agentmemory server/viewer (`http://localhost:3111` / `:3113`) — cài theo dự án agentmemory.
+4. Hindsight daemon: `python E:/config_harmess/hermes/restore.py` (import bank) hoặc `hindsight_setup.py apply`.
 5. Claude CLI đã login (`claude`) — bắt buộc: mọi agent Claude (forge, subagents, worker*, agentgit) chạy qua provider `claude-code`.
-6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho codegraph, agentmemory (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
+6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho codegraph (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
 ### Bước 3 — Phục hồi config
-1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.agents/skills`, `~/.agentmemory`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
+1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.agents/skills`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
 2. Dựng OpenCode từ repo:
 
 ```powershell
@@ -427,7 +425,7 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
 ### Bước 4 — Kiểm tra hoạt động
 1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-code/claude-sonnet-5-5[1m]` variant `medium`.
 2. Junction `agent`, `skills`, `commands`, `plugins` đã do `install-opencode.ps1` tạo. Kiểm tra `Get-Item $env:USERPROFILE\.config\opencode\agent` có `LinkType = Junction`.
-3. Test memory: `/recall test` → agentmemory :3111 phải trả context.
+3. Test memory: `/recall test` → Hindsight :9177 phải trả context.
 4. Test OpenChamber: mở project, snapshot browser panel.
 5. Test harness: `python tools/validate-harness.py`; `python -m unittest discover -s tests -v` trong `E:\config_harmess`.
 6. Test GitHub routing: `ssh -T git@github.com` theo từng alias; `gh-nexora auth status`, `gh-ntl auth status`.
@@ -452,7 +450,7 @@ Select-String -Path "$env:USERPROFILE\.config\opencode\agent\*.md" -Pattern '^mo
 
 # Runtime services
 Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3111,3113,57123
-# agentmemory: 3111 (server), 3113 (viewer); OpenChamber: 57123
+# Hindsight: 9177; OpenChamber: 57123
 
 # OpenChamber từ agent
 #  - openchamber session.list / session.status / session.messages
@@ -471,7 +469,7 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 | Agent vẫn hiện model cũ | Đọc `~/.config/opencode/agent/*.md` (không phải `E:\config_harmess\agents` nếu chưa sync) | Sync harness→live qua script; live config là runtime |
 | Agent lỗi auth/quota | Claude CLI còn login không (`claude` chạy được) | Login lại Claude CLI; lỗi provider = blocker, không fallback |
 | Skill không discover được | Skill đã nằm trong `E:\config_harmess\skills\<name>` và junction `~/.config/opencode/skills` → `E:\config_harmess\skills` còn không | Đặt skill vào đó / tạo lại junction thư mục; opencode không đọc `skills.paths` |
-| Agentmemory không inject | Server :3111 chạy? `.env` có key? | Bật agentmemory; kiểm tra plugin load |
+| Hindsight MCP không lên | Daemon :9177 chạy? (`hindsight_setup.py start`); `claude auth status` | Chạy `hindsight_setup.py start`; kiểm tra `opencode.json` mcp.hindsight |
 | OpenChamber tool lỗi "url is required" | Gọi action đúng schema, params trong `parameters` | Truyền đủ param; dùng `session.status` + `wait` khi cần kết quả |
 | Worker fail | Ghi lại provider error | Blocker sau 1 retry cùng tier; không thay model khác |
 | Repo git không remote | `git remote -v` | Thêm remote/backup để không mất config_harmess |

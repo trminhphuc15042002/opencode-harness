@@ -28,7 +28,7 @@ Khu vực phụ: `~\.agents\skills\` (`diagram-design`), `~\.local\bin\` (binary
 
 - **`default_agent`** — không khai báo trong `opencode.json` (kiểm tra 2026-10-23); chọn `forge` trong OpenChamber.
 - **`provider`** — không khai báo (openai/xai gỡ 2026-10-20). Agent Claude dùng provider `claude-code` (plugin `@openchamber/opencode-claude`, Claude CLI).
-- **`mcp`** — 5 MCP servers: codegraph, skillspector, agentmemory, figwright, miro (open-design gỡ 2026-10-17; claude-mem không còn trong `opencode.json`)
+- **`mcp`** — 5 MCP servers: codegraph, skillspector, hindsight, figwright, miro (open-design gỡ 2026-10-17; claude-mem không còn trong `opencode.json`)
 - **`agent`** — khối JSON đã xoá. Agent định nghĩa duy nhất qua `E:\config_harmess\agents\*.md` (live `~/.config/opencode/agent` là junction).
 
 | Agent | Mode | Model | Vai trò |
@@ -104,7 +104,7 @@ Thêm: `E:\config_harmess\skills\humanizer\` — Humanizer reference cho AI vi�
 3. Figwright nối vào `ux-ui` (đọc Figma; vẽ Figma chỉ khi human duyệt) và `ui-qa` (so ảnh frame Figma).
 4. `doc-writer`: `humanizer` (EN), `grammar-checker-vi` + `humanizer-vi` (VI), `diagram-design`.
 5. `ux-ui` đọc DESIGN.md brand tham chiếu từ `E:\tools\awesome-design-md`.
-6. `~/.claude/settings.json`: gỡ 5 hook `cbm-*` (codebase-memory-mcp), tắt plugin `claude-mem` (agentmemory là hệ nhớ duy nhất). Backup: `settings.json.bak-20261023`.
+6. `~/.claude/settings.json`: gỡ 5 hook `cbm-*` (codebase-memory-mcp), tắt plugin `claude-mem` (Hindsight là hệ nhớ duy nhất). Backup: `settings.json.bak-20261023`.
 7. `design`, `brand`, `banner-design`, `ui-styling`, `design-system` (`~/.opencode/skills`) đặt `disable-model-invocation: true`; chỉ chạy khi gọi tay. Khi cập nhật bộ ui-ux-pro-max phải đặt lại dòng này.
 8. `skills/ponytail` (repo git riêng): sparse-checkout loại `.openclaw/` để không nạp trùng 6 skill.
 
