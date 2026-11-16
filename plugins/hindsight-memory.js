@@ -5,7 +5,9 @@
 //   {session, agent, tools, model, initial, messages}) starts one recall from the latest user
 //   message the first time a session is seen; the hits are appended to `initial` on every call
 //   if they arrive within RECALL_WAIT_MS, otherwise the turn goes on without them (fail-open).
-// Retain: user prompt + final assistant reply of each turn are buffered and appended to one
+// Retain: each `context` call carries the whole conversation (`messages`); a turn (user message +
+//   the assistant text that followed) is queued once the NEXT user message shows up, and the
+//   latest turn is queued by the idle timer. Turns are appended to one
 //   Hindsight document per session (document_id opencode-<session>, update_mode append, async).
 //   Flushed when RETAIN_BATCH turns are pending, after RETAIN_IDLE_MS of silence, or on
 //   compaction/delete — so one extraction LLM call covers several turns. Subagent sessions are
@@ -36,7 +38,7 @@ function st(sid) {
   let s = sessions.get(sid);
   if (!s) {
     s = { child: false, injected: false, recall: null, firstPrompt: "", lastPrompt: "",
-          texts: new Map(), pending: [], timer: null };
+          texts: new Map(), pending: [], timer: null, turns: new Map(), order: [], queued: new Set() };
     sessions.set(sid, s);
   }
   return s;
@@ -101,57 +103,85 @@ async function flush(sid) {
     }],
   }, 15000);
   log("retained", turns.length, "turn(s) for", sid);
+  void shapeLog("retained", {}, { turns: turns.length, sid, chars: content.length });
 }
 
-function queueTurn(sid, assistantText) {
+function queueTurn(sid, userText, assistantText) {
   const s = st(sid);
-  if (!RETAIN || s.child || !s.lastPrompt) return;
-  const user = clip(s.lastPrompt, 1500);
+  if (!RETAIN || s.child) return;
+  const user = clip(userText, 1500);
   const assistant = clip(assistantText, 2500);
-  s.lastPrompt = "";
   if (user.length < 15 && assistant.length < 200) return; // "ok", "thanks" turns carry nothing
   s.pending.push({ user, assistant });
-  if (s.pending.length >= RETAIN_BATCH) { void flush(sid); return; }
+  if (s.pending.length >= RETAIN_BATCH) { void flush(sid); }
+}
+
+function armIdle(sid) {
+  const s = st(sid);
   if (s.timer) clearTimeout(s.timer);
-  s.timer = setTimeout(() => { void flush(sid); }, RETAIN_IDLE_MS);
+  s.timer = setTimeout(() => { closeLatest(sid); void flush(sid); }, RETAIN_IDLE_MS);
   if (s.timer.unref) s.timer.unref();
+}
+
+// queue the latest (still open) turn, with whatever assistant text has been seen so far
+function closeLatest(sid) {
+  const s = st(sid);
+  const id = s.order[s.order.length - 1];
+  if (!id || s.queued.has(id)) return;
+  const tr = s.turns.get(id);
+  s.queued.add(id);
+  if (tr) queueTurn(sid, tr.user, tr.assistant);
+}
+
+// walk the conversation: a user message opens a turn, assistant text after it fills it
+function trackTurns(sid, messages) {
+  const s = st(sid);
+  let cur = null;
+  for (const m of Array.isArray(messages) ? messages : []) {
+    const role = m && (m.role || (m.info && m.info.role));
+    if (role === "user") {
+      const text = textOf(m).trim();
+      const id = (m && (m.id || (m.info && m.info.id))) || `u${s.order.length}`;
+      if (!text) { cur = null; continue; }
+      if (!s.turns.has(id)) { s.turns.set(id, { user: text, assistant: "" }); s.order.push(id); }
+      cur = s.turns.get(id);
+      cur.id = id;
+    } else if (role === "assistant" && cur) {
+      const text = textOf(m).trim();
+      if (text) cur.assistant = text; // the last assistant text of the turn wins
+    }
+  }
+  // every turn except the newest is finished: queue it exactly once
+  for (let i = 0; i < s.order.length - 1; i++) {
+    const id = s.order[i];
+    if (s.queued.has(id)) continue;
+    s.queued.add(id);
+    const tr = s.turns.get(id);
+    if (tr) queueTurn(sid, tr.user, tr.assistant);
+  }
+  armIdle(sid);
 }
 
 function propsOf(e) { return (e && (e.properties || e.data)) || {}; }
 
+const seenTypes = new Set();
 async function handleEvent(event) {
   const type = (event && event.type) || "";
+  if (seenTypes.size < 12 && !seenTypes.has(type)) { seenTypes.add(type); void shapeLog("event:" + type, event); }
   const p = propsOf(event);
   if (type === "session.created" || type === "session.updated") {
     const info = p.info || {};
     if (info.id && info.parentID) st(info.id).child = true;
     return;
   }
-  if (type === "message.part.updated") {
-    const part = p.part;
-    if (part && part.type === "text" && part.sessionID && part.messageID && !part.synthetic) {
-      st(part.sessionID).texts.set(part.messageID, part.text || "");
-    }
-    return;
-  }
-  if (type === "message.updated") {
-    const info = p.info;
-    if (!info || info.role !== "assistant" || !info.sessionID) return;
-    if (!(info.time && info.time.completed) || info.finish === "tool-calls") return;
-    const s = st(info.sessionID);
-    const text = s.texts.get(info.id);
-    s.texts.clear();
-    if (text) queueTurn(info.sessionID, text);
-    return;
-  }
   if (type === "session.compacted") {
     const sid = p.sessionID || (p.info && p.info.id);
-    if (sid) await flush(sid);
+    if (sid) { closeLatest(sid); await flush(sid); }
     return;
   }
   if (type === "session.deleted") {
     const sid = p.sessionID || (p.info && p.info.id);
-    if (sid) { await flush(sid); sessions.delete(sid); }
+    if (sid) { closeLatest(sid); await flush(sid); sessions.delete(sid); }
   }
 }
 
@@ -180,7 +210,7 @@ function sidOfContext(ev) {
 
 let shapeLogged = 0; // first few calls only
 async function shapeLog(label, ev, extra) {
-  if (shapeLogged >= 8) return;
+  if (shapeLogged >= 30) return;
   shapeLogged++;
   try {
     const fs = await import("node:fs");
@@ -218,6 +248,7 @@ async function onContext(ev) {
   if (s.child) return;
   const user = lastUserText(ev.messages);
   if (user) s.lastPrompt = user;
+  try { trackTurns(sid, ev.messages); } catch (e) { log("track", e && e.message); }
   if (!s.firstPrompt && user) { s.firstPrompt = user; startRecall(s, user); }
   const recalled = await awaitRecall(s);
   if (recalled !== null && recalled !== "") s.recalled = recalled;
@@ -229,7 +260,7 @@ async function onContext(ev) {
 
 async function onCompaction(ev) {
   const sid = sidOfContext(ev);
-  if (sid) await flush(sid);
+  if (sid) { closeLatest(sid); await flush(sid); }
 }
 
 export default {
@@ -260,6 +291,6 @@ export default {
       await reg("compaction", onCompaction);
     }
 
-    return () => { for (const sid of sessions.keys()) void flush(sid); };
+    return () => { for (const sid of sessions.keys()) { closeLatest(sid); void flush(sid); } };
   },
 };
