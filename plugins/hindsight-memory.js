@@ -1,9 +1,10 @@
 // hindsight-memory — OpenCode V2 plugin: automatic recall + batched retain against the local
 // Hindsight daemon (bank shared with Hermes). Replaces the retired agentmemory capture plugin.
 //
-// Recall: the first user prompt of a session (and every compaction) starts one recall in the
-//   background; the system prompt gets the hits if they arrive within RECALL_WAIT_MS, otherwise
-//   the turn goes on without them (fail-open, never blocks a turn for long).
+// Recall: the `context` session hook (the only hook that sees the system prompt: payload is
+//   {session, agent, tools, model, initial, messages}) starts one recall from the latest user
+//   message the first time a session is seen; the hits are appended to `initial` on every call
+//   if they arrive within RECALL_WAIT_MS, otherwise the turn goes on without them (fail-open).
 // Retain: user prompt + final assistant reply of each turn are buffered and appended to one
 //   Hindsight document per session (document_id opencode-<session>, update_mode append, async).
 //   Flushed when RETAIN_BATCH turns are pending, after RETAIN_IDLE_MS of silence, or on
@@ -154,11 +155,74 @@ async function handleEvent(event) {
   }
 }
 
-function promptText(event) {
-  const parts = (event && (event.parts || (event.message && event.message.parts))) || [];
-  let t = parts.filter((x) => x && x.type === "text" && !x.synthetic && !x.ignored).map((x) => x.text || "").join("\n");
-  if (!t && typeof (event && event.prompt) === "string") t = event.prompt;
-  return t.trim();
+function textOf(m) {
+  if (!m) return "";
+  if (typeof m === "string") return m;
+  if (typeof m.text === "string") return m.text;
+  if (typeof m.content === "string") return m.content;
+  const parts = Array.isArray(m.parts) ? m.parts : Array.isArray(m.content) ? m.content : [];
+  return parts.filter((x) => x && typeof x.text === "string" && !x.synthetic && !x.ignored).map((x) => x.text).join("\n");
+}
+
+function lastUserText(messages) {
+  if (!Array.isArray(messages)) return "";
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const role = m && (m.role || (m.info && m.info.role) || m.type);
+    if (role === "user") { const t = textOf(m).trim(); if (t) return t; }
+  }
+  return "";
+}
+
+function sidOfContext(ev) {
+  return (ev && ev.session && (ev.session.id || ev.session.sessionID)) || (ev && (ev.sessionID || ev.sessionId)) || "";
+}
+
+let shapeLogged = 0;
+async function shapeLog(label, ev) {
+  if (shapeLogged >= 4) return;
+  shapeLogged++;
+  try {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const dir = path.join(os.homedir(), ".hindsight");
+    const info = {
+      t: new Date().toISOString(), label, keys: Object.keys(ev || {}),
+      initialType: typeof (ev && ev.initial), messages: Array.isArray(ev && ev.messages) ? ev.messages.length : null,
+      firstMsgKeys: ev && Array.isArray(ev.messages) && ev.messages[0] ? Object.keys(ev.messages[0]) : null,
+      sid: sidOfContext(ev),
+    };
+    fs.appendFileSync(path.join(dir, "opencode-plugin.log"), JSON.stringify(info) + "\n");
+  } catch (_) {}
+}
+
+function inject(ev, text) {
+  if (typeof ev.initial === "string") { ev.initial = ev.initial ? `${ev.initial}\n\n${text}` : text; return true; }
+  if (Array.isArray(ev.system)) { ev.system.push({ type: "text", text }); return true; }
+  return false;
+}
+
+async function onContext(ev) {
+  void shapeLog("context", ev);
+  const sid = sidOfContext(ev);
+  if (!sid) return;
+  const s = st(sid);
+  if (s.child === false && ev.session && (ev.session.parentID || ev.session.parentId)) s.child = true;
+  if (s.child) return;
+  const user = lastUserText(ev.messages);
+  if (user) s.lastPrompt = user;
+  if (!s.firstPrompt && user) { s.firstPrompt = user; startRecall(s, user); }
+  const recalled = await awaitRecall(s);
+  if (recalled !== null && recalled !== "") s.recalled = recalled;
+  const out = [MEMORY_INSTRUCTIONS];
+  if (s.recalled) out.push(s.recalled);
+  inject(ev, out.join("\n\n"));
+}
+
+async function onCompaction(ev) {
+  const sid = sidOfContext(ev);
+  if (sid) await flush(sid);
 }
 
 export default {
@@ -167,54 +231,25 @@ export default {
     const dir = (ctx && ctx.location && ((ctx.location.project && ctx.location.project.directory) || ctx.location.directory)) || process.cwd();
     project = String(dir).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
 
-    if (ctx && ctx.event && ctx.event.subscribe) {
-      void (async () => {
-        try {
-          for await (const ev of ctx.event.subscribe({ signal: new AbortController().signal })) {
-            try { await handleEvent(ev); } catch (e) { log("event", e && e.message); }
-          }
-        } catch (_) {}
-      })();
-    }
+    try {
+      if (ctx && ctx.event && ctx.event.subscribe) {
+        void (async () => {
+          try {
+            for await (const ev of ctx.event.subscribe({ signal: new AbortController().signal })) {
+              try { await handleEvent(ev); } catch (e) { log("event", e && e.message); }
+            }
+          } catch (_) {}
+        })();
+      }
+    } catch (e) { log("subscribe", e && e.message); }
 
+    const reg = async (name, fn) => {
+      try { await ctx.session.hook(name, async (ev) => { try { await fn(ev); } catch (e) { log(name, e && e.message); } }); }
+      catch (e) { log("hook", name, e && e.message); }
+    };
     if (ctx && ctx.session && ctx.session.hook) {
-      await ctx.session.hook("prompt", async (event) => {
-        try {
-          const sid = event && (event.sessionID || event.sessionId);
-          if (!sid) return;
-          const s = st(sid);
-          const text = promptText(event);
-          if (!text) return;
-          s.lastPrompt = text;
-          if (!s.firstPrompt) { s.firstPrompt = text; if (!s.child) startRecall(s, text); }
-        } catch (_) {}
-      });
-      await ctx.session.hook("context", async (event) => {
-        try {
-          const sid = event && (event.sessionID || event.sessionId);
-          const sys = event && event.system;
-          if (!sid || !Array.isArray(sys)) return;
-          const s = st(sid);
-          if (s.child) return;
-          if (!s.injected) { sys.push({ type: "text", text: MEMORY_INSTRUCTIONS }); s.injected = true; }
-          const recalled = await awaitRecall(s);
-          if (recalled) sys.push({ type: "text", text: recalled });
-        } catch (_) {}
-      });
-      await ctx.session.hook("compaction", async (event) => {
-        try {
-          const sid = event && (event.sessionID || event.sessionId);
-          if (!sid) return;
-          const s = st(sid);
-          await flush(sid);
-          if (s.child || !s.firstPrompt) return;
-          startRecall(s, s.firstPrompt);
-          const recalled = await awaitRecall(s);
-          if (!recalled) return;
-          if (Array.isArray(event.context)) event.context.push(recalled);
-          else if (Array.isArray(event.system)) event.system.push({ type: "text", text: recalled });
-        } catch (_) {}
-      });
+      await reg("context", onContext);
+      await reg("compaction", onCompaction);
     }
 
     return () => { for (const sid of sessions.keys()) void flush(sid); };
