@@ -57,7 +57,7 @@ async function call(path, body, timeoutMs) {
 
 function startRecall(s, query) {
   s.waited = false;
-  const q = `${project ? `[project ${project}] ` : ""}${query}`.slice(0, 1000);
+  const q = String(query).slice(0, 1000);
   s.recall = call("/memories/recall", { query: q, budget: "low", max_tokens: RECALL_MAX_TOKENS }, 60000)
     .then((r) => {
       const items = (r && Array.isArray(r.results) ? r.results : []).map((x) => x && x.text).filter(Boolean);
@@ -178,9 +178,9 @@ function sidOfContext(ev) {
   return (ev && ev.session && (ev.session.id || ev.session.sessionID)) || (ev && (ev.sessionID || ev.sessionId)) || "";
 }
 
-let shapeLogged = 0;
-async function shapeLog(label, ev) {
-  if (shapeLogged >= 4) return;
+let shapeLogged = 0; // first few calls only
+async function shapeLog(label, ev, extra) {
+  if (shapeLogged >= 8) return;
   shapeLogged++;
   try {
     const fs = await import("node:fs");
@@ -192,15 +192,21 @@ async function shapeLog(label, ev) {
       initialType: typeof (ev && ev.initial), messages: Array.isArray(ev && ev.messages) ? ev.messages.length : null,
       firstMsgKeys: ev && Array.isArray(ev.messages) && ev.messages[0] ? Object.keys(ev.messages[0]) : null,
       sid: sidOfContext(ev),
+      systemLen: Array.isArray(ev && ev.system) ? ev.system.length : null,
+      systemFirstType: Array.isArray(ev && ev.system) && ev.system.length ? typeof ev.system[0] : null,
+      ...(extra || {}),
     };
     fs.appendFileSync(path.join(dir, "opencode-plugin.log"), JSON.stringify(info) + "\n");
   } catch (_) {}
 }
 
 function inject(ev, text) {
-  if (typeof ev.initial === "string") { ev.initial = ev.initial ? `${ev.initial}\n\n${text}` : text; return true; }
-  if (Array.isArray(ev.system)) { ev.system.push({ type: "text", text }); return true; }
-  return false;
+  if (Array.isArray(ev.system)) {
+    ev.system.push(ev.system.length && typeof ev.system[0] === "string" ? text : { type: "text", text });
+    return "system";
+  }
+  if (typeof ev.initial === "string") { ev.initial = ev.initial ? `${ev.initial}\n\n${text}` : text; return "initial"; }
+  return "";
 }
 
 async function onContext(ev) {
@@ -217,7 +223,8 @@ async function onContext(ev) {
   if (recalled !== null && recalled !== "") s.recalled = recalled;
   const out = [MEMORY_INSTRUCTIONS];
   if (s.recalled) out.push(s.recalled);
-  inject(ev, out.join("\n\n"));
+  const where = inject(ev, out.join("\n\n"));
+  void shapeLog("injected", ev, { where, recalledChars: (s.recalled || "").length });
 }
 
 async function onCompaction(ev) {
@@ -230,6 +237,7 @@ export default {
   async setup(ctx) {
     const dir = (ctx && ctx.location && ((ctx.location.project && ctx.location.project.directory) || ctx.location.directory)) || process.cwd();
     project = String(dir).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+    if (/^(session|ses)[-_]/i.test(project)) project = ""; // OpenChamber scratch chat dir, not a project
 
     try {
       if (ctx && ctx.event && ctx.event.subscribe) {
