@@ -4,7 +4,7 @@ User là **Phúc**. Mọi agent (forge và mọi subagent) gọi user là "anh P
 
 # Hindsight Memory Context
 
-Hindsight (local daemon `http://127.0.0.1:9177`, bank `pookchill`) is the single long-term memory shared by OpenCode/OpenChamber and Hermes. It is exposed to OpenCode as the `hindsight` MCP server (tools `recall`, `reflect`, `retain`, `sync_retain`, ...). There is no auto-capture plugin in OpenCode: recall and retain explicitly. Config source: `E:\config_harmess\hermes\hindsight\config.json`.
+Hindsight (local daemon `http://127.0.0.1:9177`, bank `pookchill`) is the single long-term memory shared by OpenCode/OpenChamber and Hermes. It is exposed to OpenCode as the `hindsight` MCP server (tools `recall`, `reflect`, `retain`, `sync_retain`, ...). Plugin `plugins/hindsight-memory.js` auto-recalls at session start (injected into the system prompt, fail-open after ~8s) and auto-retains conversation turns in batches; call `recall` yourself for anything else and `retain` only for prevention lessons. Config source: `E:\config_harmess\hermes\hindsight\config.json`.
 
 **Routing rule (project vs global):**
 - **Project knowledge** (this repo's architecture, conventions, decisions, bugs): `retain` with `tags: ["project:<repo-name>", ...]` and recall with the same tag filter. Use `/recall` and `/remember`.
