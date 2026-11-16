@@ -4,7 +4,7 @@
 
 | Layer | State | Automation | Source of truth |
 |---|---|---|---|
-| Hindsight | Active | Hermes: auto-recall/retain; OpenCode: explicit `recall`/`retain` via `hindsight` MCP (no capture plugin) | Local daemon `:9177`, bank `pookchill` (`~/.hindsight`, `~/.pg0`) |
+| Hindsight | Active | Hermes: auto-recall/retain; OpenCode: `plugins/hindsight-memory.js` auto-recall at session start + batched auto-retain; explicit `recall`/`retain` via `hindsight` MCP | Local daemon `:9177`, bank `pookchill` (`~/.hindsight`, `~/.pg0`) |
 | Legacy Forge Memory System | Not running | None | Historical export only |
 | Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
 | OpenChamber Notes/Plans | Active, written by hand | None | Human-readable cross-project knowledge (ObsidianMind retired 2026-10-17) |
