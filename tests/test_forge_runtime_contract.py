@@ -233,6 +233,15 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(needle, adapter)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
+    def test_worker_preamble_and_workdir_references(self):
+        self.assertTrue((ROOT / "templates" / "worker-preamble.md").is_file())
+        preamble = read("templates/worker-preamble.md")
+        for needle in ("show-toplevel", "workdir", "guard:"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, preamble)
+        self.assertIn("worker-preamble", read("hermes/adapter-forge.md"))
+        self.assertIn("workdir", read("hermes/overrides/_worker.md"))
+
     def test_forge_fullstack_skill_byte_ceiling(self):
         skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"
         size = len(skill.read_text(encoding="utf-8").encode("utf-8"))

@@ -28,6 +28,7 @@ Attach the matching `output_schema` to every `arbiter`, `plan-review`, `cross-re
 - Workers commit on their branch; the task result carries `worktree: {path, branch, commits, dirty}`. `commits: 0` + `dirty: false` = no work (pruned). `dirty: true` = unfinished → send back to the worker.
 - Give `arbiter` / `cross-review` / `sentinel` the **branch name and baseline SHA**; they review `git diff <baseline>..<branch>` (their own worktree does not contain the worker's commits).
 - After `approve`, merge the worker branch into the ticket branch yourself with `git merge --ff-only <branch>` (a normal merge only with human OK) — it goes through the shell approval prompt. Then `git worktree remove` + `git branch -d` the subagent branch.
+- Before dispatching worker/ui-qa/arbiter: load `worker-dispatch` and paste `E:/config_harmess/templates/worker-preamble.md` at the top of the brief.
 - Read-only roles get a worktree too; it is pruned automatically when they finish.
 
 ## Kanban (durable, for big or long work)

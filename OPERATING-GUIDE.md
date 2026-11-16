@@ -125,7 +125,7 @@ Sau HARNESS-5, runtime chuyển sang OpenCode/OpenChamber (2026-10-20). Không t
 |---|---|
 | `E:\worktrees\<repo>\<TICKET>-<slug>` | Nơi worker thực sự thay đổi code; một ticket/PR có branch + worktree bền. |
 | `C:\Users\trmin\.config\opencode` | Config OpenCode live; `agent/` và `skills/` là junction vào repo này. |
-| `~/.hindsight` + `~/.pg0` | Hindsight daemon (profile `hermes`, cổng `:9177`), PostgreSQL nhúng, bank `pookchill`. |
+| `~/.hindsight` + `~/.pg0` | Hindsight daemon (cổng `:9177`), PostgreSQL nhúng, bank `pookchill`. |
 | `E:\backups\retired-2026-10-17\ObsidianMind` | Vault Obsidian cũ, đã ngừng dùng, chỉ để tra cứu. |
 
 ### Quy ước local metadata
@@ -350,7 +350,7 @@ Một ticket chỉ sẵn sàng để **người** quyết định khi:
 
 ### Hindsight: runtime boundary
 
-Hindsight là memory dài hạn dùng chung OpenCode + Hermes (bank `pookchill`). Hermes tự recall/retain; OpenCode gọi tay `recall`/`retain` qua MCP `hindsight`. Lesson phòng tránh (PM/review feedback) được lưu chủ động bằng `retain` (tags `lesson`, `project:<repo>`). Không lưu secret, raw transcript hoặc suy đoán chưa verify. Chi tiết: [memory architecture](memory/ARCHITECTURE.md).
+Hindsight là memory dài hạn (bank `pookchill`); OpenCode gọi `recall`/`retain` qua MCP `hindsight`. Lesson phòng tránh (PM/review feedback) được lưu chủ động bằng `retain` (tags `lesson`, `project:<repo>`). Không lưu secret, raw transcript hoặc suy đoán chưa verify. Chi tiết: [memory architecture](memory/ARCHITECTURE.md).
 
 ### Evidence-gated learning trên MAIN
 

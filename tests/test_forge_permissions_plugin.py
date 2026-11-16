@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1811,6 +1812,845 @@ class DiffScanCliTests(unittest.TestCase):
         self.assertIn(f"core.attributesFile={os.devnull}", self.guard_module._git_prefix())
 
 
+FENCE_WRITERS = (
+    "git merge --ff-only feature/x", "git reset --keep HEAD~1", "git reset --hard HEAD", "git add src/a.py",
+    "git commit -m ok", "git commit --amend --no-edit", "git checkout feature/x", "git switch -c feature/y",
+    "git restore src/a.py", "git stash push -m wip", "git rebase main", "git clean -fd", "git cherry-pick abc123",
+    "git revert HEAD", "git am patch.mbox", "git apply fix.patch", "git pull --ff-only",
+    "git push origin feature/x", "git push -u origin HEAD", "git push --force-with-lease origin feature/x",
+    "git commit -m 'fix git reset docs'", "git commit -m 'drop git branch -D x'", "git stash", "git stash save wip",
+    "git stash apply", "git branch newb", "git tag v1", "git rebase --update-refs main",
+    "git init", "git clone https://example.com/x.git y",
+    "git st", "git frobnicate --now",
+)
+FENCE_READONLY_AT_BASE = (
+    "git status", "git status --porcelain", "git diff", "git diff --stat HEAD~1", "git log --oneline -5",
+    "git show HEAD", "git rev-parse --show-toplevel", "git rev-list --count HEAD",
+    "git merge-base main feature/w1", "git ls-files", "git ls-tree HEAD", "git cat-file -p HEAD",
+    "git blame f.txt", "git grep needle", "git describe --always", "git shortlog -sn", "git reflog show",
+    "git reflog", "git branch -v", "git branch -vv", "git branch -a", "git branch -r",
+    "git branch --list 'feature/*'", "git branch --show-current", "git branch --contains @SHA",
+    "git branch --merged main", "git worktree list", "git stash list", "git stash show -p",
+    "git config --get user.name", "git config --list", "git config -l", "git remote -v", "git remote",
+    "git fetch origin", "git fetch", "git fetch --all", "git fetch origin main", "git fetch --depth 1 origin main",
+    "git fetch https://example.com/x.git", "git fetch git@github.com:x/y.git",
+    "git -C @B log", "git --no-pager log -3", "git log 2>&1 | tail -5", "git diff --stat; git log -1",
+    "git status\ngit log -1", "git --git-dir @B/.git log", "git --version", "git",
+)
+FENCE_ANYWHERE = (
+    "git reflog expire --expire=now --all", "git reflog delete HEAD@{1}", "git branch -f main HEAD~1",
+    "git branch -D feature/x", "git branch -d feature/x", "git branch -m old new", "git branch -M old new",
+    "git branch -fd x", "git branch --force x", "git branch --delete x", "git branch --move a b",
+    "git branch -vD x", "git update-ref refs/heads/main HEAD~1", "git update-ref -d refs/heads/x",
+    "git symbolic-ref HEAD refs/heads/other", "git tag -d v1",
+    "git worktree add ../x -b new", "git worktree add -b new @B/.worktrees/n",
+    "git worktree add -B new @B/.worktrees/n", "git worktree add @B/.worktrees/n main",
+    "git worktree add -f @B/.worktrees/n", "git worktree add --detach --lock @B/.worktrees/n @SHA",
+    "git worktree add --detach --force @B/.worktrees/n @SHA", "git worktree add --detach @OUT/n @SHA",
+    "git worktree add --detach @B/../escape @SHA", "git worktree add --detach @B/.worktrees @SHA",
+    "git worktree add --detach", "git worktree remove @W", "git worktree remove --force @W", "git worktree prune",
+    "git worktree move @W @B/.worktrees/w9", "git gc", "git gc --prune=now", "git prune",
+    "git push . HEAD:main", "git push . feature/x", "git push ../other main", "git push @OUT main",
+    "git push --repo=. origin x", "git push file:///x main",
+    "git fetch origin main:main", "git fetch origin +refs/heads/*:refs/remotes/origin/*",
+    "git fetch --update-head-ok origin", "git fetch -u origin", "git fetch .", "git fetch ../other",
+    "git fetch @OUT main", "git fetch file:///x", "git pull origin a:b",
+    "git checkout --ignore-other-worktrees main", "git switch --ignore-other-worktrees main",
+    "git checkout --ignore-other main", "git stash drop", "git stash drop stash@{0}", "git stash pop",
+    "git stash clear", "git config user.name x", "git config --global alias.x '!git reset'",
+    "git config --unset user.name", "git config alias.x status", "git config --add remote.o.url x",
+    "git -c alias.up='!git update-ref -d refs/heads/x' up", "git --super-prefix x status",
+    "git branch -u origin/main", "git remote add up https://example.com/x.git",
+)
+FENCE_WORKTREE_ADD_OK = (
+    "git worktree add --detach @B/.worktrees/arb @SHA", "git worktree add -q --detach @B/.worktrees/arb2 @SHA",
+    "git worktree add --detach .worktrees/arb3 @SHA", "git worktree add --detach @W/.worktrees/arb4 @SHA",
+)
+FENCE_BYPASS_AT_BASE = (
+    "echo hi\ngit merge x", "echo hi ; \\\ngit merge x", "cat <<EOF\nhello\nEOF\ngit merge x",
+    "cat <<'EOF' >/dev/null\nDon't\nEOF\ngit reset --hard", "bash <<EOF\ngit reset --hard\nEOF",
+    "bash -c 'git merge x'", "sh -lc \"git merge x\"", "eval \"git merge x\"", "env -S 'git merge x'",
+    "sudo -u nobody git merge x", "timeout 5 git merge x", "nice -n 5 git merge x", "command git merge x",
+    "git.exe merge x", "GIT.EXE merge x", "/usr/bin/git merge x", "\"C:/Program Files/Git/bin/git.exe\" merge x",
+    "g''it merge x", "g\\it merge x", "$(git merge x)", "echo `git merge x`", "git -C `pwd` merge x",
+    "bash -c \"bash -c 'git merge x'\"", "bash -c \"bash -c \\\"bash -c 'git merge x'\\\"\"",
+    "git status && git merge x", "git status; git reset --hard", "git merge x 2>&1", "git merge x | tail -3",
+    "env FOO=1 git merge x", "git -c core.pager=cat merge x", "echo x | xargs git merge",
+    "find . -name x -exec git reset --hard \\;", "echo a" + chr(13) + "\ngit merge x", "(git merge x)", "{ git merge x; }",
+)
+FENCE_BYPASS_AT_WORKTREE_OK = (
+    "echo hi\ngit commit -m x", "cat <<EOF\nhello\nEOF\ngit commit -m x", "bash -c 'git commit -m x'",
+    "sudo -u nobody git commit -m x", "timeout 5 git commit -m x", "git.exe commit -m x",
+    "git commit -m \"$(cat <<'EOF'\nfix: it's done\nEOF\n)\"", "git add a.py && git commit -m x 2>&1 | tail -3",
+    "git status && git merge --ff-only x", "git -c user.name=a commit -m x", "git merge x 2>&1 | tail -3",
+    "env GIT_AUTHOR_NAME=a git commit -m x", "cd src && git status", "cd src && npm test", "npm test",
+    "git commit -m 'fix cd script'", "git diff | head -5", "ls -la",
+)
+FENCE_EXEC_ALWAYS = (
+    "git grep -O'git reset --hard' x", "git grep --open-files-in-pager='git reset --hard' x", "git grep -n -O x",
+    "git grep -nOsh x", "git -c alias.x='!y' status", "git -c include.path=x status",
+    "git -c includeIf.gitdir:/.path=x status", "git -c core.worktree=x status", "GIT_CONFIG_COUNT=1 git log",
+    "GIT_CONFIG_PARAMETERS=x git log", "bash -c \"git -c alias.x=y status\"",
+)
+FENCE_BASE_CONFIG_OK = (
+    "git -c color.ui=always diff", "git -c user.name=x log", "git -c core.quotepath=false status",
+    "git -c advice.detachedHead=false log", "git config -f .gitmodules submodule.x.url", "GIT_EDITOR=true git log",
+    "git -c commit.gpgsign=false log", "git -c merge.conflictstyle=diff3 diff", "git -c rebase.autoStash=true log",
+    "git -c core.autocrlf=false status", "git -c core.safecrlf=false status", "git -c i18n.logOutputEncoding=utf-8 log",
+    "git -c log.showSignature=false log", "git -c diff.algorithm=patience diff", "git -c diff.renames=copies diff",
+    "git -c diff.colorMoved=zebra diff", "git --config-env=user.name=NAME log", "LC_ALL=C git log", "LANG=C git status",
+    "NO_COLOR=1 git diff", "GIT_TERMINAL_PROMPT=0 git fetch origin", "GIT_PAGER=cat git log",
+    "GIT_AUTHOR_NAME=a git log", "GIT_COMMITTER_EMAIL=a@b git log", "GIT_SEQUENCE_EDITOR=true git log",
+    "GIT_EDITOR=: git log", "GIT_EDITOR=cat git log", "GIT_EDITOR=false git log", "git -c color.ui=always -c user.name=x log",
+)
+FENCE_REGRESSION_AT_WORKTREE = (
+    "GIT_SEQUENCE_EDITOR=\"sed -i s/pick/squash/\" git rebase -i HEAD~3",
+    "GIT_SSH_COMMAND=\"ssh -i ~/.ssh/k\" git push origin w", "PAGER=less git log",
+    "git -c core.sshCommand=\"ssh -i k\" push origin w", "git -c core.pager=cat log", "git -c pager.diff=false diff",
+    "git -c credential.helper= push origin w", "git -c gpg.format=ssh commit -m x",
+    "git -c core.editor=true rebase --continue", "GIT_EDITOR=true git rebase --continue",
+)
+FENCE_REMOTE_OK_ANYWHERE = (
+    "git fetch origin", "git fetch --prune origin", "git ls-remote origin", "git ls-remote --heads origin",
+    "git fetch --depth 1 origin main", "git fetch origin main",
+)
+FENCE_REMOTE_OK_AT_WORKTREE = (
+    "git push origin w", "git push -u origin HEAD", "git pull --ff-only", "git push origin HEAD:refs/heads/x",
+    "git push --force-with-lease origin w", "git clone https://example.com/x.git y",
+)
+FENCE_STDIN_SHELL_OK_AT_WORKTREE = (
+    "bash scripts/check.sh abc", "git status && bash scripts/check.sh abc", "bash -c 'git commit -m x'",
+    "bash -lc 'git status'", "sh ./build.sh --git", "git checkout bash", "git log --grep sh",
+    "echo hi | bash", "fish -c 'git commit -m x'",
+)
+FENCE_REFLOG_BLOCKED = (
+    "git reflog drop", "git reflog drop --all", "git reflog HEAD", "git reflog refs/heads/main", "git reflog foo",
+    "git reflog expire --all", "git reflog delete HEAD@{1}", "git reflog expire --expire=now --all",
+)
+FENCE_REFLOG_OK = (
+    "git reflog", "git reflog show", "git reflog show -n 3", "git reflog exists refs/heads/main", "git reflog list",
+    "git reflog -n 5", "git reflog show --all",
+)
+FENCE_REWRITE_ANYWHERE = (
+    "git filter-branch --all", "git filter-branch -f --tree-filter 'rm x' HEAD", "git fast-import --force",
+    "git fast-import --force < dump", "git maintenance run", "git maintenance start", "git maintenance stop",
+    "git maintenance register", "git maintenance unregister", "git maintenance run --task=gc",
+)
+FENCE_CONFIG_FILE_READS = (
+    "git config -f .gitmodules submodule.x.url", "git config --file .gitmodules --get submodule.x.url",
+    "git config --file=.gitmodules submodule.x.url", "git config -f .gitmodules --list",
+    "git config --file .gitmodules submodule.x.path", "git config -f .gitmodules get submodule.x.url",
+    "git config -f.gitmodules submodule.x.url",
+)
+FENCE_CONFIG_FILE_WRITES = (
+    "git config -f .gitmodules submodule.x.url http://x", "git config --file .git/config core.fsmonitor x",
+    "git config -f x --add a b", "git config --file=.git/config a b", "git config -f x --unset a",
+    "git config -f.git/config a b",
+)
+FENCE_EXEC_CONFIG_OK = (
+    "git -c user.name=a log", "git -c color.ui=always diff", "git -c core.quotepath=false status",
+    "git -c diff.renames=true diff", "git -c core.autocrlf=false status", "git --config-env=user.name=NAME log",
+)
+FENCE_ENV_EXPORTS = (
+    "export GIT_DIR=@B/.git", "export GIT_WORK_TREE=@B", "GIT_DIR=@B/.git", "GIT_WORK_TREE=@B; git status",
+    "declare -x GIT_DIR=@B/.git", "typeset -x GIT_DIR=x", "env GIT_DIR=@B/.git", "export GIT_COMMON_DIR=@B/.git",
+    "export GIT_INDEX_FILE=x", "export GIT_CONFIG_COUNT=1", "export GIT_CONFIG_KEY_0=diff.external",
+    "GIT_CONFIG_PARAMETERS=x git log", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external "
+    "GIT_CONFIG_VALUE_0='git reset --hard;:' git diff HEAD", "set -a; GIT_DIR=@B/.git", "set -o allexport; git status",
+    "set -ea; git status", "export GIT_DIR", "readonly GIT_DIR=@B/.git", "export GIT_DIR=@B/.git GIT_WORK_TREE=@B",
+    "bash -c 'export GIT_DIR=@B/.git'", "export GIT_DIR=@B/.git\ngit status", "git status; export GIT_WORK_TREE=@B",
+    "GIT_DIR=@B/.git; git log", "FOO=1 GIT_DIR=@B/.git",
+)
+FENCE_ENV_OK = (
+    "unset GIT_DIR", "unset GIT_WORK_TREE GIT_DIR", "env -u GIT_DIR git log", "GIT_DIR=@B/.git git log -1",
+    "env GIT_DIR=@B/.git git log -1", "GIT_PAGER=cat git log", "PAGER=cat git log", "git rev-parse --git-dir",
+    "echo export GIT_DIR=x", "export GIT_AUTHOR_NAME=a", "GIT_AUTHOR_NAME=a git log", "git var GIT_DIR",
+    "GIT_EDITOR=true git log", "set -e; git status", "set -euo pipefail; git status",
+)
+FENCE_READONLY_EXTRA = (
+    "git for-each-ref", "git for-each-ref --format='%(refname)' refs/heads", "git show-ref", "git show-ref --heads",
+    "git ls-remote origin", "git ls-remote --heads origin", "git cherry main", "git range-diff a...b",
+    "git name-rev HEAD", "git check-ignore -v x", "git check-attr -a x", "git var GIT_AUTHOR_IDENT", "git version",
+    "git help log", "git count-objects -v", "git verify-commit HEAD", "git whatchanged -3", "git show-branch",
+    "git tag", "git tag -l", "git tag --list 'v*'", "git tag --contains HEAD", "git tag --points-at HEAD", "git tag -n",
+    "git tag -n5 -l", "git tag -l --sort=-creatordate", "git remote show origin", "git remote show -n origin",
+    "git symbolic-ref HEAD", "git symbolic-ref -q HEAD", "git symbolic-ref --short HEAD", "git config user.name",
+    "git config --global user.name", "git config get user.name", "git config list", "git config --get-all x",
+    "git config --type=bool core.bare", "git notes list", "git notes", "git notes show HEAD", "git replace -l",
+    "git replace --list", "git remote -v", "git remote get-url origin", "git branch -vv", "git branch -a",
+)
+FENCE_TAG_WRITES = ("git tag v1", "git tag -a v1 -m x", "git tag -s v1", "git tag v1 HEAD", "git tag -m x v1")
+FENCE_SHARED_WRITES = (
+    "git remote add up https://example.com/x.git", "git remote remove up", "git remote rm up", "git remote rename a b",
+    "git remote set-url origin x", "git remote set-url --add origin x", "git remote set-head origin main",
+    "git remote set-branches origin main", "git remote prune origin", "git branch -u origin/main",
+    "git branch --set-upstream-to=origin/main", "git branch --set-upstream-to origin/main",
+    "git branch --unset-upstream", "git branch --edit-description", "git branch -vu origin/main",
+    "git tag -f v1", "git tag --force v1", "git tag -fa v1 -m x", "git notes add -m x", "git notes append -m x",
+    "git notes remove HEAD", "git notes edit", "git notes prune", "git notes merge x", "git notes copy a b",
+    "git replace a b", "git replace -d a", "git replace --graft a b", "git replace -f a b", "git replace -l -d a",
+    "git symbolic-ref -d HEAD", "git symbolic-ref -m r HEAD refs/heads/x", "git symbolic-ref",
+    "git symbolic-ref HEAD refs/heads/x", "git symbolic-ref --short HEAD refs/heads/x", "git config -e",
+    "git config --edit", "git config --add x y", "git config --unset x", "git config --replace-all a b",
+    "git config --rename-section a b", "git config --remove-section a", "git config user.name x",
+    "git config get user.name x", "git config --unset-all x", "git config --list --edit", "git config get",
+    "git tag -d v1",
+)
+FENCE_TEXT_ARGS = (
+    "grep -rn git README.md", "grep -n git README.md", "grep -rn git src", "grep git docs/", "rg git", "rg -n git src",
+    "egrep git x", "fgrep git x", "ag git", "echo git", "echo git reset --hard", "printf 'git %s' x", "printf git",
+    "cat git.txt", "ls git", "wc -l git", "head git", "tail git", "env FOO=1 grep -rn git .", "sudo grep -rn git .",
+    "time grep git x", "nohup cat git.txt", "command grep git x", "exec cat git", "! grep -q git README",
+    "/usr/bin/grep -rn git .", "grep -rn eval git src", "echo bash -c 'git reset --hard'", "grep -c git x | wc -l",
+)
+FENCE_TEXT_ARGS_BLOCKED = (
+    "echo x | git reset", "grep x; git reset", "cat f && git merge", "echo $(git reset)", "echo `git reset`",
+    "find . -exec git reset --hard {} \\;", "find . -name x -exec git reset --hard \\;", "xargs git reset",
+    "echo x | xargs git reset", "sh -c 'echo x; git reset'", "grep x | xargs git merge", "rg --pre git x .",
+    "env grep x ; git reset", "echo hi && git merge x", "cat git.txt | git apply", "sudo -u root git reset",
+    "sed -n p git reset", "awk 1 git reset", "python git reset", "ssh host git reset", "env git reset", "grep x\ngit reset",
+    "sudo git reset", "time git reset", "nohup git reset", "command git reset", "exec git reset", "! git reset",
+)
+
+
+class BaseFenceTests(unittest.TestCase):
+    VERDICT = {None: "allow", "base-checkout": "block", "rerun": "block", "no-workdir": "nowd"}
+
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("git") is None:
+            raise unittest.SkipTest("git executable not found: the base-checkout fence fixture needs a real "
+                                    "repository with a linked worktree")
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        base = root / "base"
+        base.mkdir()
+        cls.B = base.as_posix()
+        _git(cls.B, "init", "-q")
+        _git(cls.B, "config", "user.name", "t")
+        _git(cls.B, "config", "user.email", "t@example.com")
+        _git(cls.B, "config", "commit.gpgsign", "false")
+        (base / "f.txt").write_text("x\n", encoding="utf-8")
+        _git(cls.B, "add", "f.txt")
+        _git(cls.B, "commit", "-q", "-m", "init")
+        cls.SHA = _git(cls.B, "rev-parse", "HEAD")
+        _git(cls.B, "worktree", "add", "-q", ".worktrees/w1", "-b", "feature/w1")
+        cls.W = (base / ".worktrees" / "w1").as_posix()
+        cls.BSUB = (base / "sub").as_posix()
+        cls.WSUB = (Path(cls.W) / "src").as_posix()
+        cls.OUT = (root / "plain").as_posix()
+        cls.LOST = (base / ".worktrees" / "lost").as_posix()
+        for path in (cls.BSUB, cls.WSUB, cls.OUT, cls.LOST):
+            os.makedirs(path)
+
+    def setUp(self):
+        self.guard = _load("forge_guard_fence_under_test", PLUGIN_DIR / "guard.py")
+        self.where = {"B": self.B, "W": self.W, "BSUB": self.BSUB, "WSUB": self.WSUB, "OUT": self.OUT,
+                      "LOST": self.LOST, "REL": "."}
+
+    def sub(self, text):
+        for key, value in (("@WSUB", self.WSUB), ("@BSUB", self.BSUB), ("@LOST", self.LOST), ("@OUT", self.OUT),
+                           ("@SHA", self.SHA), ("@B", self.B), ("@W", self.W)):
+            text = text.replace(key, value)
+        return text
+
+    def fence(self, command, where="W", cwd=None, tool="terminal", args=None):
+        call = dict(args or {})
+        call.setdefault("command", self.sub(command))
+        if where is not None:
+            call["workdir"] = self.where.get(where, where)
+        session = self.where.get(cwd) if cwd else None
+        return self.guard.check_base_fence(tool, call, "t1", resolver=lambda p, t: str(Path(self.B) / p),
+                                           root_fn=lambda t: session)
+
+    def verdict(self, command, where="W", cwd=None):
+        hit = self.fence(command, where, cwd)
+        return self.VERDICT[hit[0] if hit else None]
+
+    def rows(self, table):
+        for command, where, expected in table:
+            with self.subTest(command=command, where=where):
+                self.assertEqual(self.verdict(command, where), expected)
+
+    def test_constants_and_base_detection(self):
+        self.assertEqual(self.guard.BASE_FENCE_NO_WORKDIR, "no-workdir")
+        self.assertEqual(self.guard.BASE_FENCE_BLOCKED, "base-checkout")
+        for path, expected in ((self.B, True), (self.BSUB, True), (self.W, False), (self.WSUB, False),
+                               (self.OUT, False), (self.LOST, True)):
+            with self.subTest(path=path):
+                self.assertIs(self.guard.is_base_checkout(path), expected)
+        self.assertIs(self.guard.is_base_checkout(""), False)
+        self.assertIs(self.guard.is_base_checkout(None), False)
+
+    @staticmethod
+    def _gitbash(path, prefix="/"):
+        p = Path(path).as_posix()
+        return prefix + p[0].lower() + p[2:]
+
+    def test_git_bash_style_workdir_is_normalised(self):
+        if os.name != "nt":
+            self.skipTest("Git Bash drive paths (/c/...) only exist on Windows")
+        for label, workdir, commands, expected in (
+            ("B", self._gitbash(self.B), ("git merge x", "git reset --hard"), "block"),
+            ("BSUB", self._gitbash(self.BSUB), ("git merge x", "git reset --hard"), "block"),
+            ("B cygdrive", self._gitbash(self.B, "/cygdrive/"), ("git merge x", "git reset --hard"), "block"),
+            ("W", self._gitbash(self.W), ("git merge x",), "allow"),
+        ):
+            for command in commands:
+                with self.subTest(where=label, command=command):
+                    self.assertEqual(self.verdict(command, workdir), expected)
+        self.assertEqual(self.verdict("git merge x", None), "nowd")
+
+    def test_writers_allowed_in_secondary_worktree(self):
+        self.rows([(c, "W", "allow") for c in FENCE_WRITERS] + [(c, "WSUB", "allow") for c in FENCE_WRITERS[:4]])
+
+    def test_writers_blocked_in_base_checkout(self):
+        self.rows([(c, "B", "block") for c in FENCE_WRITERS] + [(c, "BSUB", "block") for c in FENCE_WRITERS[:4]])
+
+    def test_readonly_commands_allowed_in_base_checkout(self):
+        self.rows([(c, "B", "allow") for c in FENCE_READONLY_AT_BASE] + [(c, "W", "allow") for c in FENCE_READONLY_AT_BASE])
+
+    def test_readonly_commands_need_no_workdir(self):
+        self.rows([(c, None, "allow") for c in FENCE_READONLY_AT_BASE])
+        for cwd in ("B", "W"):
+            with self.subTest(cwd=cwd):
+                self.assertEqual(self.verdict("git status", None, cwd=cwd), "allow")
+
+    def test_ref_and_history_commands_blocked_everywhere(self):
+        self.rows([(c, "B", "block") for c in FENCE_ANYWHERE] + [(c, "W", "block") for c in FENCE_ANYWHERE])
+
+    def test_detached_worktree_under_dot_worktrees_is_allowed(self):
+        self.rows([(c, "B", "allow") for c in FENCE_WORKTREE_ADD_OK] + [(c, "W", "allow") for c in FENCE_WORKTREE_ADD_OK])
+
+    def test_dash_c_chain(self):
+        self.rows([
+            ("git -C @B reset --hard", "W", "block"), ("git -C @W reset --hard", "B", "allow"),
+            ("git -C @B log -1", "W", "allow"), ("git -C ../.. reset --hard", "W", "block"),
+            ("git -C .. -C .. reset --hard", "W", "block"), ("git -C @W -C @B reset --hard", "W", "block"),
+            ("git -C @B -C .worktrees/w1 reset --hard", "B", "allow"),
+            ("git -C $X reset --hard", "W", "block"), ("git -C \"$(pwd)/..\" reset --hard", "W", "block"),
+            ("git -C `pwd` reset --hard", "W", "block"), ("git -C ~ reset --hard", "W", "block"),
+            ("git -C '*' reset --hard", "W", "block"), ("git -C . reset --hard", "B", "block"),
+            ("git -C @WSUB reset --hard", "B", "allow"), ("git -C @OUT merge x", "B", "allow"),
+        ])
+
+    def test_dash_c_msys_drive_path(self):
+        if os.name != "nt":
+            self.skipTest("MSYS drive paths (/c/...) only exist on Windows")
+        drive, rest = self.B[0].lower(), self.B[2:]
+        self.assertEqual(self.verdict(f"git -C /{drive}{rest} reset --hard", "W"), "block")
+        self.assertEqual(self.verdict(f"git -C /{drive}{rest}/.worktrees/w1 reset --hard", "B"), "allow")
+
+    def test_git_dir_work_tree_and_env_redirects(self):
+        self.rows([
+            ("GIT_DIR=@B/.git git reset --hard", "W", "block"), ("GIT_DIR=@B/.git git log -1", "W", "allow"),
+            ("GIT_WORK_TREE=@B git reset --hard", "W", "block"), ("GIT_COMMON_DIR=@B/.git git commit -m x", "W", "block"),
+            ("GIT_INDEX_FILE=x git add a", "W", "block"), ("export GIT_WORK_TREE=@B\ngit reset --hard", "W", "block"),
+            ("export GIT_DIR=@B/.git; git merge x", "W", "block"), ("env GIT_DIR=@B/.git git merge x", "W", "block"),
+            ("env -C @B git reset --hard", "W", "block"), ("env --chdir=@B git reset --hard", "W", "block"),
+            ("git --git-dir=@B/.git reset --hard", "W", "block"), ("git --work-tree=@B reset --hard", "W", "block"),
+            ("git --git-dir @B/.git log", "W", "allow"), ("GIT_CONFIG_COUNT=1 git merge x", "W", "block"),
+            ("git -c core.worktree=@B reset --hard", "W", "block"), ("git -c user.name=a commit -m x", "W", "allow"),
+            ("git -c user.name=a commit -m x", "B", "block"),
+        ])
+
+    def test_cd_with_mutating_git_is_blocked(self):
+        self.rows([
+            ("cd @B && git merge x", "W", "block"), ("cd @B; git reset --hard", "W", "block"),
+            ("pushd @B && git reset --hard", "W", "block"), ("popd; git commit -m x", "W", "block"),
+            ("cd .. && git commit -m x", "W", "block"), ("{ cd @B; git merge x; }", "W", "block"),
+            ("if true; then cd @B; fi; git reset --hard", "W", "block"), ("bash -c 'cd @B && git merge x'", "W", "block"),
+            ("cd src && git status", "W", "allow"), ("cd src && npm test", "W", "allow"),
+            ("git commit -m 'fix cd script'", "W", "allow"),
+        ])
+
+    def test_shell_wrappers_and_obfuscation_blocked_in_base(self):
+        self.rows([(c, "B", "block") for c in FENCE_BYPASS_AT_BASE])
+
+    def test_shell_wrappers_do_not_overblock_in_worktree(self):
+        self.rows([(c, "W", "allow") for c in FENCE_BYPASS_AT_WORKTREE_OK])
+
+    def test_wrapped_anywhere_commands_blocked_in_worktree(self):
+        self.rows([
+            ("bash -c 'git branch -D x'", "W", "block"), ("sudo git update-ref -d refs/heads/x", "W", "block"),
+            ("echo hi\ngit gc", "W", "block"), ("eval \"git push . HEAD:x\"", "W", "block"),
+            ("git commit -m 'x' && git stash drop", "W", "block"), ("env -S 'git stash pop'", "W", "block"),
+        ])
+
+    def test_missing_workdir_and_unknown_cwd(self):
+        for cwd in ("B", "W", None):
+            with self.subTest(cwd=cwd):
+                for command in ("git merge x", "git reset --hard", "git commit -m x", "git checkout -b x"):
+                    hit = self.fence(command, None, cwd=cwd)
+                    self.assertEqual(hit[0], "no-workdir", command)
+                self.assertIsNone(self.fence("git status", None, cwd=cwd))
+                self.assertIsNone(self.fence("git log -1 | tail -2", None, cwd=cwd))
+                self.assertIsNone(self.fence("ls -la", None, cwd=cwd))
+                self.assertIsNone(self.fence("npm test", None, cwd=cwd))
+                self.assertIsNone(self.fence("cd src && npm test", None, cwd=cwd))
+
+    def test_unresolvable_explicit_workdir_asks_for_a_new_workdir(self):
+        hit = self.guard.check_base_fence("terminal", {"command": "git merge x", "workdir": "rel"}, "t",
+                                          resolver=lambda p, t: None, root_fn=lambda t: self.B)
+        self.assertEqual(hit[0], "no-workdir")
+        self.assertIsNone(self.guard.check_base_fence("terminal", {"command": "git status", "workdir": "rel"}, "t",
+                                                      resolver=lambda p, t: None, root_fn=lambda t: self.B))
+
+    def test_workdir_locations(self):
+        self.rows([
+            ("git reset --hard", "REL", "block"), ("git reset --hard", "BSUB", "block"),
+            ("git reset --hard", "WSUB", "allow"), ("git reset --hard", "LOST", "block"),
+            ("git status", "LOST", "allow"), ("git init", "OUT", "allow"), ("git merge x", "OUT", "allow"),
+            ("git clone https://example.com/x.git y", "OUT", "allow"),
+        ])
+
+    def test_worktree_that_lost_its_git_file_is_treated_as_base(self):
+        gone = Path(self.B) / ".worktrees" / "gone"
+        gone.mkdir()
+        self.addCleanup(shutil.rmtree, str(gone), True)
+        self.assertEqual(self.verdict("git reset --hard", gone.as_posix()), "block")
+
+    def test_two_messages_are_distinct_kinds(self):
+        no_wd = self.fence("git merge x", None, cwd="W")
+        located = self.fence("git merge x", "B")
+        self.assertEqual((no_wd[0], located[0]), ("no-workdir", "base-checkout"))
+        self.assertNotEqual(no_wd[1], located[1])
+        self.assertIn("git merge", located[1])
+
+    def test_process_input_is_fenced_without_a_workdir(self):
+        for tool in ("process_manage", "process"):
+            for cwd in ("B", "W"):
+                with self.subTest(tool=tool, cwd=cwd):
+                    hit = self.fence("", None, cwd=cwd, tool=tool,
+                                     args={"action": "submit", "session_id": "p", "data": "git reset --hard"})
+                    self.assertEqual(hit[0], "base-checkout")
+                    for data in ("git status", "ls", "npm test", ""):
+                        self.assertIsNone(self.fence("", None, cwd=cwd, tool=tool,
+                                                     args={"action": "submit", "session_id": "p", "data": data}))
+                    self.assertIsNone(self.fence("", None, cwd=cwd, tool=tool,
+                                                 args={"action": "poll", "session_id": "p", "data": "git reset --hard"}))
+
+    def test_out_of_scope_tools_and_malformed_args(self):
+        self.assertIsNone(self.guard.check_base_fence("write_file", {"path": "x", "content": "git reset --hard"}, "t"))
+        self.assertIsNone(self.guard.check_base_fence("execute_code", {"code": "git reset"}, "t"))
+        self.assertIsNone(self.guard.check_base_fence("terminal", None, "t"))
+        self.assertIsNone(self.guard.check_base_fence("terminal", {"command": None}, "t"))
+        self.assertIsNone(self.guard.check_base_fence("terminal", {"command": 5}, "t"))
+        self.assertIsNone(self.guard.check_base_fence("terminal", {}, "t"))
+
+    def test_commands_without_git_never_touch_the_filesystem(self):
+        boom = mock.Mock(side_effect=AssertionError("touched"))
+        with mock.patch.object(self.guard, "find_repo_root", boom), \
+                mock.patch.object(self.guard, "_split_segments", boom):
+            for command in ("ls -la", "npm test", "cd x && make", "echo hi\nrm -rf build"):
+                with self.subTest(command=command):
+                    self.assertIsNone(self.fence(command, "B"))
+        with mock.patch.object(self.guard, "find_repo_root", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.fence("git merge x", "B")
+
+    def test_unreadable_git_text_fails_closed(self):
+        self.assertEqual(self.verdict("bash -c \"bash -c \\\"bash -c 'git status'\\\"\"", "W"), "block")
+        self.assertEqual(self.verdict("bash -c", "W"), "allow")
+
+    def grid(self, commands, expected, wheres):
+        for command in commands:
+            for where in wheres:
+                with self.subTest(command=command, where=where):
+                    self.assertEqual(self.verdict(command, where), expected)
+
+    def test_f1_always_blocked_config_and_env_in_every_directory(self):
+        self.grid(FENCE_EXEC_ALWAYS, "block", ("B", "W", None))
+
+    def test_rev2_harmless_config_and_env_allowed_at_base(self):
+        self.grid(FENCE_BASE_CONFIG_OK, "allow", ("B", "W", None))
+
+    def test_rev2_worktree_regressions_stay_allowed(self):
+        self.grid(FENCE_REGRESSION_AT_WORKTREE, "allow", ("W",))
+
+    def test_process_input_with_harmless_git_stays_allowed(self):
+        for data, expected in (("git -c color.ui=always log", None), ("git log", None)):
+            with self.subTest(data=data):
+                hit = self.fence("", None, cwd="W", tool="process_manage",
+                                 args={"action": "submit", "session_id": "p", "data": data})
+                self.assertEqual(hit[0] if hit else None, expected)
+
+    def test_r1_ordinary_remote_commands_still_work(self):
+        self.grid(FENCE_REMOTE_OK_ANYWHERE, "allow", ("B", "W", None))
+        self.grid(FENCE_REMOTE_OK_AT_WORKTREE, "allow", ("W",))
+
+    def test_r2_shells_with_a_script_or_command_text_are_not_stdin_shells(self):
+        self.grid(FENCE_STDIN_SHELL_OK_AT_WORKTREE, "allow", ("W",))
+        self.assertEqual(self.verdict("fish -c 'git commit -m x'", "B"), "block")
+        self.assertEqual(self.verdict("ash -c 'git reset --hard'", "B"), "block")
+
+    def test_shell_dash_c_at_base_is_a_blocked_kind_not_a_rerun(self):
+        self.assertEqual(self.fence("bash -c 'git reset --hard'", "B")[0], "base-checkout")
+
+    def test_r3_reflog_only_reads_are_allowed(self):
+        self.grid(FENCE_REFLOG_BLOCKED, "block", ("B", "W", None))
+        self.grid(FENCE_REFLOG_OK, "allow", ("B", "W", None))
+
+    def test_r4_history_rewriting_commands_blocked_everywhere(self):
+        self.grid(FENCE_REWRITE_ANYWHERE, "block", ("B", "W", None))
+        self.assertEqual(self.verdict("git rebase --update-refs main", "W"), "allow")
+        self.assertEqual(self.verdict("git fast-import", "W"), "allow")
+
+    def test_g1_lowercase_git_env_exports_are_blocked(self):
+        for data in ("export git_dir=@B/.git", "export Git_Work_Tree=@B", "git_dir=@B/.git", "export git_index_file=x"):
+            with self.subTest(data=data):
+                hit = self.fence("", None, tool="process_manage",
+                                 args={"action": "submit", "session_id": "p", "data": self.sub(data)})
+                self.assertEqual(hit[0], "base-checkout")
+                self.assertEqual(self.verdict(data, "W"), "block")
+
+    def test_rev2_standalone_export_check_never_touches_the_filesystem_for_other_commands(self):
+        boom = mock.Mock(side_effect=AssertionError("touched"))
+        with mock.patch.object(self.guard, "find_repo_root", boom), \
+                mock.patch.object(self.guard, "_split_segments", boom):
+            for command in ("ls -la", "export FOO=bar", "unset PAGER", "echo hi"):
+                with self.subTest(command=command):
+                    self.assertIsNone(self.fence(command, "B"))
+
+    def test_rev2_rg_with_pre_is_not_a_pure_read(self):
+        self.assertTrue(self.guard._fence_pure_read(["rg", "git"]))
+        self.assertFalse(self.guard._fence_pure_read(["rg", "--pre", "x", "git"]))
+        self.assertFalse(self.guard._fence_pure_read(["rg", "--hostname-bin=x", "git"]))
+        self.assertTrue(self.guard._fence_pure_read(["grep", "git"]))
+        self.assertEqual(self.verdict("rg git", "B"), "allow")
+        self.assertEqual(self.verdict("rg --pre git reset x", "B"), "block")
+        self.assertEqual(self.verdict("rg --pre git reset x", "W"), "allow")
+
+    def test_rev2_config_file_reads_allowed_writes_blocked(self):
+        self.grid(FENCE_CONFIG_FILE_READS, "allow", ("B", "W", None))
+        self.grid(FENCE_CONFIG_FILE_WRITES, "block", ("B", "W", None))
+
+    def test_rev2_rerun_kind_for_cd_env_chdir_git_dir_and_dash_c_variables(self):
+        for command, where in (
+                ("cd @B && git merge x", "W"), ("pushd @B && git reset --hard", "W"), ("cd .. && git commit -m x", "W"),
+                ("env -C @B git reset --hard", "W"), ("env --chdir=@B git reset --hard", "W"),
+                ("GIT_DIR=@B/.git git reset --hard", "W"), ("GIT_WORK_TREE=@B git reset --hard", "W"),
+                ("GIT_INDEX_FILE=x git add a", "W"), ("git -C $X reset --hard", "W"), ("git -C `pwd` merge x", "W"),
+                ("git -C ~ reset --hard", "W"), ("git --git-dir=@B/.git reset --hard", "W"),
+                ("git --work-tree=@B reset --hard", "W"), ("bash -c 'cd @B && git merge x'", "W"),
+                ("{ cd @B; git merge x; }", "W"), ("cd @B && git merge x", None), ("GIT_DIR=x git reset --hard", None)):
+            with self.subTest(command=command, where=where):
+                hit = self.fence(command, where)
+                self.assertIsNotNone(hit)
+                self.assertEqual(hit[0], "rerun")
+        self.assertEqual(self.guard.BASE_FENCE_RERUN, "rerun")
+
+    def test_g1_git_env_names_are_matched_case_insensitively(self):
+        for command in ("git_dir=@B/.git git commit -m x", "Git_Work_Tree=@B git reset --hard",
+                        "git_common_dir=@B/.git git commit -m x", "git_index_file=x git add a",
+                        "Git_Dir=../../.git git commit -m x", "env git_dir=@B/.git git merge x"):
+            for where in ("W", None):
+                with self.subTest(command=command, where=where):
+                    hit = self.fence(command, where)
+                    self.assertIsNotNone(hit)
+                    self.assertEqual(hit[0], "rerun")
+        for command in ("git_dir=x git status", "Git_Work_Tree=@B git log -1", "git_dir=x git diff"):
+            for where in ("B", "W", None):
+                with self.subTest(command=command, where=where):
+                    self.assertIsNone(self.fence(command, where))
+
+    def test_rev2_blocked_kind_only_for_base_destinations_and_block_everywhere_commands(self):
+        for command, where in (
+                ("git -C @B reset --hard", "W"), ("git reset --hard", "B"), ("git merge x", "B"),
+                ("git -C . reset --hard", "B"), ("git branch -D x", "W"), ("git reflog expire --all", "W"),
+                ("export GIT_DIR=@B/.git", "W"), ("git -c core.worktree=x log", "W"), ("git grep -O x", "B"),
+                ("git filter-branch --all", "W")):
+            with self.subTest(command=command, where=where):
+                hit = self.fence(command, where)
+                self.assertIsNotNone(hit)
+                self.assertEqual(hit[0], "base-checkout")
+        self.assertEqual(self.fence("git merge x", None, cwd="W")[0], "no-workdir")
+
+    def test_rev2_input_limits_fail_closed_before_parsing(self):
+        boom = mock.Mock(side_effect=AssertionError("parsed"))
+        edge = "git status # " + "x" * (64 * 1024 - len("git status # "))
+        self.assertEqual(len(edge), 64 * 1024)
+        self.assertEqual(self.verdict(edge, "W"), "allow")
+        with mock.patch.object(self.guard, "_split_segments", boom):
+            for command in (edge + "x", "git status # " + "x" * 70000):
+                for where in ("B", "W", None):
+                    with self.subTest(length=len(command), where=where):
+                        hit = self.fence(command, where)
+                        self.assertIsNotNone(hit)
+                        self.assertEqual(hit[0], "rerun")
+                        self.assertIn("chia nhỏ", hit[1])
+        self.assertEqual(self.verdict("git log " + "(" * 3000, "W"), "allow")
+        with mock.patch.object(self.guard, "_split_segments", boom):
+            self.assertIsNone(self.fence("ls " + "x" * 70000, "B"))
+            self.assertIsNone(self.fence("echo " + "(" * 3000, "B"))
+
+    def test_f1_harmless_config_overrides_still_allowed(self):
+        self.grid(FENCE_EXEC_CONFIG_OK, "allow", ("B", "W", None))
+        self.assertEqual(self.verdict("git -c user.name=a commit -m x", "W"), "allow")
+
+    def test_f2_git_env_exports_blocked_without_any_mutating_git(self):
+        self.grid(FENCE_ENV_EXPORTS, "block", ("B", "W", None))
+
+    def test_f2_git_env_exports_blocked_for_process_input(self):
+        for data in ("export GIT_DIR=@B/.git", "export GIT_WORK_TREE=@B", "GIT_CONFIG_COUNT=1 git log"):
+            with self.subTest(data=data):
+                hit = self.fence("", None, tool="process_manage",
+                                 args={"action": "submit", "session_id": "p", "data": self.sub(data)})
+                self.assertIsNotNone(hit)
+                self.assertEqual(hit[0], "base-checkout")
+
+    def test_f2_unset_and_inline_read_only_env_stay_allowed(self):
+        self.grid(FENCE_ENV_OK, "allow", ("B", "W", None))
+        self.assertEqual(self.verdict("GIT_EDITOR=true git commit -m x", "W"), "allow")
+        self.assertEqual(self.verdict("GIT_SEQUENCE_EDITOR=: git rebase main", "W"), "allow")
+        self.assertEqual(self.verdict("GIT_AUTHOR_NAME=a git commit -m x", "W"), "allow")
+
+    def test_f2_exported_git_dir_cannot_survive_into_a_later_reset(self):
+        self.assertEqual(self.verdict("export GIT_DIR=@B/.git", "W"), "block")
+        self.assertEqual(self.verdict("export GIT_WORK_TREE=@B", "W"), "block")
+        self.assertEqual(self.verdict("git reset --hard", "W"), "allow")
+
+    def test_f3_more_read_only_commands_allowed(self):
+        self.grid(FENCE_READONLY_EXTRA, "allow", ("B", "W", None))
+
+    def test_f3_tag_creation_is_a_write(self):
+        self.grid(FENCE_TAG_WRITES, "block", ("B",))
+        self.grid(FENCE_TAG_WRITES, "allow", ("W",))
+
+    def test_f6_shared_ref_and_config_writes_blocked_everywhere(self):
+        self.grid(FENCE_SHARED_WRITES, "block", ("B", "W", None))
+
+    def test_f6_update_refs_rebase_is_not_blocked(self):
+        self.assertEqual(self.verdict("git rebase --update-refs main", "W"), "allow")
+        self.assertEqual(self.verdict("git rebase --update-refs main", "B"), "block")
+
+    def test_f4_git_as_a_plain_argument_of_read_only_tools_is_data(self):
+        self.grid(FENCE_TEXT_ARGS, "allow", ("B", "W", None))
+
+    def test_f4_real_git_commands_in_other_segments_still_blocked(self):
+        self.grid(FENCE_TEXT_ARGS_BLOCKED, "block", ("B",))
+        for command in ("echo x | git reset", "grep x; git reset", "xargs git reset", "$(git reset)"):
+            with self.subTest(command=command):
+                self.assertEqual(self.verdict(command, None), "nowd")
+
+    def test_f5_link_to_secondary_worktree_cannot_reach_base_with_dash_c(self):
+        link = os.path.join(self._tmp.name, "linkw")
+        try:
+            if os.name == "nt":
+                proc = subprocess.run(["cmd.exe", "/c", "mklink", "/J", link, os.path.normpath(self.W)],
+                                      capture_output=True)
+                if proc.returncode != 0:
+                    self.skipTest("cannot create a directory junction here: " + proc.stderr.decode("utf-8", "replace"))
+            else:
+                os.symlink(self.W, link, target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"cannot create a link to the secondary worktree here: {exc}")
+
+        def drop():
+            try:
+                os.unlink(link)
+            except OSError:
+                os.rmdir(link)
+
+        self.addCleanup(drop)
+        self.assertTrue(os.path.samefile(link, self.W))
+        for command in ("git -C ../.. reset --hard", "git -C .. -C .. reset --hard", "git -C ../../ merge x",
+                        "git -C ../.. -C .worktrees/w1 -C ../.. reset --hard"):
+            with self.subTest(command=command):
+                self.assertEqual(self.verdict(command, link), "block")
+        self.assertEqual(self.verdict("git reset --hard", link), "allow")
+        self.assertEqual(self.verdict("git -C src reset --hard", link), "allow")
+        self.assertEqual(self.verdict("git -C . merge x", link), "allow")
+
+
+class BaseFenceWiringTests(PluginCase):
+    WRITE_TOOLS = ("write_file", "patch", "terminal", "process", "execute_code")
+
+    def setUp(self):
+        super().setUp()
+        self.B = _make_repo(self.base, "basecheckout").replace(chr(92), "/")
+        self.W = _make_repo(self.base, "wt", worktree_style=True).replace(chr(92), "/")
+        self.plain = str(self.base / "plain").replace(chr(92), "/")
+        os.makedirs(self.plain)
+        self.guard = self.plugin._load_guard()
+        self.session = None
+        patcher = mock.patch.object(self.guard, "_default_root_fn", lambda t: self.session)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def policy(self, **extra):
+        data = {"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True, "base_fence": True}
+        data.update(extra)
+        self.write_policy(data)
+
+    def term(self, command, workdir=None):
+        args = {"command": command}
+        if workdir:
+            args["workdir"] = workdir
+        return self.call("terminal", args)
+
+    def test_base_checkout_blocked_with_location_message(self):
+        self.policy()
+        res = self.term("git merge --ff-only feature/x", self.B)
+        self.assertBlocked(res, "[forge-permissions] worker-x: base-checkout fence:",
+                           "Không thử cách vòng; trả blocker bắt đầu bằng guard: cho Forge")
+        self.assertNotIn("chạy lại đúng lệnh", res["message"])
+
+    def test_secondary_worktree_commands_pass_the_guard_too(self):
+        self.policy()
+        for command in ("git merge --ff-only feature/x", "git reset --hard HEAD", "git commit -m ok",
+                        "git add src/a.py", "git checkout -b feature/y", "git status"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.term(command, self.W))
+
+    def test_rerun_message_differs_from_the_other_two(self):
+        self.policy()
+        self.session = self.W
+        rerun = self.term("cd " + self.B + " && git merge x", self.W)
+        self.assertBlocked(rerun, "[forge-permissions] worker-x: base-checkout fence: chạy lại với workdir=",
+                           "chạy git đứng riêng")
+        self.assertNotIn("guard:", rerun["message"])
+        self.assertNotIn("chạy lại đúng lệnh", rerun["message"])
+        missing = self.term("git merge x")
+        located = self.term("git merge x", self.B)
+        self.assertEqual(len({rerun["message"], missing["message"], located["message"]}), 3)
+        for command in ("env -C " + self.B + " git reset --hard", "GIT_DIR=" + self.B + "/.git git reset --hard",
+                        "git -C $X merge x", "git status # " + "x" * 70000):
+            with self.subTest(command=command):
+                self.assertBlocked(self.term(command, self.W), "chạy lại với workdir=")
+
+    def test_blocked_kind_uses_the_blocked_message(self):
+        self.policy()
+        for command, where in (("git merge x", self.B), ("git reflog drop", self.W), ("git grep -O x", self.W)):
+            with self.subTest(command=command):
+                res = self.term(command, where)
+                self.assertBlocked(res, "base-checkout fence:", "trả blocker bắt đầu bằng guard: cho Forge")
+                self.assertNotIn("chạy lại với workdir=", res["message"])
+
+    def test_worktree_regressions_pass_the_hook(self):
+        self.policy(guard=False)
+        for command in ("GIT_SEQUENCE_EDITOR=\"sed -i s/pick/squash/\" git rebase -i HEAD~3", "PAGER=less git log",
+                        "git -c core.sshCommand=\"ssh -i k\" push origin w", "git -c core.pager=cat log",
+                        "git -c credential.helper= push origin w", "git -c core.editor=true rebase --continue"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.term(command, self.W))
+
+    def test_missing_workdir_message_differs_from_location_message(self):
+        self.policy()
+        self.session = self.W
+        missing = self.term("git merge x")
+        located = self.term("git merge x", self.B)
+        self.assertBlocked(missing, "[forge-permissions] worker-x: base-checkout fence: chạy lại đúng lệnh với workdir=")
+        self.assertNotIn("guard:", missing["message"])
+        self.assertNotEqual(missing["message"], located["message"])
+        self.assertIsNone(self.term("git status"))
+
+    def test_invalid_base_fence_type_blocks_every_edit_and_shell_call(self):
+        for label, value in (("string", "yes"), ("true_string", "true"), ("int", 1), ("zero", 0), ("null", None),
+                             ("list", []), ("dict", {})):
+            with self.subTest(label):
+                self.write_policy({"agent": "a", "base_fence": value})
+                for tool in self.WRITE_TOOLS:
+                    self.assertBlocked(self.call(tool, {"command": "ls", "path": "x"}),
+                                       "forge-permissions.json unreadable")
+                self.assertBlocked(self.call("process_manage", {"action": "submit", "data": "ls"}), "unreadable")
+                self.assertIsNone(self.call("read_file", {"path": "x"}))
+        self.write_policy({"agent": "a", "base_fence": False})
+        self.assertIsNone(self.term("git merge x", self.B))
+
+    def test_fence_exception_blocks_the_hook(self):
+        self.policy(guard=False)
+        with mock.patch.object(self.guard, "check_base_fence", side_effect=RuntimeError("boom")):
+            self.assertBlocked(self.term("git status", self.B), "RuntimeError", "edit/shell blocked")
+            self.assertBlocked(self.call("process_manage", {"action": "submit", "data": "git status"}), "RuntimeError")
+            self.assertIsNone(self.call("process_manage", {"action": "poll"}))
+            self.assertIsNone(self.call("read_file", {"path": "x"}))
+
+    def test_fence_import_failure_blocks_the_hook(self):
+        self.policy(guard=False)
+        self.plugin._guard_module = None
+        with mock.patch.object(self.plugin.importlib.util, "spec_from_file_location", side_effect=OSError("no guard.py")):
+            self.assertBlocked(self.term("ls", self.B), "OSError")
+
+    def test_unknown_cwd_still_runs_ordinary_commands(self):
+        self.policy(guard=False)
+        self.session = None
+        self.assertIsNone(self.term("ls"))
+        self.assertIsNone(self.term("npm test"))
+        self.assertIsNone(self.term("git status"))
+        self.assertBlocked(self.term("git reset --hard"), "base-checkout fence: chạy lại đúng lệnh với workdir=")
+
+    def test_ui_qa_profile_runs_ls_outside_a_repo(self):
+        self.write_policy({"agent": "ui-qa", "edit": "deny", "shell": "allow", "mcp": ["figwright"],
+                           "mcp_known": ["figwright"], "base_fence": True})
+        self.assertIsNone(self.term("ls", self.plain))
+        self.assertIsNone(self.term("git status", self.plain))
+        self.assertIsNone(self.term("git merge x", self.plain))
+        self.assertIsNone(self.term("git commit -m x", self.W))
+        self.assertBlocked(self.term("git merge x", self.B), "base-checkout fence")
+
+    def test_profiles_without_the_key_are_not_fenced(self):
+        self.write_policy({"agent": "forge", "edit": "allow", "shell": "allow"})
+        self.assertIsNone(self.term("git merge x", self.B))
+        self.assertIsNone(self.call("process_manage", {"action": "submit", "data": "git reset --hard"}))
+        self.write_policy({"agent": "agentgit", "edit": "allow", "shell": "allow", "base_fence": False})
+        self.assertIsNone(self.term("git branch -D x", self.B))
+
+    def test_fence_runs_before_the_ask_directive(self):
+        self.policy(guard=False, shell="ask")
+        self.assertBlocked(self.term("git merge x", self.B), "base-checkout fence")
+        self.assertEqual(self.term("ls", self.B)["action"], "approve")
+        self.assertEqual(self.term("git commit -m x", self.W)["action"], "approve")
+
+    def test_directive_deny_is_reported_first(self):
+        self.policy(shell="deny")
+        self.assertBlocked(self.term("git merge x", self.B), "denied")
+
+    def test_cross_review_shell_dict(self):
+        self.write_policy({"agent": "cross-review", "edit": "deny",
+                           "shell": {"*": "deny", "git show*": "allow", "git status*": "allow", "git log*": "allow",
+                                     "git diff*": "allow"},
+                           "base_fence": True})
+        self.assertIsNone(self.term("git status", self.B))
+        self.assertIsNone(self.term("git log -1", self.B))
+        self.assertIsNone(self.term("git show HEAD", self.W))
+        self.assertBlocked(self.term("git merge x", self.B), "denied")
+        self.assertBlocked(self.term("git status; git reset --hard", self.B), "base-checkout fence")
+        self.assertBlocked(self.term("git log -1 && git branch -D x", self.W), "base-checkout fence")
+        self.assertIsNone(self.term("git status && git reset --hard", self.W))
+        self.assertBlocked(self.term("ls", self.B), "denied")
+
+    def test_process_stdin_is_fenced(self):
+        self.policy()
+        self.session = self.W
+        for tool in ("process_manage", "process"):
+            with self.subTest(tool):
+                self.assertBlocked(self.call(tool, {"action": "submit", "session_id": "p", "data": "git reset --hard"}),
+                                   "base-checkout fence")
+                self.assertIsNone(self.call(tool, {"action": "poll", "session_id": "p"}))
+                self.assertIsNone(self.call(tool, {"action": "submit", "session_id": "p", "data": "git status"}))
+
+    def test_fence_runs_before_the_guard(self):
+        self.policy()
+        res = self.term("git add -A", self.B)
+        self.assertBlocked(res, "base-checkout fence")
+        self.assertNotIn("git-add-all", res["message"])
+        self.assertBlocked(self.term("git add -A", self.W), "worker-x: git-add-all blocked")
+
+    def test_guard_behaviour_for_workers_is_unchanged(self):
+        self.policy()
+        self.assertIsNone(self.call("write_file", {"path": self.W + "/a.txt"}))
+        self.assertBlocked(self.call("write_file", {"path": self.plain + "/a.txt"}), "unresolved")
+        self.assertBlocked(self.term("ls", self.plain), "unresolved")
+        self.assertIsNone(self.term("ls", self.W))
+
+    def test_edit_tools_are_not_fenced(self):
+        self.policy(guard=False)
+        self.assertIsNone(self.call("write_file", {"path": self.B + "/a.txt"}))
+        self.assertIsNone(self.call("patch", {"path": self.B + "/a.txt"}))
+
+
 class SyncPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1833,6 +2673,18 @@ class SyncPolicyTests(unittest.TestCase):
         for name in ("forge", "arbiter", "sentinel", "doc-writer"):
             self.assertNotIn("deny_tools", self.policy(name), name)
         self.assertNotIn("guard", self.policy("agentgit"))
+
+    def test_fence_profiles_have_base_fence_true(self):
+        expected = {"worker-low", "worker-medium", "worker-high", "ui-qa", "arbiter", "sentinel", "cross-review"}
+        self.assertEqual(set(self.sync.FENCE_PROFILES), expected)
+        for name in sorted(expected):
+            self.assertIs(self.policy(name)["base_fence"], True, name)
+
+    def test_coordinator_and_agentgit_have_no_base_fence_key(self):
+        for name in ("forge", "agentgit", "doc-writer", "brainstorm", "plan-review", "context-explorer", "ux-ui"):
+            self.assertNotIn("base_fence", self.policy(name), name)
+        self.assertNotIn("forge", self.sync.FENCE_PROFILES)
+        self.assertNotIn("agentgit", self.sync.FENCE_PROFILES)
 
     def test_existing_keys_unchanged(self):
         pol = self.policy("worker-medium", {"edit": "allow", "shell": {"*": "deny"}})
