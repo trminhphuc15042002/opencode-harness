@@ -18,7 +18,7 @@
    memories, SOUL.md, config.yaml and cron job definitions of the default profile plus every
    profile (config.yaml, SOUL.md, memories/, forge-permissions.json). Never .env, auth.json,
    databases, sessions or logs; config values whose key looks secret are redacted.
-   Also: agentmemory KV store (OpenCode) and the Hindsight bank (Hermes memory) as hindsight/.
+   Also: the Hindsight bank (shared OpenCode + Hermes memory) as hindsight/.
 
 Silent when nothing changed (cron watchdog pattern); prints one line per push or error.
 """
@@ -43,7 +43,6 @@ STATE_REPO = WORK / "hermes-state"
 STATE_REMOTE = "https://github.com/trminhphuc15042002/hermes-state.git"
 HINDSIGHT_CACHE = WORK / "hindsight-export"          # last export of the Hindsight bank (unzipped)
 PG0_INSTANCES = Path.home() / ".pg0" / "instances"
-AGENTMEMORY_DATA = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "agentmemory"
 BRANCH = "hermes/auto-sync"
 PATHS = ["skills", "hermes"]
 
@@ -318,20 +317,6 @@ def collect_home(home: Path, dst: Path) -> None:
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.log"))
 
 
-def backup_agentmemory(repo: Path) -> None:
-    """agentmemory keeps every project memory (shared by OpenCode + Hermes) in two file-based
-    KV dirs. Snapshot them so a new machine inherits the project memory too. Never ~/.agentmemory/.env."""
-    src = AGENTMEMORY_DATA
-    if not src.is_dir():
-        return
-    dst = repo / "agentmemory"
-    for name in ("state_store.db", "stream_store"):
-        if (src / name).is_dir():
-            shutil.copytree(src / name, dst / name, ignore=shutil.ignore_patterns("*.lock", "*.tmp"))
-    if (src / "iii-config.yaml").is_file():
-        shutil.copy2(src / "iii-config.yaml", dst / "iii-config.yaml")
-
-
 def _pg0_mtime() -> float:
     """Newest mtime inside the embedded Hindsight PostgreSQL instance(s) (0 when none)."""
     newest = 0.0
@@ -389,7 +374,6 @@ def state() -> None:
             d = repo / "profiles" / prof.name
             d.mkdir(parents=True)
             collect_home(prof, d)
-    backup_agentmemory(repo)
     backup_hindsight(repo)
     # third-party skill trees that are NOT in opencode-harness (superpowers comes from OpenCode's
     # node_modules, ~/.agents/skills from `npx skills add`) — a new machine needs them too
@@ -405,7 +389,6 @@ def state() -> None:
         "Restore on a new machine: `python E:/config_harmess/hermes/restore.py`.\n\n"
         "- `default/` and `profiles/<name>/`: config.yaml (secret-looking values redacted), SOUL.md, memories/, "
         "cron job definitions + scripts, forge-permissions.json\n"
-        "- `agentmemory/`: OpenCode project memory (agentmemory KV store)\n"
         "- `hindsight/`: Hermes long-term memory — the Hindsight bank as an unzipped transfer archive "
         "(restore.py imports it; embeddings are regenerated)\n"
         "- `mcp-servers.json`: MCP server definitions used by the Forge profiles\n"

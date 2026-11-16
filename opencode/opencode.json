@@ -1,47 +1,35 @@
 {
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "codegraph": {
-      "type": "local",
-      "command": [
-        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\codegraph.cmd",
-        "serve",
-        "--mcp"
-      ],
-      "enabled": true
-    },
-    "skillspector": {
-      "type": "local",
-      "command": [
-        "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
-        "mcp"
-      ],
-      "enabled": true
-    },
-    "agentmemory": {
-      "type": "local",
-      "command": [
-        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node.exe",
-        "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node_modules\\@agentmemory\\agentmemory\\dist\\cli.mjs",
-        "mcp"
-      ],
-      "enabled": true,
-      "environment": {
-        "AGENTMEMORY_URL": "http://localhost:3111"
-      }
-    },
-    "miro": {
-      "type": "remote",
-      "url": "https://mcp.miro.com/"
-    }
-  },
-  "model": "claude-code/claude-sonnet-5-5[1m]",
-  "plugins": [
-    "@openchamber/opencode-claude@1.4.1",
-    "C:/Users/trmin/.config/opencode/node_modules/superpowers"
-  ],
-  "disabled_providers": [
-    "google",
-    "anthropic"
-  ]
+    "$schema":  "https://opencode.ai/config.json",
+    "mcp":  {
+                "codegraph":  {
+                                  "type":  "local",
+                                  "command":  [
+                                                  "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\codegraph.cmd",
+                                                  "serve",
+                                                  "--mcp"
+                                              ],
+                                  "enabled":  true
+                              },
+                "skillspector":  {
+                                     "type":  "local",
+                                     "command":  [
+                                                     "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
+                                                     "mcp"
+                                                 ],
+                                     "enabled":  true
+                                 },
+                "miro":  {
+                             "type":  "remote",
+                             "url":  "https://mcp.miro.com/"
+                         }
+            },
+    "model":  "claude-code/claude-sonnet-5-5[1m]",
+    "plugins":  [
+                    "@openchamber/opencode-claude@1.4.1",
+                    "C:/Users/trmin/.config/opencode/node_modules/superpowers"
+                ],
+    "disabled_providers":  [
+                               "google",
+                               "anthropic"
+                           ]
 }

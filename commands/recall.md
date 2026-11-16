@@ -1,4 +1,4 @@
-Search past session observations and lessons for relevant context. Wrap the `memory_smart_search` and `memory_lesson_recall` MCP tools.
+Search long-term memory for relevant context. Wraps the Hindsight `recall` (and optionally `reflect`) MCP tools.
 
 ## Usage
 
@@ -8,12 +8,8 @@ Search past session observations and lessons for relevant context. Wrap the `mem
 
 ## Instructions
 
-1. Call `memory_smart_search` with the query and `limit: 10` (hybrid BM25 + vector + graph search).
-2. Call `memory_lesson_recall` with the same query and `limit: 5` (lesson search).
-3. Combine results and present to the user:
-   - Group by session
-   - Show type, title, and narrative for each observation
-   - Highlight high-importance (>= 7) observations
-   - Show lessons separately with confidence scores
+1. Call `recall` with the query (add a `project:<repo-name>` tag filter when the query is project-specific).
+2. For broad "what do we know about X" questions, also call `reflect` for a synthesized answer.
+3. Present results grouped by relevance with their tags; show lessons (`lesson` tag) separately.
 4. If no results, suggest 2-3 alternative search terms.
 5. **Never hallucinate results.** Only present what the MCP tools actually return.

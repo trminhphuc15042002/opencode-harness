@@ -1,4 +1,4 @@
-﻿# Ticket → Isolated Durable Worktree (session CWD)
+# Ticket → Isolated Durable Worktree (session CWD)
 
 1. Capture ticket ID, title, URL, owner and acceptance criteria in the task brief.
 2. Confirm a clean repository and a safe base branch.
@@ -6,7 +6,7 @@
 4. Open the Forge session in OpenChamber/OpenCode with **directory = printed `SESSION_CWD`** (the ticket worktree).
    Multiple sessions may share the same ticket worktree/branch.
 5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning): Forge runs one project-scoped
-   agentmemory `memory_smart_search`. The file-based review lesson store is still available:
+   Hindsight `recall`. The file-based review lesson store is still available:
    ```bash
    python tools/retrieve-review-lessons.py --project <repo-or-project> --query "<ticket title/goal>" --limit 10
    ```

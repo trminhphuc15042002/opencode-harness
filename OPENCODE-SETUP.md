@@ -198,11 +198,11 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 | File/Dir | Vai trò |
 |---|---|
 | `opencode.json` | MCP servers, plugins, default model (agent Claude qua plugin claude-code; không khai báo provider riêng) |
-| `AGENTS.md` | Global instructions: agentmemory, forge routing, coding discipline, skill loading, GitHub routing |
+| `AGENTS.md` | Global instructions: Hindsight memory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (14) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | volt, ponytail và mọi skill harness (discover qua junction `~/.config/opencode/skills`) |
-| `plugins/` (4) | agentmemory-capture.ts, agentpet.js, claude-mem.js, gk-hooks.js |
+| `plugins/` (4) | agentpet.js, claude-mem.js, gk-hooks.js |
 | `package.json` | `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` |
 | `~/.local/share/opencode/auth.json` | OAuth/API keys (secret, không push git) |
 
@@ -244,12 +244,11 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Targ
 
 | Plugin | File | Chức năng |
 |---|---|---|
-| Agentmemory capture | `agentmemory-capture.ts` | Auto-capture session → server :3111; inject context + memory instructions vào system prompt |
 | AgentPet | `agentpet.js` | Pet/tracking |
 | Claude-Mem | `claude-mem.js` | Memo/continuity |
 | GK Hooks | `gk-hooks.js` | Hooks/gate |
 
-**Agentmemory tools:** `memory_save`, `memory_recall`, `memory_smart_search`, `memory_sessions`, `memory_file_history`, `memory_lesson_save/recall`, `memory_governance_delete`, `memory_patterns`, `memory_consolidate`.
+**Hindsight tools (MCP `hindsight`):** `recall`, `reflect`, `retain`, `sync_retain`, `list_memories`, `list_tags`, `create_mental_model`, ... (bank `pookchill`, `http://127.0.0.1:9177/mcp/pookchill/`).
 **Luật:** PM/review feedback → lưu lesson ngay (concepts 2-5 từ khóa, files, type=bug|pattern|preference; lesson tóm được **phòng tránh**).
 
 ---

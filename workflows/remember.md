@@ -1,4 +1,4 @@
-﻿Explicitly save an insight, decision, or learning to agentmemory for future sessions. Wraps the `memory_save` MCP tool.
+Explicitly save an insight, decision, or learning to Hindsight for future sessions. Wraps the `retain` MCP tool.
 
 ## Usage
 
@@ -8,13 +8,7 @@
 
 ## Instructions
 
-1. Analyze what needs to be remembered — extract the core insight, decision, or fact.
-2. Extract 2-5 searchable concepts (lowercased keyword phrases). Prefer specific terms ("jwt-refresh-rotation" over "auth").
-3. Extract relevant file paths the memory references.
-4. Call `memory_save` with:
-   - `content` — full text to remember (preserve user's phrasing)
-   - `concepts` — extracted concept list
-   - `files` — extracted file list (empty array if none)
-   - `type` — choose from: pattern, preference, architecture, bug, workflow, fact
-5. Confirm the save and show the concepts tagged so the user knows retrieval terms.
-
+1. Extract the core insight, decision, or fact; write it as one self-contained paragraph (preserve the user's phrasing).
+2. Build tags: `project:<repo-name>` (omit if global), `type:<pattern|preference|architecture|bug|workflow|fact>`, plus `lesson` for prevention lessons.
+3. Call `retain` with `content` and `tags`; mention relevant file paths inside the content.
+4. Confirm the save and show the tags so the user knows retrieval terms.

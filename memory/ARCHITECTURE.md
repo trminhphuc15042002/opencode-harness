@@ -1,10 +1,10 @@
-# Memory Architecture — agentmemory × Forge × OpenChamber
+# Memory Architecture — Hindsight × Forge × OpenChamber
 
 ## Current state (verified)
 
 | Layer | State | Automation | Source of truth |
 |---|---|---|---|
-| agentmemory | Active | `agentmemory-capture` plugin captures every OpenCode session and injects recalled context; explicit lessons via `memory_save` | SQLite at `~/.agentmemory/` (server `:3111`) |
+| Hindsight | Active | Hermes: auto-recall/retain; OpenCode: explicit `recall`/`retain` via `hindsight` MCP (no capture plugin) | Local daemon `:9177`, bank `pookchill` (`~/.hindsight`, `~/.pg0`) |
 | Legacy Forge Memory System | Not running | None | Historical export only |
 | Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
 | OpenChamber Notes/Plans | Active, written by hand | None | Human-readable cross-project knowledge (ObsidianMind retired 2026-10-17) |
@@ -44,9 +44,9 @@ An OpenChamber Note is **not raw review**. It never contains raw comments, trans
 
 ## What "automatic" means
 
-### 1. agentmemory: automatic capture, deliberate lessons
+### 1. Hindsight: shared long-term memory, deliberate lessons
 
-agentmemory records session observations automatically and recalls project/global matches into the system prompt. Prevention lessons (PM/review feedback) are saved deliberately with `memory_save`.
+Hindsight keeps one bank shared by OpenCode and Hermes. Hermes captures and recalls automatically; OpenCode recalls/retains explicitly. Prevention lessons (PM/review feedback) are saved deliberately with `retain`.
 
 It is **not** an evidence-aware lesson engine:
 
@@ -114,7 +114,7 @@ It should not contain raw transcripts, raw review, secrets, automatic every-sess
 
 ```text
                     ┌───────────────────────────────┐
-                    │ agentmemory (auto-capture)      │
+                    │ Hindsight (shared memory)      │
                     │ stable user/environment facts   │
                     └──────────────┬────────────────┘
                                    │ context only

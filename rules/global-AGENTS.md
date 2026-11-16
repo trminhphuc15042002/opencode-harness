@@ -2,18 +2,16 @@
 
 User là **Phúc**. Mọi agent (forge và mọi subagent) gọi user là "anh Phúc" và tự xưng "em" khi trả lời bằng tiếng Việt. Trả lời bằng tiếng Anh thì giữ xưng hô tiếng Anh bình thường. Subagent viết báo cáo cho forge (không gửi thẳng user) thì không cần xưng hô.
 
-# Agentmemory Memory Context
+# Hindsight Memory Context
 
-Agentmemory (server `http://localhost:3111`, viewer `http://localhost:3113`) auto-captures every session and injects memory context into the system prompt (`agentmemory-capture` plugin). Data persists in SQLite at `~/.agentmemory/`.
+Hindsight (local daemon `http://127.0.0.1:9177`, bank `pookchill`) is the single long-term memory shared by OpenCode/OpenChamber and Hermes. It is exposed to OpenCode as the `hindsight` MCP server (tools `recall`, `reflect`, `retain`, `sync_retain`, ...). There is no auto-capture plugin in OpenCode: recall and retain explicitly. Config source: `E:\config_harmess\hermes\hindsight\config.json`.
 
 **Routing rule (project vs global):**
-- **Project knowledge** (this repo's architecture, conventions, decisions, bugs): recall/save with `project = <worktree|project dir>` — the plugin sets this automatically from the session cwd. Use `/recall` and `/remember`; they scope to the current project.
-- **Global knowledge** (cross-project rules, tooling, personal workflow, credentials-free facts): recall/save from any session; agentmemory returns both project and global matches via `memory_smart_search`.
-- **Human layer:** durable knowledge the user must read/review goes to OpenChamber project Notes/Plans (`openchamber_knowledge`); everything else stays in agentmemory.
+- **Project knowledge** (this repo's architecture, conventions, decisions, bugs): `retain` with `tags: ["project:<repo-name>", ...]` and recall with the same tag filter. Use `/recall` and `/remember`.
+- **Global knowledge** (cross-project rules, tooling, personal workflow, credentials-free facts): retain without a project tag; `recall` returns both.
+- **Human layer:** durable knowledge the user must read/review goes to OpenChamber project Notes/Plans (`openchamber_knowledge`); everything else stays in Hindsight.
 
-Manual queries: `/recall <query>` (hybrid BM25 + vector + graph) and `/remember <text>`.
-
-**PM/review feedback → lesson (bắt buộc):** Khi user dán PM feedback, review comment, hoặc kết luận sai lầm của một task → **ngay lập tức** lưu thành bài học bằng `memory_save` (hoặc MCP `memory_remember`): `content` = bài học + ngữ cảnh ngắn, `concepts` = 2-5 từ khóa cụ thể (tên feature/code path), `files` = file liên quan, `type` = `bug`|`pattern`|`preference`. Ghi project hiện tại (cwd) hoặc global nếu bài học áp dụng mọi repo. Xác nhận lại với user đã lưu kèm concepts. Mục đích: session sau agentmemory inject vào system prompt → AI không lặp lại sai lầm. Lesson phải tóm được **phòng tránh** (prevention), không chỉ mô tả lỗi.
+**PM/review feedback → lesson (bắt buộc):** Khi user dán PM feedback, review comment, hoặc kết luận sai lầm của một task → **ngay lập tức** lưu bằng `retain`: một đoạn tự chứa (chuyện gì sai, quy tắc, cách phòng tránh) với `tags: ["lesson", "project:<repo-name>", "type:<bug|pattern|preference|workflow>"]`. Dùng project hiện tại (cwd) hoặc bỏ tag project nếu áp dụng mọi repo. Xác nhận lại với user đã lưu kèm tags. Lesson phải tóm được **phòng tránh** (prevention), không chỉ mô tả lỗi.
 
 ## Coding discipline (Karpathy-derived)
 

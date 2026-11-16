@@ -1,36 +1,26 @@
 {
-  "codegraph": {
-    "command": "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\codegraph.cmd",
-    "args": [
-      "serve",
-      "--mcp"
-    ]
-  },
-  "skillspector": {
-    "command": "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
-    "args": [
-      "mcp"
-    ]
-  },
-  "agentmemory": {
-    "command": "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node.exe",
-    "args": [
-      "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\node_modules\\@agentmemory\\agentmemory\\dist\\cli.mjs",
-      "mcp"
-    ],
-    "env": {
-      "AGENTMEMORY_URL": "http://localhost:3111"
-    }
-  },
-  "figwright": {
-    "command": "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\npx.cmd",
-    "args": [
-      "-y",
-      "@figwright/mcp@latest"
-    ]
-  },
-  "miro": {
-    "url": "https://mcp.miro.com/",
-    "auth": "oauth"
-  }
+    "codegraph":  {
+                      "command":  "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\codegraph.cmd",
+                      "args":  [
+                                   "serve",
+                                   "--mcp"
+                               ]
+                  },
+    "skillspector":  {
+                         "command":  "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
+                         "args":  [
+                                      "mcp"
+                                  ]
+                     },
+    "figwright":  {
+                      "command":  "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\npx.cmd",
+                      "args":  [
+                                   "-y",
+                                   "@figwright/mcp@latest"
+                               ]
+                  },
+    "miro":  {
+                 "url":  "https://mcp.miro.com/",
+                 "auth":  "oauth"
+             }
 }

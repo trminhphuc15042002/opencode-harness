@@ -110,7 +110,7 @@ Cả ba đều trả về diff, lệnh kiểm tra và output thật. Worker tự
 
 ```mermaid
 flowchart TB
-    N1(["📥 Yêu cầu / ticket"]) --> N2["<b>forge · Nhận việc</b><br/>tra agentmemory, bật codegraph<br/>viết brief + checklist<br/>agentgit tạo worktree"]
+    N1(["📥 Yêu cầu / ticket"]) --> N2["<b>forge · Nhận việc</b><br/>tra Hindsight, bật codegraph<br/>viết brief + checklist<br/>agentgit tạo worktree"]
     N2 --> N3{"<b>forge · Phân loại</b><br/>trivial … critical"}
     N3 -->|trivial: 1 file, có check thật| FP["⚡ Đường tắt<br/>worker-low → forge tự soát"]
     N3 --> N4["<b>context-explorer</b> · Haiku<br/>đọc code qua codegraph"]
@@ -124,7 +124,7 @@ flowchart TB
     N8 --> N9{"<b>forge soát checklist</b><br/>→ <b>arbiter</b> · Opus (phiên mới)<br/>+ sentinel / ui-qa khi cần"}
     N9 -->|request changes, tối đa 3 vòng<br/>vòng 2 fail → brainstorm chẩn đoán| N8
     N9 -->|quá 3 vòng| X["Báo blocker<br/>chờ anh quyết"]
-    N9 -->|approve| N10(["✅ Đóng task<br/>agentgit commit/PR (anh duyệt push)<br/>lưu bài học agentmemory"])
+    N9 -->|approve| N10(["✅ Đóng task<br/>agentgit commit/PR (anh duyệt push)<br/>lưu bài học Hindsight"])
 
     classDef human fill:#fff3cd,stroke:#d4a106,stroke-width:2px,color:#000
     class N7 human
@@ -135,7 +135,7 @@ flowchart TB
 | Agent | Model | Skill hay dùng (load khi cần, 1–2 mỗi lượt) |
 |---|---|---|
 | `forge` | Sonnet 5.5 · medium | không load skill |
-| `context-explorer` | Haiku 5.5 · high | không skill; dùng tool codegraph, agentmemory |
+| `context-explorer` | Haiku 5.5 · high | không skill; dùng tool codegraph, Hindsight |
 | `brainstorm-low` / `brainstorm` | Opus 5.5 · low / medium | `brainstorming`, `writing-plans`; tool `websearch`, `webfetch` |
 | `plan-review` | Opus 5.5 · high | `boring-guardrail` |
 | `ux-ui` | Opus 5.5 · medium | `ui-ux-pro-max`, `impeccable` + tối đa 1: `emil-design-eng` / `apple-design` / `pick-ui-library`; tham chiếu awesome-design-md, Figwright |
@@ -197,7 +197,7 @@ Lesson chỉ được tạo sau khi có review thật (không tạo khi push). T
 | Repo dự án | Code, ADR, `AGENTS.md` của dự án, bằng chứng |
 | Repo này | Rule, workflow, template dùng lại được |
 | OpenChamber Notes/Plans | Kiến thức lâu dài cho người đọc |
-| agentmemory | Memory tự động của agent (project + global) |
+| Hindsight | Memory dài hạn dùng chung OpenCode + Hermes (bank `pookchill`) |
 
 ## Cấu trúc repo
 

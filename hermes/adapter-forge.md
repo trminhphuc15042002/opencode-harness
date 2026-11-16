@@ -41,9 +41,9 @@ You have the `kanban_*` tools. Use the board instead of `delegate_task` when a t
 
 Short loops (one subtask, minutes) stay on `delegate_task`.
 
-## Memory = Hindsight (replaces agentmemory here)
+## Memory = Hindsight (agentmemory was retired 2026-11-16)
 
-agentmemory is **not** available in Hermes; every `agentmemory` / `memory_smart_search` / `memory_save` / `memory_lesson_*` reference in the contract below maps to **Hindsight** — one local bank shared by the default profile, you, and every subagent profile:
+Any leftover `agentmemory` / `memory_smart_search` / `memory_save` / `memory_lesson_*` reference in the contract below maps to **Hindsight** — one local bank shared by the default profile, you, and every subagent profile:
 
 - **Auto-recall + auto-retain are on.** Relevant memories are injected before each turn and every turn is saved, so you do not need to save routine progress.
 - **Intake memory** = one `hindsight_recall` with the feature/repo/ticket keywords (instead of `memory_smart_search`). Use `hindsight_reflect` only when you need a synthesized answer across many memories.

@@ -18,7 +18,7 @@ What it does (idempotent, rerun after editing agents/*.md):
   * forge: advanced-delegation profile_routes, worktree isolation, kanban toolset
   * ui-qa / ux-ui / forge: browser.cdp_url -> Forge QA browser (hermes/qa_browser.py)
   * long-term memory = Hindsight (hermes/hindsight_setup.py apply): plugin + memory.provider on
-    default + every harness profile, one shared local bank. agentmemory is OpenCode-only now.
+    default + every harness profile, one shared local bank. OpenCode uses the same bank via the `hindsight` MCP.
 
 Stdlib only. On the default profile it only sets skills.external_dirs / skills.create_dir
 and kanban.orchestrator_profile.
@@ -73,8 +73,8 @@ FIGWRIGHT_READ = ["ping", "get_selection", "get_document", "get_node", "get_node
                   "get_screenshot", "save_screenshots", "save_image_fills", "export_pdf", "analyze_project",
                   "scan_components", "component_map", "token_map", "icon_map", "design_diff"]
 # "figwright" = read-only subset, "figwright+write" = full server.
-# agentmemory is deliberately absent: Hermes uses Hindsight (memory provider, not MCP); OpenCode
-# keeps agentmemory. apply_mcp() removes it from profiles that still carry it.
+# agentmemory is deliberately absent (retired 2026-11-16): Hermes uses Hindsight (memory provider,
+# not MCP). apply_mcp() removes it from profiles that still carry it.
 AGENT_MCP: dict[str, list[str]] = {
     COORDINATOR:        ["codegraph", "skillspector", "figwright", "miro"],
     "context-explorer": ["codegraph"],
