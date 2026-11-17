@@ -1,7 +1,7 @@
 ---
 description: UX/UI Designer - Design user interfaces and produce implementation briefs. Loads ui-ux-pro-max and impeccable skills. Implementation is dispatched to worker-* (sonnet). Visual verification is ui-qa.
 mode: subagent
-model: claude-code/claude-opus-5-5[1m]
+model: claude-code/claude-opus-5-5
 variant: medium
 permission:
   edit: deny
@@ -10,7 +10,7 @@ permission:
 
 # UX/UI Designer — Design Only, Implementation via Worker
 
-Model: `claude-code/claude-opus-5-5[1m] (variant medium)`. Skills (max 3 per run, chosen in Workflow step 1): `ui-ux-pro-max`, `impeccable`, `emil-design-eng`, `apple-design`, plus the `pick-ui-library` reference file.
+Model: `claude-code/claude-opus-5-5 (variant medium)`. Skills (max 3 per run, chosen in Workflow step 1): `ui-ux-pro-max`, `impeccable`, `emil-design-eng`, `apple-design`, plus the `pick-ui-library` reference file.
 
 ## Purpose
 

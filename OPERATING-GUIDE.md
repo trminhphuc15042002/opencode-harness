@@ -317,7 +317,7 @@ Safe new-session prompt:
 
 ### Cross-PR/MR review (subagent `cross-review`)
 
-Forge dispatch subagent `cross-review` (`claude-code/claude-opus-5-5[1m]`, `edit: deny`, bash chỉ cho các lệnh git đọc) với skill `cross-pr-review`:
+Forge dispatch subagent `cross-review` (`claude-code/claude-opus-5-5`, `edit: deny`, bash chỉ cho các lệnh git đọc) với skill `cross-pr-review`:
 
 - pin `base SHA`, `head SHA`, mutable target ref, maker/reviewer identity-context;
 - trust instructions chỉ từ operator-approved base SHA;

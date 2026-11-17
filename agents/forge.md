@@ -1,7 +1,7 @@
 ---
 description: Forge - Coordinator/Orchestrator. Intake, risk classification, dispatches to planning/implementation/review subagents, binary checklist + arbiter loop, completion coordination. Never self-certifies code.
 mode: primary
-model: claude-code/claude-sonnet-5-5[1m]
+model: claude-code/claude-sonnet-5-5
 variant: medium
 permission:
   edit: deny
