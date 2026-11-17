@@ -23,7 +23,7 @@
       "url": "https://mcp.miro.com/"
     }
   },
-  "model": "claude-code/claude-sonnet-5-5[1m]",
+  "model": "claude-code/claude-sonnet-5-5",
   "plugins": [
     "@openchamber/opencode-claude@1.4.1",
     "C:/Users/trmin/.config/opencode/node_modules/superpowers"

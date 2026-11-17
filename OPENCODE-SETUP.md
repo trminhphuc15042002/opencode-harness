@@ -41,31 +41,31 @@ Nguồn: `~/.config/opencode/opencode.json`.
 
 | Provider | Model | Cách dùng |
 |---|---|---|
-| `claude-code` | `claude-sonnet-5-5[1m]` (`variant: medium`) | forge (lead trong OpenChamber), model mặc định |
-| `claude-code` | `claude-sonnet-5-5[1m]` (`variant: low`/`medium`/`high`) | worker-low / worker-medium / worker-high |
-| `claude-code` | `claude-opus-5-5[1m]` (`low`/`medium`/`high`/mặc định) | brainstorm-low, brainstorm, plan-review, arbiter, sentinel, ux-ui, cross-review, ui-qa |
+| `claude-code` | `claude-sonnet-5-5` (`variant: medium`) | forge (lead trong OpenChamber), model mặc định |
+| `claude-code` | `claude-sonnet-5-5` (`variant: low`/`medium`/`high`) | worker-low / worker-medium / worker-high |
+| `claude-code` | `claude-opus-5-5` (`low`/`medium`/`high`/mặc định) | brainstorm-low, brainstorm, plan-review, arbiter, sentinel, ux-ui, cross-review, ui-qa |
 | `claude-code` | `claude-haiku-5-5` (`high`/`low`) | context-explorer, doc-writer (high); agentgit (low) |
 
-> `claude-code` = provider của plugin `@openchamber/opencode-claude`, chạy qua Claude CLI đã login (`claude`). Effort đặt bằng `variant:` trong frontmatter agent (low/medium/high/xhigh/max). Opus 5.5 chỉ có bản `[1m]`.
+> `claude-code` = provider của plugin `@openchamber/opencode-claude`, chạy qua Claude CLI đã login (`claude`). Effort đặt bằng `variant:` trong frontmatter agent (low/medium/high/xhigh/max). Opus 5.5 đã là 1M mặc định (plugin 1.7.0), dùng id thường không có ``.
 
 ### Model → agent (bảng đầy đủ)
 
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
-| `forge` | primary | `claude-code/claude-sonnet-5-5[1m]` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
-| `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: low` | Planning task dễ |
-| `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Planning task vừa-khó, mơ hồ |
-| `plan-review` | subagent (ro) | `claude-code/claude-opus-5-5[1m]` + `variant: high` | Review plan moderate+ với repo trước khi human duyệt |
+| `forge` | primary | `claude-code/claude-sonnet-5-5` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: low` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: medium` | Planning task vừa-khó, mơ hồ |
+| `plan-review` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: high` | Review plan moderate+ với repo trước khi human duyệt |
 | `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
 | `doc-writer` | subagent | `claude-code/claude-haiku-5-5` + `variant: high` | Specs, ADRs, docs |
-| `worker-low` | subagent | `claude-code/claude-sonnet-5-5[1m]` + `variant: low` | Trivial/Standard |
-| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5[1m]` + `variant: medium` | Moderate |
-| `worker-high` | subagent | `claude-code/claude-sonnet-5-5[1m]` + `variant: high` | Hard/Critical |
-| `arbiter` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
-| `sentinel` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Security review khi có risk trigger |
-| `cross-review` | subagent | `claude-code/claude-opus-5-5[1m]` (effort mặc định) | Review PR/MR range pinned |
-| `ux-ui` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: medium` | Design brief |
-| `ui-qa` | subagent | `claude-code/claude-opus-5-5[1m]` + `variant: low` | UI evidence qua `openchamber_web` |
+| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial/Standard |
+| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Moderate |
+| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Hard/Critical |
+| `arbiter` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Security review khi có risk trigger |
+| `cross-review` | subagent | `claude-code/claude-opus-5-5` (effort mặc định) | Review PR/MR range pinned |
+| `ux-ui` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Design brief |
+| `ui-qa` | subagent | `claude-code/claude-opus-5-5` + `variant: low` | UI evidence qua `openchamber_web` |
 | `agentgit` | subagent | `claude-code/claude-haiku-5-5` + `variant: low` | Mechanical Git/docs/PR/worktree |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
@@ -81,7 +81,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 
 | Tình huống | Agent | Model / Effort | Vì sao |
 |---|---|---|---|
-| Task ticketed, cần worktree, phân tầng planner/worker, multi-reviewer | **forge** (coordinator) | claude-sonnet-5-5[1m] medium | Orchestrate, không tự code |
+| Task ticketed, cần worktree, phân tầng planner/worker, multi-reviewer | **forge** (coordinator) | claude-sonnet-5-5 medium | Orchestrate, không tự code |
 | Chỉ cần biết file/symbol nằm ở đâu | **context-explorer** (`Quick lookup:`) | claude-haiku-5-5 high | Trả path, không phân tích |
 | Codebase lạ, cần map flow/blast radius | **context-explorer** (deep) | claude-haiku-5-5 high | Read-only, codegraph first |
 | Requirement rõ, phân tích đơn giản | **brainstorm-low** | claude-opus-5-5 low | Tiết kiệm |
@@ -89,9 +89,9 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Task quá lớn | **brainstorm** → **decompose** | medium | 1 brief/subtask |
 | Plan moderate+ trước khi human duyệt | **plan-review** | claude-opus-5-5 high | Soi plan với repo; `revise` → brainstorm sửa 1 vòng → human duyệt |
 | Viết spec/ADR/doc dài | **doc-writer** | claude-haiku-5-5 high | Long-form output |
-| Implement trivial/standard (vài file, spec rõ) | **worker-low** | claude-sonnet-5-5[1m] low | |
-| Implement moderate (multi-file, coupling vừa) | **worker-medium** | claude-sonnet-5-5[1m] medium | |
-| Implement hard/critical (security, money, data loss) | **worker-high** | claude-sonnet-5-5[1m] high | Không fallback |
+| Implement trivial/standard (vài file, spec rõ) | **worker-low** | claude-sonnet-5-5 low | |
+| Implement moderate (multi-file, coupling vừa) | **worker-medium** | claude-sonnet-5-5 medium | |
+| Implement hard/critical (security, money, data loss) | **worker-high** | claude-sonnet-5-5 high | Không fallback |
 | FE/UI design → brief | **ux-ui** | claude-opus-5-5 medium | ui-ux-pro-max + impeccable |
 | UI implement (từ brief ux-ui) | **worker-\*** | theo độ khó | |
 | UI visual verify | **ui-qa** | claude-opus-5-5 low | openchamber_web browser |

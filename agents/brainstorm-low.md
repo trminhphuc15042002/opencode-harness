@@ -1,7 +1,7 @@
 ---
 description: Brainstorm (low) - Planning brain for easy/well-scoped tasks. Clarify requirements, explore solutions, produce plans before coding. Read-only.
 mode: subagent
-model: claude-code/claude-opus-5-5[1m]
+model: claude-code/claude-opus-5-5
 variant: low
 permission:
   edit: deny

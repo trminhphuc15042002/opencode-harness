@@ -12,7 +12,8 @@
 //   Flushed when RETAIN_BATCH turns are pending, after RETAIN_IDLE_MS of silence, or on
 //   compaction/delete — so one extraction LLM call covers several turns. Subagent sessions are
 //   skipped (their parent session already carries the task).
-// Uses only globals (fetch/AbortSignal/setTimeout); no import resolution needed by the V2 loader.
+// Uses only globals (fetch/AbortSignal/setTimeout, Bun.spawn or process.getBuiltinModule for the
+// self-heal); no import resolution needed by the V2 loader.
 
 const API = (process.env.HINDSIGHT_URL || "http://127.0.0.1:9177").replace(/\/$/, "");
 const BANK = process.env.HINDSIGHT_BANK || "pookchill";
@@ -44,6 +45,26 @@ function st(sid) {
   return s;
 }
 
+// Self-heal like the Hermes plugin's ensure_running: when the daemon refuses or errors, run the
+// HindsightWatchdog scheduled task (it checks /health itself and restarts only if needed). Running it
+// through Task Scheduler keeps the daemon out of OpenCode's process tree, so closing a shell or
+// session cannot kill it. Timeouts don't trigger it: a slow LLM call is not a dead daemon.
+const HEAL_TASK = process.env.HINDSIGHT_HEAL_TASK || "HindsightWatchdog";
+const HEAL_COOLDOWN_MS = 2 * 60 * 1000;
+let lastHeal = 0;
+function heal(reason) {
+  if (process.platform !== "win32" || !HEAL_TASK) return;
+  const now = Date.now();
+  if (now - lastHeal < HEAL_COOLDOWN_MS) return;
+  lastHeal = now;
+  const cmd = ["schtasks.exe", "/run", "/tn", HEAL_TASK];
+  try {
+    if (globalThis.Bun && Bun.spawn) Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+    else process.getBuiltinModule("node:child_process").spawn(cmd[0], cmd.slice(1), { stdio: "ignore", windowsHide: true }).unref();
+    log("heal: ran", HEAL_TASK, "after", reason);
+  } catch (e) { log("heal failed", e && e.message); }
+}
+
 async function call(path, body, timeoutMs) {
   try {
     const res = await fetch(`${API}/v1/default/banks/${BANK}${path}`, {
@@ -52,9 +73,13 @@ async function call(path, body, timeoutMs) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) { log(path, res.status); return null; }
+    if (!res.ok) { log(path, res.status); if (res.status >= 500) heal(`HTTP ${res.status}`); return null; }
     return await res.json();
-  } catch (e) { log(path, e && e.message); return null; }
+  } catch (e) {
+    log(path, e && e.message);
+    if (!e || (e.name !== "TimeoutError" && e.name !== "AbortError")) heal(e && (e.code || e.message));
+    return null;
+  }
 }
 
 function startRecall(s, query) {
