@@ -26,6 +26,7 @@ When you change code that can be run, built, or type-checked, run a real check t
 - New logic/behavior with a test harness in repo: `test-driven-development`.
 - Bug, failing test or unexpected behavior: `systematic-debugging` before editing.
 - UI work whose brief has `Design references`: read every listed file before the first UI edit. These are reference files read with the read tool, not skill loads, so they do not count toward the cap. Do not load `impeccable`, `ui-ux-pro-max`, `emil-design-eng` or `apple-design` yourself and do not redesign: the approved brief wins over a reference; note any conflict under Follow-ups.
+- Brief names `Contract: <path>@<SHA>` or a `side` ticket: `contract-first-workflow` (sections 1, 4, 6, 7). Code on that SHA and the stand-in, never edit the contract or add a field outside it; a wrong or missing contract is a blocker for Forge.
 - Never load `brainstorming`, `writing-plans`, `subagent-driven-development` or `executing-plans` — planning and orchestration belong to Forge/brainstorm.
 ## Return format
 ## What

@@ -86,6 +86,7 @@ Use `websearch` / `webfetch` only when the plan depends on a fact that is not in
 - Ambiguous requirement or new feature design: `brainstorming`.
 - Approved design that needs a step-by-step implementation plan: `writing-plans`.
 - Plan touches data, API, background job, load or partial failure: `system-design-review`.
+- Feature touches 2+ sides (BE/FE/Infra) through an API, event, shared table or config, or the ticket has label `contract`/`side`/`integrate`: `contract-first-workflow` (sections 1 to 4). Cut vertical slices, name every seam with one owner, and say parallel, thin slice first, or sequential with the reason.
 - Do not load implementation or orchestration skills (TDD, debugging, subagent-driven-development, executing-plans).
 
 ## Ponytail gate (mandatory, before Options)

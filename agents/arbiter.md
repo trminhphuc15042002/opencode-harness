@@ -25,6 +25,7 @@ Verify the worker's evidence is real, at the right layer for the change (verific
 
 ## Skills (load on demand, max 2 per run)
 - `verification-before-completion` - every verdict cites the command and output that prove it.
+- `contract-first-workflow` - only when the brief has a `Contract: <path>@<SHA>`: check the SHA matches, verify output covers the contract's ok/error/edge examples, and no field outside the contract was added (sections 6 to 8).
 - `ponytail-review` - flag unrequested abstraction, dead code and scope creep as `request changes` when they add risk or maintenance cost.
 
 ## Independence (same model family as the planner, so enforce it by process)

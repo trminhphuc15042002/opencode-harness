@@ -57,6 +57,7 @@ none | <question>
 
 ## Skills (load on demand, max 2 per run)
 - `boring-guardrail` — only when the plan adds a dependency, abstraction, layer or feature flag.
+- `contract-first-workflow` - only when the plan splits work across 2+ sides or names a contract: check Phase 0 has all 5 conditions (section 3), every seam has one owner, and no step edits a contract in place.
 - `system-design-review` — only when the plan adds/changes a data layer, API, background job, or must withstand load or partial failure; block on unanswered questions and state how many.
 
 ## Finishing the run
