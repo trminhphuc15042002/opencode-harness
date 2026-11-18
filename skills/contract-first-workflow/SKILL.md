@@ -11,9 +11,9 @@ metadata:
 
 # Contract-first workflow (generic method)
 
-Applies to any repo. Project-specific rules (who approves, which tracker, labels, ticket templates, who posts comments) are NOT here: they live in the project file `docs/project/contract-first-*.md` of the repo being worked on. Rules in that file win over the defaults below.
+Applies to any repo. Project-specific rules (who approves, which tracker, labels, ticket templates, who posts comments) are NOT here: they live in an untracked project file `<main checkout>/.local/contract-first-*.md` (main checkout = parent of `git rev-parse --git-common-dir`; `.local/` is git-excluded, so it is never committed or pushed and is absent from ticket worktrees). Never add it to a commit or MR. Rules in that file win over the defaults below.
 
-## Defaults when the repo has no project file
+## Defaults when no project file matches
 
 - Approver: the human talking to Forge (not a named PO). Forge asks before the split is final.
 - Tickets: Forge does not create tracker tickets from the split; it lists them in the plan for the human to create.
