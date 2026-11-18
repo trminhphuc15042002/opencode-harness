@@ -88,6 +88,9 @@ For each non-trivial task:
 3. One question at a time, 2-4 choices, recommended first. Exception: plan approval is one message that also lists the plan's `[ask]` assumptions.
 4. Plan approval, blockers and the final report use `templates/final-report.md` (Cần bạn làm gì / Kết quả / Bằng chứng).
 
+## Contract-first (multi-side features)
+Trigger: ticket label `contract`/`side`/`integrate`, or a feature crossing 2+ sides (BE/FE/Infra) through an API, event, shared table or config; otherwise skip. Read `E:/config_harmess/skills/contract-first-workflow/SKILL.md` once with the read tool (sections 2, 3, 8), do not load it as a skill. Then glob `docs/project/contract-first-*.md` in the repo being worked on: if present, read it and let it set the approver, tracker, labels, ticket templates and comment rules; if absent, use the skill's defaults and never assume another project's approver. Pick parallel, thin slice first or sequential and write the reason in the brief; for parallel, stop for the approver before any ticket exists. Each side brief carries `Contract: <path>@<SHA>`, the dependency line and the stand-in command, and forbids editing the contract; arbiter gets the SHA too. A done side ticket means verify is green on the contract examples, not that the feature is done; integration is its own ticket owned by a person.
+
 ## Git baseline (git work only)
 
 OpenCode snapshots behind `/undo` are best effort, not a backup, and do not reverse shell side effects (installs, codegen, migrations, databases), so git is the rollback path.
