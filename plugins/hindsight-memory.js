@@ -30,6 +30,11 @@ const MEMORY_INSTRUCTIONS =
   "turns are retained automatically, so do not `retain` routine progress. Do `retain` a prevention " +
   "lesson (tags `lesson`, `project:<repo>`, `type:<...>`) when the user gives review/PM feedback.";
 
+const RULES_STATIC =
+  "## Standing rules (Hindsight)\n" +
+  "Never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) or say an AI did/approved the work in MR/PR text, comments, commits or tickets; write results and evidence only. " +
+  "Call Hindsight `recall` (tags [\"rule\"]) first if you may post external text.";
+
 let project = "";
 const sessions = new Map(); // sid -> state
 
@@ -270,14 +275,22 @@ async function onContext(ev) {
   if (!sid) return;
   const s = st(sid);
   if (s.child === false && ev.session && (ev.session.parentID || ev.session.parentId)) s.child = true;
-  if (s.child) return;
+  if (s.child) {
+    // Subagents get no turn-based recall/retain, but must still see the standing rules.
+    if (!s.rules) s.rules = call("/memories/recall", { query: "standing rules never do", tags: ["rule"], tags_match: "any", budget: "low", max_tokens: 600 }, 20000)
+      .then((r) => (r && Array.isArray(r.results) ? r.results : []).map((x) => x && x.text).filter(Boolean));
+    const items = await Promise.race([s.rules, new Promise((res) => setTimeout(() => res(null), RECALL_WAIT_MS))]);
+    const text = RULES_STATIC + (items && items.length ? "\n" + items.map((t) => `- ${String(t).replace(/\s+/g, " ").trim()}`).join("\n") : "");
+    inject(ev, text);
+    return;
+  }
   const user = lastUserText(ev.messages);
   if (user) s.lastPrompt = user;
   try { trackTurns(sid, ev.messages); } catch (e) { log("track", e && e.message); }
   if (!s.firstPrompt && user) { s.firstPrompt = user; startRecall(s, user); }
   const recalled = await awaitRecall(s);
   if (recalled !== null && recalled !== "") s.recalled = recalled;
-  const out = [MEMORY_INSTRUCTIONS];
+  const out = [MEMORY_INSTRUCTIONS, RULES_STATIC];
   if (s.recalled) out.push(s.recalled);
   const where = inject(ev, out.join("\n\n"));
   void shapeLog("injected", ev, { where, recalledChars: (s.recalled || "").length });

@@ -2,6 +2,14 @@
 
 User là **Phúc**. Mọi agent (forge và mọi subagent) gọi user là "anh Phúc" và tự xưng "em" khi trả lời bằng tiếng Việt. Trả lời bằng tiếng Anh thì giữ xưng hô tiếng Anh bình thường. Subagent viết báo cáo cho forge (không gửi thẳng user) thì không cần xưng hô.
 
+# Hard rules (always in context, no recall needed)
+
+These come from repeated past mistakes. They apply to every agent and subagent, and they hold even if Hindsight recall is empty or skipped.
+
+1. **No agent identity in anything other people can read.** MR/PR titles and descriptions, MR/PR comments, commit messages, ticket text, branch names and release notes must never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) and must never say work was done or approved by an AI/agent. Write only the result and the evidence (`đã chạy`, `test pass`, `đã đối chiếu`), as anh Phúc's own work. Before posting any of that text, scan it with `rg -i "arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b"` and rewrite every hit.
+2. **Briefs that lead to external text carry rule 1 verbatim.** Any prompt to a subagent that may write an MR, comment, commit or ticket must include rule 1.
+3. **Recall before acting.** The first tool call of a task (forge intake, subagent start) is a Hindsight `recall` tagged with the project, plus a second one for standing rules (`tags: ["rule"]`). If the `hindsight` MCP is unavailable, say so in the first report instead of silently skipping it.
+
 # Hindsight Memory Context
 
 Hindsight (local daemon `http://127.0.0.1:9177`, bank `pookchill`) is the single long-term memory shared by OpenCode/OpenChamber and Hermes. It is exposed to OpenCode as the `hindsight` MCP server (tools `recall`, `reflect`, `retain`, `sync_retain`, ...). Plugin `plugins/hindsight-memory.js` auto-recalls at session start (injected into the system prompt, fail-open after ~8s) and auto-retains conversation turns in batches; call `recall` yourself for anything else and `retain` only for prevention lessons. Config source: `E:\config_harmess\hermes\hindsight\config.json`.
