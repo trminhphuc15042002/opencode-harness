@@ -23,7 +23,7 @@ No reference means the agent may propose a design, but it must label it as a pro
 
 ## Verification sequence
 1. Run deterministic checks: build, relevant unit/component/E2E tests, a11y checks, and screenshots at the agreed viewport(s).
-2. Use the OpenChamber built-in web browser (`openchamber_web`) — headed, in-app panel, running in the user's live session. Never enter credentials yourself.
+2. Use the Forge QA browser (Chromium via `hermes/qa_browser.py ensure`, driven by `hermes/cdp_qa.py`), not `openchamber_web`: its `browser.type` can push keystrokes into the OpenChamber chat box. Type only with `cdp_qa.py fill` (read-back). Never enter credentials yourself.
 3. Explore only the approved route/fixture flow. Capture before/after screenshots and inspect keyboard/focus/error/loading states.
 4. Compare screenshots against the approved reference. Record discrepancies as concrete criteria failures, not subjective guesses.
 5. Anything that moves (transitions, loaders, expand/collapse, toasts, animated demos): one screenshot is not evidence. Capture a frame sequence across the motion (e.g. every ~100 ms via `Page.captureScreenshot` in a loop, or a screencast), stitch it into one contact sheet, and check for jumps between consecutive frames, text overflowing its container mid-transition, layout shift, and loops that do not end where they start.
@@ -76,8 +76,8 @@ A read-only/posted screen needs real rows in the dev DB (period, partner, projec
 Re-run the same frames with a lettered list of the previously failed items (measure each: bounding boxes, scrollHeight, caption text) plus a smoke of values that passed before and of sibling routes. State intentional deviations (dropped columns, accepted deviations from Figma) in the brief so they are not reported again. Report new defects separately from regressions.
 
 ## Browser safety
-- The OpenChamber web browser runs in the user's live session and is visible to them; it is not an isolated profile. Never touch payment, 2FA, or unapproved production routes, and never enter credentials yourself.
-- Viewport choices are `mobile`/`tablet`/`desktop`/`fill` via `browser.resize`.
+- The Forge QA browser is visible to the user and keeps its own persistent profile. Never touch payment, 2FA, or unapproved production routes, and never enter credentials yourself.
+- Viewport choices: mobile 390x844, tablet 820x1180, desktop 1440x900 via `cdp_qa.py shot <tab> <out.png> WxH`.
 
 ## Verdicts
 `pass` requires all agreed checks and evidence. `fail` names each unmet criterion. `blocked` names missing reference/state/dependency. `proposal` is not a pass.
