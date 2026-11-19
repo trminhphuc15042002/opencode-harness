@@ -1,0 +1,33 @@
+# Install the Hindsight watchdog: copies watchdog.ps1 to ~/.hindsight and registers the scheduled task
+# HindsightWatchdog (at logon, every 2 minutes, and 30 s after resume from sleep). Run on a new machine
+# or after changing watchdog.ps1:
+#   powershell -ExecutionPolicy Bypass -File E:\config_harmess\hermes\hindsight\install-watchdog.ps1
+# Optional: add -NoSleepOnAC to also stop the PC from sleeping while plugged in (sleep kills the
+# embedded Postgres; the watchdog restarts the daemon afterwards, but that takes a few minutes).
+param([switch]$NoSleepOnAC)
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:USERPROFILE '.hindsight'
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'watchdog.ps1') (Join-Path $dir 'watchdog.ps1') -Force
+
+# conhost --headless: no console window, and the daemon it starts is not tied to any terminal.
+$act = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\conhost.exe" `
+  -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\watchdog.ps1`""
+$logon  = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
+$set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName HindsightWatchdog -Action $act -Trigger $logon,$repeat -Settings $set -Force | Out-Null
+
+# Also run 30 s after the machine resumes from sleep (Power-Troubleshooter event 1).
+$cls = Get-CimClass -Namespace Root/Microsoft/Windows/TaskScheduler -ClassName MSFT_TaskEventTrigger
+$ev = New-CimInstance -CimClass $cls -ClientOnly
+$ev.Enabled = $true
+$ev.Delay = 'PT30S'
+$ev.Subscription = '<QueryList><Query Id="0" Path="System"><Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Power-Troubleshooter''] and EventID=1]]</Select></Query></QueryList>'
+$task = Get-ScheduledTask HindsightWatchdog
+$task.Triggers = @($task.Triggers) + $ev
+Set-ScheduledTask -InputObject $task | Out-Null
+
+if ($NoSleepOnAC) { powercfg /change standby-timeout-ac 0; powercfg /change hibernate-timeout-ac 0 }
+Get-ScheduledTask HindsightWatchdog | Select-Object TaskName, State
