@@ -29,24 +29,26 @@ Start in dependency order **DB → BE → FE**. Before opening any browser:
 2. Start DB, wait until healthy. Start BE, wait until its port responds. Start FE, wait until the FE port responds.
 3. **Preflight the FE URL** over HTTP before opening the browser. If the port refuses, stop and return `blocked` naming the exact failing service — never open a browser at a dead URL.
 
-## Step 2 — Open in the OpenChamber web browser
+## Step 2 — Open in the Forge QA browser (NOT `openchamber_web`)
 
-Browser = the OpenChamber built-in web browser (`openchamber_web`): headed, rendered in the in-app browser panel visible to the user, running in the user's live session (already signed in). Do not ask for or enter credentials yourself.
+Do NOT use `openchamber_web` / `browser.type`: in the in-app panel, keystrokes sent while the page has no real focus land in the OpenChamber chat box (seen twice: typed credentials and test strings ended up in the user's chat). Browser = the **Forge QA browser**: a visible Chromium window with its own persistent profile (logins survive), driven over CDP from the shell. Do not ask for or enter credentials yourself.
 
-1. `browser.open` the target route (or `browser.resize` first to the agreed viewport: `mobile`/`tablet`/`desktop`/`fill`).
-2. `browser.snapshot` to read the page — url, title, visible text, interactive elements (the selectors used by click/type), and any page errors.
-3. **Login state**:
+1. Run `python E:/config_harmess/hermes/qa_browser.py ensure` (idempotent). If it fails, return `blocked` with its output.
+2. Open your own tab: `python E:/config_harmess/hermes/cdp_qa.py new <url>` prints the tab id. Use that id for every later command; never close the user's tabs. `localhost`/LAN URLs are allowed.
+3. Read the page: `cdp_qa.py eval <tab> "<js>"` (e.g. `location.href`, `document.title`, `document.body.innerText`, list of inputs/buttons with selectors).
+4. **Login state**:
    - Already authenticated (target page renders; no login redirect/form) → go straight to Step 3.
-   - Login wall → the panel is visible to the user; announce which site to log into, then poll `browser.snapshot` every ~5s for up to ~2 min until the URL no longer matches login/signin/auth. Still not authenticated → return `blocked` naming the site.
+   - Login wall → the window is visible to the user; announce which site to log into, then poll `cdp_qa.py eval <tab> "location.href"` every ~5s for up to ~2 min until the URL no longer matches login/signin/auth. Still not authenticated → return `blocked` naming the site. A login lost because the QA browser restarted is a `blocked`, not a reason to type credentials.
 
 ## Step 3 — Automated test + snapshot
 
-Drive the page via `openchamber_web`, capturing evidence as you go:
+Drive the page with `python E:/config_harmess/hermes/cdp_qa.py`, capturing evidence as you go:
 
-1. `browser.resize` per the responsive matrix (`mobile`/`tablet`/`desktop`/`fill`), then walk the required flows (`browser.click`/`browser.type`/`browser.scroll`/`browser.back` using selectors from the snapshot), verifying each state with `browser.snapshot`.
-2. `browser.capture` every required state with a descriptive `label`; the returned path is the evidence artifact to record in the handoff.
-3. Check keyboard/focus, loading/empty/error states; `browser.snapshot` reports page errors.
-4. Use `browser.inspect` for computed styles when the question is how something renders.
+1. Viewport: `cdp_qa.py shot <tab> <out.png> 390x844|820x1180|1440x900` sets the size and captures. Walk the required flows with `click <tab> "<selector>"` and `eval`, checking each state with `eval`.
+2. Typing is only through `cdp_qa.py fill <tab> "<selector>" "<text>"`: it checks the selector exists, focuses it, confirms `document.activeElement`, types, and reads the value back (exit 0 = match, 1 = mismatch, 2 = blocked and nothing typed). Never type any other way, and never type a password or credential (use test data only). Any non-zero exit → stop that step and report it.
+3. `cdp_qa.py shot` every required state with a descriptive file name under the ticket's QA scratch dir; the printed path is the evidence artifact to record in the handoff.
+4. Check keyboard/focus, loading/empty/error states with `eval` (e.g. `document.activeElement`, console errors you hooked via `eval`).
+5. Use `eval` with `getComputedStyle(...)` for computed styles when the question is how something renders.
    - When the approved reference is a Figma node (node id in the brief), fetch it with Figwright `get_screenshot` (call `ping` first; no plugin connected → `blocked`) and compare it with your capture at the matching viewport. Report each mismatch with both images.
 5. The browser panel persists; do not close the user's tabs.
 
@@ -57,7 +59,8 @@ Stop every process you started in Step 1 (FE, BE, then DB, e.g. `docker compose 
 ## Rules
 
 - Use browser tooling only for explicit browser-dependent verification.
-- The browser runs in the user's live session and is visible to them; never enter credentials yourself, and never touch payment, 2FA, or unapproved production routes.
+- Never call `openchamber_web` for typing. All typing goes through `cdp_qa.py fill` with read-back; if it cannot confirm focus or value, stop and return `blocked`.
+- The QA browser is visible to the user; never enter credentials yourself, and never touch payment, 2FA, or unapproved production routes.
 - Do not infer unstated design intent or self-approve a maker's UI change.
 - Return the tested route/state/viewports, evidence (capture paths), result, and concrete blockers.
 
