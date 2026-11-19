@@ -4,7 +4,7 @@
   "bank_id": "pookchill",
   "llm_provider": "claude-code",
   "llm_model": "claude-haiku-5-5",
-  "idle_timeout": 300,
+  "idle_timeout": 0,
   "timeout": 120,
   "memory_mode": "hybrid",
   "auto_recall": true,
