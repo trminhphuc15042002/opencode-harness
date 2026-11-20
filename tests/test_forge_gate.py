@@ -166,6 +166,14 @@ class ForgeGateTests(unittest.TestCase):
         self.commit("change")
         self.assertIn("no-ui-line", self.rules())
 
+    def test_similar_label_does_not_shadow_the_ui_line(self):
+        self.task(ui="yes — Figma: file nodes 1:2")
+        task = Path(self.repo, ".forge/task.md")
+        task.write_text(task.read_text(encoding="utf-8").replace("- UI: yes", "- UI/UX notes: no\n- UI: yes"), encoding="utf-8")
+        self.write("src/app.py", "x = 2\n")
+        self.commit("change")
+        self.assertEqual(self.rules(), ["ui-qa-missing"])
+
     def test_style_config_files_trigger_ui_gate(self):
         self.task()
         self.write("src/tailwind.config.ts", "export default {}\n")

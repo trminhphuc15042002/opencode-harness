@@ -37,7 +37,8 @@ UI_FILES = ("*.tsx", "*.jsx", "*.vue", "*.svelte", "*.css", "*.scss", "*.sass", 
 
 
 def _mandate_field(mandate: str, label: str) -> "str | None":
-    m = re.search(rf"^- {re.escape(label)}[^:\n]*:[ \t]*(.*)$", mandate, re.M)
+    # Exact label, optionally followed by a "(...)" hint: "- UI/UX notes:" must not read as "- UI:".
+    m = re.search(rf"^- {re.escape(label)}(?:[ \t]*\([^)\n]*\))?:[ \t]*(.*)$", mandate, re.M)
     return m.group(1).strip() if m else None
 
 
