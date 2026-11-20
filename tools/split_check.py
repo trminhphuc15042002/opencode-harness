@@ -80,6 +80,33 @@ def _shared_dir(glob: str) -> "str | None":
     return None
 
 
+def _norm_glob(glob: str) -> str:
+    g = guard._normalize_glob(glob)
+    g = re.sub(r"/+", "/", g)
+    g = re.sub(r"(^|/)\./", r"\1", g)
+    while g.startswith("./"):
+        g = g[2:]
+    return g
+
+
+def _certain_overlap(ga_list: "list[str]", gb_list: "list[str]") -> "tuple[str, str] | None":
+    """A wildcard-free path of one slice that the other slice's glob matches, or a 'dir/**' glob that
+    contains the other glob's literal prefix: any file there belongs to both, tracked yet or not."""
+    for xs, ys in ((ga_list, gb_list), (gb_list, ga_list)):
+        for y in ys:
+            if not re.search(r"[*?\[]", y):
+                owner = guard._matches_any(xs, y)
+                if owner:
+                    return owner, y
+        for x in xs:
+            if x.endswith("/**"):
+                base = x[:-2]  # 'dir/'
+                for y in ys:
+                    if _prefix(y).startswith(base) or y == base[:-1]:
+                        return x, y
+    return None
+
+
 def check(repo: str, slices: "list[dict]", max_parallel: int):
     errors, warnings = [], []
     ids = [s["id"] for s in slices]
@@ -104,7 +131,7 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
 
     tracked = [p for p in guard._git(repo, "ls-files", "-z").decode("utf-8", "replace").split("\0") if p]
     norm = {p: guard._norm_rel(p) for p in tracked}
-    globs = {s["id"]: [guard._normalize_glob(g) for g in s["files"]] for s in slices}
+    globs = {s["id"]: [_norm_glob(g) for g in s["files"]] for s in slices}
     owners: "dict[str, list[str]]" = {}
     for p, n in norm.items():
         for sid, gl in globs.items():
@@ -128,6 +155,10 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
             if dirs:
                 errors.append(f"shared-dir {pair}: both add to {sorted(dirs)[0]!r} (numbering/keys collide); give it one owner")
             if same or dirs or tuple(sorted((a["id"], b["id"]))) in clashes:
+                continue
+            hit = _certain_overlap(globs[a["id"]], globs[b["id"]])
+            if hit:
+                errors.append(f"overlap {pair}: {hit[0]!r} covers {hit[1]!r} (a file there would belong to both)")
                 continue
             for ga in globs[a["id"]]:
                 for gb in globs[b["id"]]:

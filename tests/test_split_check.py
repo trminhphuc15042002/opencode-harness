@@ -90,6 +90,20 @@ class SplitCheckTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("same-glob S1 & S2", out)
 
+    def test_new_file_inside_another_slices_glob_fails(self):
+        for a, b in (("apps/web/**", "apps/web/src/new.ts"), ("packages/db/**", "packages/db/drizzle/0012.sql"),
+                     ("packages/*/drizzle/**", "packages/db/drizzle/0012_x.sql"), ("**/*.sql", "db/migrations/0001.sql"),
+                     ("newthing.ts", "src/newthing.ts")):
+            with self.subTest(a=a, b=b):
+                code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"(overlap|shared-dir|same-glob) S1 & S2")
+
+    def test_repeated_and_dot_slashes_count_as_the_same_glob(self):
+        code, out = self.run_split(["| S1 | low | a//b.ts | - | t |", "| S2 | low | ./a/b.ts | - | t |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("same-glob S1 & S2", out)
+
     def test_two_slices_adding_to_one_migrations_folder_fail(self):
         code, out = self.run_split([
             "| S1 | medium | src/a/**, packages/db/drizzle/0012_a.sql | - | t |",
