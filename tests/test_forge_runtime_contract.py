@@ -39,7 +39,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
     def test_plan_review_gates_plans_before_human_approval(self):
         agent = read("agents/plan-review.md")
         frontmatter = agent.split("\n---", 1)[0]
-        self.assertIn("\nmodel: claude-code/claude-opus-5-5[1m]\n", frontmatter)
+        self.assertIn("\nmodel: claude-code/claude-opus-5-5\n", frontmatter)
         self.assertIn("\nvariant: high\n", frontmatter)
         for marker in ("approve | revise | blocked", "## Blocking findings"):
             with self.subTest(marker=marker):
@@ -58,8 +58,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for name in ("forge", "worker-low", "worker-medium", "worker-high"):
             with self.subTest(agent=name):
                 frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
-                self.assertIn("\nmodel: claude-code/claude-sonnet-5-5[1m]\n", frontmatter)
-        self.assertIn('"model": "claude-code/claude-sonnet-5-5[1m]"', read("opencode/opencode.json"))
+                self.assertIn("\nmodel: claude-code/claude-sonnet-5-5\n", frontmatter)
+        self.assertIn('"model": "claude-code/claude-sonnet-5-5"', read("opencode/opencode.json"))
 
     def test_forge_bootstraps_missing_codegraph_index(self):
         forge = read("agents/forge.md")
@@ -125,7 +125,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "No fallback worker",
             "brainstorm",
             "plan-review",
-            "claude-code/claude-sonnet-5-5[1m]",
+            "claude-code/claude-sonnet-5-5",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
@@ -262,6 +262,29 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn("`figma:` blocker", text)
         self.assertNotIn("dispatch exactly one per task", read("workflows/routing.md"))
 
+    def test_parallel_slices_report_and_design_checks(self):
+        forge = read("agents/forge.md")
+        for needle in ("tools/split_check.py", "at most 4 at once", "Bun is not defined", "no slice ever has two implementers",
+                       "templates/ticket-report.md", "humanizer-vi", "A percentage only when measured or computed"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, forge)
+        self.assertNotIn("never two of the same role", forge)
+        stale = re.compile(r"(?i)never two of the same role|same role never twice|same-profile pair|max 3, one per distinct|at most 3 subagents|tối đa \*\*3 subagent")
+        live = [ROOT / "OPENCODE-SETUP.md"] + [p for d in ("agents", "templates", "workflows", "skills") for p in (ROOT / d).rglob("*.md")]
+        hits = [f"{p.relative_to(ROOT)}" for p in live if stale.search(p.read_text(encoding="utf-8"))]
+        self.assertEqual(hits, [], "old parallel limits still present")
+        brainstorm = read("agents/brainstorm.md")
+        for needle in ("## Work split", "templates/split.md", "## Out-of-scope proposals"):
+            self.assertIn(needle, brainstorm)
+        self.assertIn("## Slices", read("templates/split.md"))
+        report = read("templates/ticket-report.md")
+        for needle in ("## Đã làm theo từng AC", "```mermaid", "**Độ tin cậy:**", "Không có số đo thì không ghi %"):
+            self.assertIn(needle, report)
+        self.assertIn("ticket-report.md", read("agents/doc-writer.md"))
+        self.assertIn("## Design checks", read("templates/task-brief.md"))
+        self.assertIn("## Design checks", read("agents/arbiter.md"))
+        self.assertIn("Checking the code against the design", read("skills/system-design-review/SKILL.md"))
+
     def test_worker_preamble_and_workdir_references(self):
         self.assertTrue((ROOT / "templates" / "worker-preamble.md").is_file())
         preamble = read("templates/worker-preamble.md")
@@ -291,11 +314,12 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         missing = sorted(p for p in paths if not (base / p).is_file())
         self.assertEqual(missing, [], f"dangling reference paths: {missing}")
 
-    def test_forge_fullstack_pointer_bullets_use_skill_view_shape(self):
-        """Pointer bullets must tell the agent to load the file with skill_view, not a bare relative path."""
+    def test_forge_fullstack_pointer_bullets_use_absolute_read_shape(self):
+        """Pointer bullets must name the reference by absolute path for the read tool, not a bare relative path."""
         base = ROOT / "skills" / "forge-fullstack"
         skill = (base / "SKILL.md").read_text(encoding="utf-8")
-        shape = 'skill_view(name="forge-fullstack", file_path="references/'
+        self.assertNotIn("skill_view(", skill)
+        shape = "`E:/config_harmess/skills/forge-fullstack/references/"
         bad = []
         for line in skill.splitlines():
             if not (line.startswith("- **") and "references/" in line):
@@ -304,7 +328,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             # Matched by EXACT full title on purpose: a prefix would silently exempt future bullets.
             if line.startswith(("- **Seed/data-loading script briefs:**", "- **MR blocked by conflicts / behind target after a push:**")):
                 continue
-            m = re.search(re.escape(shape) + r'([A-Za-z0-9_.-]+\.md)"', line)
+            m = re.search(re.escape(shape) + r'([A-Za-z0-9_.-]+\.md)`', line)
             if not m or not (base / "references" / m.group(1)).is_file() or "see `references/" in line:
                 bad.append(line[:60])
         self.assertEqual(bad, [], f"pointer bullets with wrong shape: {bad}")

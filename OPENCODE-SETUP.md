@@ -107,7 +107,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
    - Opus low plan → worker medium: requirement rõ, UI/test cơ học rộng.
    - Opus medium plan → mixed workers: mỗi task phân loại riêng.
 2. **No fallback worker** — provider/worker fail = blocker (sau 1 retry cùng tier); **tuyệt đối không** thay model khác tự động.
-3. **Concurrency cap:** dispatch **tuần tự** mặc định; song song tối đa **3 subagent**; không bao giờ bắn hết review/planning cùng lúc.
+3. **Song song theo slice:** việc độc lập chia thành slice có file tách rời (`tools/split_check.py` kiểm), chạy theo đợt, tối đa **4** cùng lúc, tier nào cũng được; không bao giờ bắn hết review/planning cùng lúc.
 4. **Review on-demand, đúng 1 con/task** — chỉ dispatch agent review mà task cần; không dispatch tất cả.
 5. **maker ≠ evaluator** — worker không tự certify; completion cần evidence + independent verdict.
 6. **Non-trivial spec/plan cần human approval** trước khi dispatch worker.

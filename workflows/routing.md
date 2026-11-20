@@ -7,14 +7,14 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5[1m] (medium)` and dispatches:
-- **Planning + brainstorm**: `brainstorm-low` (`claude-code/claude-opus-5-5[1m]`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
-- **Plan review**: `plan-review` (`claude-code/claude-opus-5-5[1m]`, variant high) — reviews moderate+ plans against the repo before human approval; `revise` goes back to brainstorm once, then to the human (Plan review gate in `agents/forge.md`)
+Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5 (medium)` and dispatches:
+- **Planning + brainstorm**: `brainstorm-low` (`claude-code/claude-opus-5-5`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
+- **Plan review**: `plan-review` (`claude-code/claude-opus-5-5`, variant high) — reviews moderate+ plans against the repo before human approval; `revise` goes back to brainstorm once, then to the human (Plan review gate in `agents/forge.md`)
 - **Context**: `context-explorer` (`claude-code/claude-haiku-5-5`, variant high) — read-only, no coding
 - **Docs**: `doc-writer` (`claude-code/claude-haiku-5-5`, variant high) — long-form documentation
-- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5[1m]`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand, only the reviews the task needs; `ui-qa` is mandatory whenever UI changes, see the UI gate in `agents/forge.md`): `arbiter` (`claude-code/claude-opus-5-5[1m]`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
-- **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5[1m]`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
+- **Review** (on-demand, only the reviews the task needs; `ui-qa` is mandatory whenever UI changes, see the UI gate in `agents/forge.md`): `arbiter` (`claude-code/claude-opus-5-5`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
 - **Mechanical**: `agentgit` (`claude-code/claude-haiku-5-5`, variant low) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
 
@@ -32,9 +32,9 @@ Do not pair levels mechanically:
 - `brainstorm-low` plan → `worker-medium`: clear requirement, broad mechanical UI/test work.
 - `brainstorm` plan → mixed workers: each subtask classified independently.
 
-## Concurrency cap
+## Concurrency
 
-Dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more, and never two of the same role in one turn. Rationale: concurrent subagent bursts raise the provider error rate. The main agent controls dispatch order; it never fires all review/planning agents together.
+Independent work runs in parallel by slices, not by role: see **Parallel slices** in `agents/forge.md` and **Parallel waves** in `skills/worker-dispatch/SKILL.md` (split checked by `tools/split_check.py`, at most 4 at once, any mix of tiers, each slice one implementer, dispatches a few seconds apart). Work whose input is another subagent's output waits for it. Forge never fires all review/planning agents together.
 
 ## Binary checklist + arbiter loop
 
