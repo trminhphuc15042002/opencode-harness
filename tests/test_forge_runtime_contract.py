@@ -222,8 +222,15 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(".forge/", text)
 
         arbiter = read("agents/arbiter.md")
-        for needle in ["--scope <glob>", "out-of-scope", "after merge"]:
+        for needle in ["--scope <glob>", "out-of-scope", "tools/forge_gate.py", "Behaviour changes"]:
             self.assertIn(needle, arbiter)
+        self.assertNotIn("works only after merge and sync", arbiter)
+        self.assertIn("tools/forge_gate.py", read("agents/agentgit.md"))
+        self.assertIn("tools/forge_gate.py", mandate)
+        for w in ["low", "medium", "high"]:
+            self.assertIn("## Behaviour changes", read(f"agents/worker-{w}.md"))
+        for needle in ["- AC1:", "Protected changes allowed", "- UI:"]:
+            self.assertIn(needle, brief)
         plan_review = read("agents/plan-review.md")
         self.assertIn("**Mandate (moderate+):**", plan_review)
         self.assertIn("do not read `.forge/`", plan_review)

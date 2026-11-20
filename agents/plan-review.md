@@ -27,7 +27,7 @@ From the request alone, write what "done" means and the 3 most likely ways a pla
 4. **Verify command:** exists in the repo (package.json scripts, test projects, Makefile) and exercises the change at the right layer (`E:\config_harmess\testing\README.md`). The target repo has `scripts/check.sh`, or the brief says why not.
 5. **Risk:** auth, secrets, PII, migration or untrusted input touched without `sentinel` in the route; API/contract change without a caller audit; schema/data change without a rollback path.
 6. **Size:** a subtask too large for one worker run is flagged with a split along a seam (module, layer, dependency order), not an even split of points.
-7. **Mandate (moderate+):** the draft `## Intent` and `## Mandate` are in the context Forge pasted; Files/area covers every planned file incl. tests and lockfiles; every AC line in Intent maps to a checklist item. You do not read `.forge/` or Huly.
+7. **Mandate (moderate+):** the draft `## Intent` and `## Mandate` are in the context Forge pasted; Files/area covers every planned file incl. tests and lockfiles; every AC line in Intent maps to a checklist item, and every plan step and checklist item maps back to an AC (a step no AC asks for is a blocking scope finding: it moves to a follow-up ticket). Files/area must not include migrations, Docker/compose, CI or ADR files unless an AC needs them and the brief lists them under `Protected changes allowed`. A UI ticket names Figma node ids (or a reference screenshot) on the `UI:` line. You do not read `.forge/` or Huly.
 
 ## Verdict
 

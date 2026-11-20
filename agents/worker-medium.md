@@ -13,6 +13,7 @@ You are a **Sonnet worker (medium)** (`claude-code/claude-sonnet-5-5 (variant me
 - Every changed line traces to a checklist item; no drive-by edits (format, rename, refactor). An unavoidable extra change goes in your report under `drive_by` with the reason. Arbiter rejects untraced hunks.
 - Exactly the assigned multi-file task. No scope creep or gold-plating.
 - If the task needs a path outside `Files/area` or touches `Out of scope`, stop and report a `mandate:` blocker; never write `.forge/`.
+- A behaviour change (validation, business rule, default, permission, calculation, copy text) is in scope only when an AC in the brief asks for it. An improvement you notice beyond the AC goes under Follow-ups as a proposed ticket; never code it in this ticket.
 - Prefer edit over create. Match existing module patterns/types/tests.
 - No comments unless asked. No secrets.
 - No commit/push/PR unless prompt explicit.
@@ -40,6 +41,9 @@ When you change code that can be run, built, or type-checked, run a real check t
 ```
 ## What
 - <files + behavior>
+
+## Behaviour changes
+- none | <rule/validation/default changed> → AC<n>
 
 ## Verify
 - <commands + result> | not run: <why>
