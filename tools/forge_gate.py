@@ -30,8 +30,10 @@ SENSITIVE = (
     "dockerfile", "dockerfile.*", "*.dockerfile", "docker-compose*.yml", "docker-compose*.yaml",
     "compose.yml", "compose.yaml", "compose.*.yml", "compose.*.yaml",
     ".github/**", ".gitlab-ci.yml", ".gitlab/**", "**/adr/**", "adr-*.md",
+    "**/alembic/versions/**", "**/db/changelog/**", "containerfile", "containerfile.*",
 )
-UI_FILES = ("*.tsx", "*.jsx", "*.vue", "*.svelte", "*.css", "*.scss", "*.sass", "*.less", "*.html")
+UI_FILES = ("*.tsx", "*.jsx", "*.vue", "*.svelte", "*.css", "*.scss", "*.sass", "*.less", "*.html",
+            "tailwind.config.*", "theme.*", "*.styles.ts", "*.styles.js")
 
 
 def _mandate_field(mandate: str, label: str) -> "str | None":
@@ -50,11 +52,13 @@ def parse_task(text: str) -> dict:
     if len(parts) < 2:
         return {"error": "task file has no '## Mandate' section"}
     mandate = re.split(r"^## ", parts[1], maxsplit=1, flags=re.M)[0]
-    ui = (_mandate_field(mandate, "UI") or "").lower()
+    ui = _mandate_field(mandate, "UI")
     return {
         "scope": _split_list(_mandate_field(mandate, "Files/area")),
         "allow": _split_list(_mandate_field(mandate, "Protected changes allowed")),
-        "ui_declared": ui.startswith("yes"),
+        # Only an exact "no" turns the UI gate off; "no Figma: <path>" or anything else is UI work.
+        "ui_line": ui is not None and ui != "",
+        "ui_declared": (ui or "").strip().strip("`").lower() != "no",
         "ui_waived": _mandate_field(mandate, "UI gate waived"),
     }
 
@@ -84,10 +88,19 @@ def run(repo: str, baseline: str, head: str) -> "list[tuple[str, str, int, str]]
     findings = []
     if not task["scope"]:
         findings.append(("no-scope", TASK_FILE, 0, "Mandate has no Files/area globs"))
-    findings += guard.scan_diff(repo, baseline, head, task["allow"], scope=task["scope"])
-
+    for glob in task["scope"]:
+        if "{" in glob or "}" in glob:
+            findings.append(("bad-scope", TASK_FILE, 0, f"brace glob {glob!r} is not supported; list each glob, comma-separated"))
+    if not task["ui_line"]:
+        findings.append(("no-ui-line", TASK_FILE, 0, "Mandate has no 'UI:' line (no | yes — Figma: ... | yes — no Figma: <path>)"))
+    for ref in (baseline, head):
+        if ref.startswith("-"):
+            raise guard._CliError(f"{ref}: invalid revision")
     head_sha = guard._git(repo, "rev-parse", "--verify", "--quiet", head + "^{commit}").decode().strip()
-    base_sha = guard._git(repo, "rev-parse", "--verify", "--quiet", baseline + "^{commit}").decode().strip()
+    # A branch name as baseline may have moved on; diff from where this branch left it.
+    base_sha = guard._git(repo, "merge-base", baseline + "^{commit}", head_sha).decode().strip()
+    findings += guard.scan_diff(repo, base_sha, head_sha, task["allow"], scope=task["scope"])
+
     changed = guard._name_status(guard._git(repo, "diff", "--name-status", "-M", "-z", "--no-ext-diff", base_sha, head_sha))
     allowed = {guard._norm_rel(a) for a in task["allow"]}
     sensitive = [guard._normalize_glob(g) for g in SENSITIVE]

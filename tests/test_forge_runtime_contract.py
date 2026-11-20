@@ -242,7 +242,12 @@ class ForgeRuntimeContractTests(unittest.TestCase):
 
     def test_ui_gate_and_figma_as_spec(self):
         forge = read("agents/forge.md")
-        self.assertIn("UI gate (no exceptions)", forge)
+        self.assertIn("UI gate (no exceptions except a `- UI gate waived:", forge)
+        self.assertIn("worktree optional, brief still required", forge)
+        self.assertIn("never resume a brainstorm session for review", forge)
+        self.assertIn("Your edit tool is denied", read("agents/ui-qa.md"))
+        self.assertIn("only an exact `no` turns the UI gate off", read("templates/task-brief.md"))
+        self.assertNotIn("since workers cannot open Figma either", read("skills/forge-fullstack/references/situational-batch.md"))
         self.assertIn("never treated as a pass", forge)
         ui_qa = read("agents/ui-qa.md")
         frontmatter = ui_qa.split("\n---", 1)[0]

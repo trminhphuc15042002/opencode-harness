@@ -12,11 +12,13 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 
 ## Mandate
 - Difficulty: trivial|standard|moderate|hard|critical
-- Files/area (allowed path globs): <glob>, <glob>
+- Files/area (allowed path globs): <glob>, <glob>   (comma-separated, no `{a,b}` braces)
 - Out of scope: anything not needed by an AC above, plus: <named items>
-- Protected changes allowed: none
-- UI: no | yes — Figma: <file> nodes <id>, <id> | no Figma: <reference screenshot path>
+- Protected changes allowed: none   (exact repo-relative paths, comma-separated; needed for migrations, Docker/compose, CI, ADR)
+- UI: no | yes — Figma: <file> nodes <id>, <id> | yes — no Figma: <reference screenshot path>   (only an exact `no` turns the UI gate off)
 - Review route:
+<!-- Only the human may add: "- UI gate waived: <who> <date> <reason>" -->
+
 
 ## Goal
 

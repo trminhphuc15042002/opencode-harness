@@ -18,7 +18,7 @@ Prevent AI from treating an approximate UI as "close enough" when an approved re
 
 1. Forge turns the source requirement into an evidence matrix before coding.
 2. Maker implements from that contract and runs deterministic component/E2E/a11y plus screenshot checks (self-check).
-3. `ui-qa` inspects the real rendered route and required flows in the OpenChamber web browser (`openchamber_web`, the user's live session, not an isolated profile); a Figma reference is fetched with Figwright `get_screenshot`.
+3. `ui-qa` inspects the real rendered route and required flows in the Forge QA browser (`agents/ui-qa.md` Step 2; never `openchamber_web`, which leaked keystrokes into the chat); a Figma reference is fetched with Figwright `get_screenshot`.
 4. Arbiter compares evidence to the contract and returns pass/fail/blocked; the maker cannot approve itself.
 5. A human approves intentional visual deviation, new design proposals, or changed baselines.
 
