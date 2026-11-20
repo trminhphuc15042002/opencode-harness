@@ -99,6 +99,20 @@ class SplitCheckTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(overlap|shared-dir|same-glob) S1 & S2")
 
+    def test_glob_inside_another_glob_fails(self):
+        for a, b in (("packages/*/drizzle/**", "packages/db/drizzle/*.sql"), ("**/*.sql", "db/migrations/*.sql"),
+                     ("src/**/*.ts", "src/a/*.ts"), ("**", "src/*.ts"), ("app/[id]/page.tsx", "app/[id]/*.tsx")):
+            with self.subTest(a=a, b=b):
+                code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"(overlap|shared-dir|shared-file|same-glob) S1 & S2")
+
+    def test_globs_that_never_meet_are_not_errors(self):
+        for a, b in (("src/a/*.tsx", "src/a/*.css"), ("src/a/**", "src/ab/x.ts"), ("apps/web/**", "apps/webx/**")):
+            with self.subTest(a=a, b=b):
+                code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
+                self.assertEqual(code, 0, out)
+
     def test_repeated_and_dot_slashes_count_as_the_same_glob(self):
         code, out = self.run_split(["| S1 | low | a//b.ts | - | t |", "| S2 | low | ./a/b.ts | - | t |"])
         self.assertEqual(code, 1, out)
