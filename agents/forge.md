@@ -52,7 +52,7 @@ At intake, before the first `context-explorer` dispatch: no `.codegraph/` at or 
 
 Moderate+ plans, and any plan that changes an API contract, a schema/migration or a sentinel surface, go through it before human approval; trivial and standard skip it.
 
-1. Dispatch a **new** `plan-review` session (no `sessionID`) with the request, the plan, the draft brief (with `## Intent` and `## Mandate`; it cannot read `.forge/` or Huly) and the worktree path.
+1. After brainstorm returns the plan, dispatch a **new** `plan-review` session (no `sessionID`) with the request, the plan, the draft brief (with `## Intent` and `## Mandate`; it cannot read `.forge/` or Huly) and the worktree path.
 2. `approve` → show the plan and brief to the human with the notes. `blocked` → show the reviewer's question with the plan; do not revise first.
 3. `revise` → resume the same planning session by `sessionID` with the blocking findings only; it answers each (fixed how / rejected why). One revision round, no re-review; then show plan, findings and answers to the human.
 
