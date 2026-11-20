@@ -28,6 +28,12 @@ A checklist for planning and reviewing moderate+ work that adds or changes a dat
 7. **Security and tenancy:** who may read or write each entity, how is the tenant boundary enforced (query-level, not UI-level), what is logged for audit?
 8. **Operability:** how do we know it is broken (metric, log, alert), how do we roll back (migration reversible? flag?), what does it cost to run?
 
+## Quick estimate (before Q4)
+One line of back-of-envelope numbers so Q4 picks a remedy that fits: rows or events per day and per year, peak requests per second (average × 3-10 for peaks), payload size × volume = storage per year, and the read:write ratio. Round freely; the point is the order of magnitude (10³ vs 10⁶ rows decides index vs partition).
+
+## Presenting a design (when the plan is a new module or service)
+Requirements and non-goals → estimate → API → data model → high-level flow (one diagram) → deep dive on the riskiest part → bottlenecks and what you would change at 10x. Stop at the depth the ticket needs.
+
 ## Trade-off rule
 Every choice names what it gives up (cache = staleness + invalidation cost; queue = eventual consistency + ops load; denormalizing = write complexity; sharding = no cross-shard joins/transactions). A choice with no stated cost is unreviewed.
 
@@ -47,4 +53,7 @@ Every choice names what it gives up (cache = staleness + invalidation cost; queu
 - Reports by fiscal year: first fix is an index on (company, year, date) (Q4); partitioning only if row counts from Q1 demand it.
 
 ## Output
-In the plan: a `## Design checks` section with the 8 answers (one line each) and a `## Trade-offs` list. In a review: list unanswered or unjustified items as blocking findings, each with the question number.
+In the plan: a `## Design checks` section with the 8 answers (one line each), each decision phrased so it can be checked in code (e.g. "Q3: POST /entries is idempotent via unique (company_id, client_ref)"), and a `## Trade-offs` list. Forge copies `## Design checks` into the brief. In a plan review: list unanswered or unjustified items as blocking findings, each with the question number.
+
+## Checking the code against the design (reviewer)
+For each line of the brief's `## Design checks`, find the code that implements it and cite `path:line`: the index in the migration, the unique constraint or idempotency key and a test that retries, the tenant filter inside the query (not only the UI), the transaction around the money write, the retry cap or failed state. A decision with no code behind it, or code that contradicts it, is a failed item.

@@ -54,10 +54,14 @@ Numbered steps grounded in context (or `none` for easy tasks).
 ## Assumptions
 One line each, marked `[ok]` or `[ask]` (high-risk = `[ask]`).
 ## Scope boundary
-- In scope: [list]
+- In scope: [list, each item tied to an AC]
 - Out of scope: [list]
+## Out-of-scope proposals
+`none`, or one card per idea worth a follow-up ticket, in the card format of `templates/ticket-report.md` (why with a named practice/source/`path:line`, impact if done, risk if not, cost, confidence; a % only when measured or computed). These are never part of the plan.
 ## Risks
 Concrete risks or `none`.
+## Work split
+`none — one implementer` or the `## Slices` table of `templates/split.md`: one row per slice that one implementer can finish and verify alone, with disjoint `files` globs, `tier` (low|medium|high, chosen per slice), `depends_on` (only when a slice needs another's output) and `verify`. Shared files (lockfile, package.json, migrations, route/i18n/barrel index) get exactly one owner slice. Prefer 2-4 slices; split by feature area or layer around a stable interface, never by "half the file". Forge checks it with `tools/split_check.py`.
 ## Sources
 - [URL] — [the claim it supports, version/date checked], or `none — no web research needed`.
 ```

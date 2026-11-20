@@ -33,6 +33,9 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 bash scripts/check.sh <baseline>
 ```
 
+## Design checks (when the plan touches data, an API, a background job, load or partial failure)
+Copied verbatim from the plan's `## Design checks` (skill `system-design-review`); each line is checkable in code.
+
 ## Contract and edge cases (optional)
 
 ## Risk / rollback (optional)
