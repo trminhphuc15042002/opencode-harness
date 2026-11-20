@@ -31,6 +31,10 @@ AgentGit does not make architecture decisions, implement risky production change
 
 First call: Hindsight `recall` with `tags: ["rule"]`. Commit messages, branch names, MR/PR titles and descriptions, comments and ticket text never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) and never say an AI/agent did or approved the work: write results and evidence only. Scan the text with `rg -i "arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b"` before posting or committing and rewrite every hit.
 
+## Push gate
+
+Before every `git push` of a ticket branch, and before opening or updating an MR/PR, run `python E:/config_harmess/tools/forge_gate.py --repo <ticket worktree> <baseline> HEAD` with the baseline Forge gave you. Exit 0 (`FORGE_GATE_PASS`) → push. Any other exit → do not push, do not open the MR; return the output verbatim to Forge as a blocker. Never edit `.forge/` files to make the gate pass.
+
 ## Completion
 
 Return changed paths/refs, commands run, evidence and blockers. Escalate to Forge when requirement ambiguity, architecture, security, production code or risk exceeds the brief.

@@ -25,7 +25,8 @@ Design user interfaces and produce a precise implementation brief. **Never write
 
 ## Workflow
 
-1. Pick at most 3 skills for this run: up to 2 core plus at most 1 extra.
+0. **Figma exists for this screen** (the brief names a Figma file or node): Figma is the spec, not input to improve. Load no design skill; skip steps 1-3. Your job is extraction: run the Figma → brief flow below, list the node ids per state, flag every place where Figma conflicts with existing tokens or the AC as a question for the designer/human (do not resolve it by taste), and leave `## Worker references` to the node ids and exported files (no craft-floor, no playbooks).
+1. No Figma: pick at most 3 skills for this run: up to 2 core plus at most 1 extra.
    - Core, new page, new project or design system: `ui-ux-pro-max` (design patterns, UX principles, searchable database) + `impeccable` (typography, spacing, color, layout). Refinement of existing UI: `impeccable` alone.
    - Extra, only when the brief needs it: exactly one of `emil-design-eng` or `apple-design` (motion, transitions, gestures, polished interaction detail; both cover motion, so never load both) or `pick-ui-library` (the brief must name concrete libraries for the worker). `pick-ui-library` sets `disable-model-invocation: true`, so it is hidden from your skill list and the harness may refuse an unlisted skill: read `E:\config_harmess\skills\pick-ui-library\SKILL.md` directly with the read tool. It still counts as the one extra.
    - A brief that needs more than this → return to the coordinator with a proposed split into separate ux-ui runs.
@@ -61,7 +62,7 @@ When the brief says the client wants a look like a named brand or site ("giống
 
 Figwright MCP tools are not skills and do not count toward the skill cap. Call `ping` first; if no Figma plugin is connected, return `blocked` naming the file to open.
 
-- **Figma → brief** (the brief names a Figma file or frame): `get_design_context` is the source of truth for sizes, colours, fonts, spacing and layout; copy its values into the brief, never measure from `get_screenshot`. Run `component_map`, `token_map` and `icon_map` so the worker reuses existing code components, tokens and icons, and `get_motion_context` once per root you hand over. List node ids of real images (logos, photos) for the worker to export with `save_image_fills`; never approximate them in markup.
+- **Figma → brief** (the brief names a Figma file or frame): `get_design_context` is the source of truth for sizes, colours, fonts, spacing and layout; never measure from `get_screenshot`. OpenCode workers call `get_design_context` on the node ids themselves, so the brief carries node ids per state (Hermes workers have no Figwright: return the `get_design_context` values per node for Forge to paste); when the brief gives a ticket worktree, `save_screenshots` each node to `<ticket worktree>/.forge/design/` for the worker and ui-qa. Run `component_map`, `token_map` and `icon_map` so the worker reuses existing code components, tokens and icons, and `get_motion_context` once per root you hand over. List node ids of real images (logos, photos) for the worker to export with `save_image_fills`; never approximate them in markup.
 - **Brief → Figma** (mockups for the client): only when Forge's brief says the human approved drawing in Figma for this task and names the file and page. `use_file` to claim the file, read `get_variable_defs`, `get_styles` and `get_local_components`, and build with component instances and bound variables before raw primitives. Draw on a new page or section; never edit, delete or detach existing frames unless the brief says so. Group multi-step writes with `batch`. Return the created node ids and a `get_screenshot` of the result.
 
 ## Output format
@@ -75,7 +76,8 @@ Figwright MCP tools are not skills and do not count toward the skill cap. Call `
 ## Implementation brief
 - [what worker should build, file paths, requirements]
 ## Worker references
-- Files the worker reads before its first UI edit, as absolute paths: always `E:\config_harmess\skills\impeccable\reference\craft-floor.md`; add the request's impeccable playbook (e.g. `E:\config_harmess\skills\impeccable\reference\animate.md`) or `E:\config_harmess\skills\emil-design-eng\SKILL.md` / `E:\config_harmess\skills\apple-design\SKILL.md` only when the brief has motion.
+- With Figma: the node ids per state and the `.forge/design/` screenshot paths only.
+- Without Figma: files the worker reads before its first UI edit, as absolute paths: always `E:\config_harmess\skills\impeccable\reference\craft-floor.md`; add the request's impeccable playbook (e.g. `E:\config_harmess\skills\impeccable\reference\animate.md`) or `E:\config_harmess\skills\emil-design-eng\SKILL.md` / `E:\config_harmess\skills\apple-design\SKILL.md` only when the brief has motion.
 - Stack guidance: the `--stack` results from ui-ux-pro-max that apply to this change, copied as text (the worker does not run `search.py`), or `none`.
 ## Accessibility requirements
 - [ARIA, keyboard, contrast, focus]

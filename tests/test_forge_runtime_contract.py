@@ -222,8 +222,15 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(".forge/", text)
 
         arbiter = read("agents/arbiter.md")
-        for needle in ["--scope <glob>", "out-of-scope", "after merge"]:
+        for needle in ["--scope <glob>", "out-of-scope", "tools/forge_gate.py", "Behaviour changes"]:
             self.assertIn(needle, arbiter)
+        self.assertNotIn("works only after merge and sync", arbiter)
+        self.assertIn("tools/forge_gate.py", read("agents/agentgit.md"))
+        self.assertIn("tools/forge_gate.py", mandate)
+        for w in ["low", "medium", "high"]:
+            self.assertIn("## Behaviour changes", read(f"agents/worker-{w}.md"))
+        for needle in ["- AC1:", "Protected changes allowed", "- UI:"]:
+            self.assertIn(needle, brief)
         plan_review = read("agents/plan-review.md")
         self.assertIn("**Mandate (moderate+):**", plan_review)
         self.assertIn("do not read `.forge/`", plan_review)
@@ -232,6 +239,28 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in ["execute_code", "`read_file` read-back", "Kanban card body", "one question per call"]:
             self.assertIn(needle, adapter)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
+
+    def test_ui_gate_and_figma_as_spec(self):
+        forge = read("agents/forge.md")
+        self.assertIn("UI gate (no exceptions except a `- UI gate waived:", forge)
+        self.assertIn("worktree optional, brief still required", forge)
+        self.assertIn("never resume a brainstorm session for review", forge)
+        self.assertIn("Your edit tool is denied", read("agents/ui-qa.md"))
+        self.assertIn("only an exact `no` turns the UI gate off", read("templates/task-brief.md"))
+        self.assertNotIn("since workers cannot open Figma either", read("skills/forge-fullstack/references/situational-batch.md"))
+        self.assertIn("never treated as a pass", forge)
+        ui_qa = read("agents/ui-qa.md")
+        frontmatter = ui_qa.split("\n---", 1)[0]
+        self.assertIn("\nvariant: medium\n", frontmatter)
+        for needle in ("Figma comparison by numbers", "never skip", "Verdict: pass|fail|blocked", "SHA: <full HEAD sha"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, ui_qa)
+        self.assertIn("Figma is the spec", read("agents/ux-ui.md"))
+        for w in ["low", "medium", "high"]:
+            text = read(f"agents/worker-{w}.md")
+            self.assertIn("Figma is the spec", text)
+            self.assertIn("`figma:` blocker", text)
+        self.assertNotIn("dispatch exactly one per task", read("workflows/routing.md"))
 
     def test_worker_preamble_and_workdir_references(self):
         self.assertTrue((ROOT / "templates" / "worker-preamble.md").is_file())

@@ -13,7 +13,7 @@ Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5[1m] (
 - **Context**: `context-explorer` (`claude-code/claude-haiku-5-5`, variant high) — read-only, no coding
 - **Docs**: `doc-writer` (`claude-code/claude-haiku-5-5`, variant high) — long-form documentation
 - **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5[1m]`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand only, dispatch exactly one per task): `arbiter` (`claude-code/claude-opus-5-5[1m]`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **Review** (on-demand, only the reviews the task needs; `ui-qa` is mandatory whenever UI changes, see the UI gate in `agents/forge.md`): `arbiter` (`claude-code/claude-opus-5-5[1m]`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
 - **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5[1m]`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
 - **Mechanical**: `agentgit` (`claude-code/claude-haiku-5-5`, variant low) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
