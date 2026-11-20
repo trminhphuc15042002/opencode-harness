@@ -63,10 +63,10 @@ class SplitCheckTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("shared-file S1 & S2", out)
 
-    def test_prefix_only_overlap_is_a_warning(self):
+    def test_globs_in_one_folder_that_never_meet_pass_cleanly(self):
         code, out = self.run_split(["| S1 | medium | src/a/*.tsx | - | t |", "| S2 | low | src/a/*.css | - | t |"])
         self.assertEqual(code, 0, out)
-        self.assertIn("warning possible-overlap S1 & S2", out)
+        self.assertNotIn("overlap", out)
 
     def test_cycle_unknown_dep_tier_and_duplicates_fail(self):
         code, out = self.run_split([
@@ -101,14 +101,19 @@ class SplitCheckTests(unittest.TestCase):
 
     def test_glob_inside_another_glob_fails(self):
         for a, b in (("packages/*/drizzle/**", "packages/db/drizzle/*.sql"), ("**/*.sql", "db/migrations/*.sql"),
-                     ("src/**/*.ts", "src/a/*.ts"), ("**", "src/*.ts"), ("app/[id]/page.tsx", "app/[id]/*.tsx")):
+                     ("src/**/*.ts", "src/a/*.ts"), ("**", "src/*.ts"), ("app/[id]/page.tsx", "app/[id]/*.tsx"),
+                     # crossing globs: each is wider in a different place
+                     ("*.test.ts", "src/a/*.ts"), ("**/*.test.ts", "src/a/**"), ("app/*/page.tsx", "app/dashboard/**"),
+                     ("src/*/index.ts", "src/a/*"), ("src/*.ts", "src/a*"), ("*/db/migrations/*.sql", "apps/*/migrations/*.sql")):
             with self.subTest(a=a, b=b):
                 code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(overlap|shared-dir|shared-file|same-glob) S1 & S2")
 
     def test_globs_that_never_meet_are_not_errors(self):
-        for a, b in (("src/a/*.tsx", "src/a/*.css"), ("src/a/**", "src/ab/x.ts"), ("apps/web/**", "apps/webx/**")):
+        for a, b in (("src/a/*.tsx", "src/a/*.css"), ("src/a/**", "src/ab/x.ts"), ("apps/web/**", "apps/webx/**"),
+                     ("src/w/x.ts", "src/*/y.ts"), ("src/*", "src/a/x.ts"), ("apps/web/src/features/a/**", "apps/web/src/features/b/**"),
+                     ("src/locales/**", "src/a/**"), ("src/a/*.test.ts", "src/b/*.ts")):
             with self.subTest(a=a, b=b):
                 code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
                 self.assertEqual(code, 0, out)

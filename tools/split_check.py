@@ -10,11 +10,11 @@ The split file has a `## Slices` Markdown table:
 | S1 | medium | apps/web/src/a/**, packages/x/y.ts | - | pnpm vitest run a |
 
 Fails (exit 1) on: duplicate or missing ids, unknown tier, a slice without files, an unknown or
-circular dependency, two slices whose globs match the same tracked file, and a shared file
-(lockfile, package.json, migrations, route/i18n/barrel index) claimed by more than one slice.
-Globs that only overlap by prefix (no tracked file matches both yet) are warnings, because new
-files could still collide. Exit 0 prints SPLIT_PASS and the waves (dependency levels, at most
---max-parallel slices each). Exit 2 is a usage or git error.
+circular dependency, two slices whose globs could match the same path (tracked or not yet created,
+decided by intersecting the globs), a shared file (lockfile, package.json, route/i18n/barrel index)
+claimed by more than one slice, and two slices adding to one migrations/drizzle/i18n/locales folder.
+Exit 0 prints SPLIT_PASS and the waves (at most --max-parallel slices each, filled greedily).
+Exit 2 is a usage or git error.
 """
 from __future__ import annotations
 
@@ -63,38 +63,7 @@ def parse_split(text: str) -> "list[dict] | str":
     return out
 
 
-WILD = r"[*?]"  # guard reads "[" literally (Next.js "[id]" routes), so it is not a wildcard here
-
-
-def _sample(glob: str) -> str:
-    """A concrete path the glob itself matches: every wildcard run becomes "w"."""
-    return re.sub(r"\*\*|\*|\?", "w", glob)
-
-
-def _prefix(glob: str) -> str:
-    m = re.search(WILD, glob)
-    return glob[: m.start()] if m else glob
-
-
 SHARED_DIRS = {"migrations", "migration", "drizzle", "i18n", "locales"}
-
-
-def _shared_dir(glob: str) -> "str | None":
-    """'packages/*/drizzle/0012_x.sql' -> 'packages/*/drizzle': new files there can collide (numbering, keys).
-    Kept as a glob so 'packages/*/drizzle' and 'packages/db/drizzle' can be compared by matching."""
-    segs = glob.split("/")
-    for k, seg in enumerate(segs[:-1]):
-        if seg in SHARED_DIRS:
-            return "/".join(segs[: k + 1])
-    return None
-
-
-def _dirs_meet(da: "set[str]", db: "set[str]") -> "str | None":
-    for x in da:
-        for y in db:
-            if x == y or guard._matches_any([x], _sample(y)) or guard._matches_any([y], _sample(x)):
-                return x if x == y else f"{x} ~ {y}"
-    return None
 
 
 def _norm_glob(glob: str) -> str:
@@ -106,20 +75,71 @@ def _norm_glob(glob: str) -> str:
     return g
 
 
-def _certain_overlap(ga_list: "list[str]", gb_list: "list[str]") -> "tuple[str, str] | None":
-    """A wildcard-free path of one slice that the other slice's glob matches, or a 'dir/**' glob that
-    contains the other glob's literal prefix: any file there belongs to both, tracked yet or not."""
-    for xs, ys in ((ga_list, gb_list), (gb_list, ga_list)):
+def _segments(glob: str) -> "list[str]":
+    # Same reading as the diff scan: a glob without "/" matches the file name anywhere.
+    return glob.split("/") if "/" in glob else ["**", glob]
+
+
+def _chars_meet(a: str, b: str) -> bool:
+    return all(x == y or x == "?" or y == "?" for x, y in zip(a, b))
+
+
+def _seg_meet(p: str, q: str) -> bool:
+    """Can one path segment match both patterns? "[" is literal; "*" any run, "?" one char.
+    With a "*": compare the fixed start and the fixed end (conservative: may say yes for exotic multi-star pairs)."""
+    if "*" not in p and "*" not in q:
+        return len(p) == len(q) and _chars_meet(p, q)
+    def ends(s):
+        return (s.split("*", 1)[0], s.rsplit("*", 1)[-1]) if "*" in s else (s, s)
+    (pa, sa), (pb, sb) = ends(p), ends(q)
+    if not _chars_meet(pa, pb) or not _chars_meet(sa[::-1], sb[::-1]):
+        return False
+    for lit, pat in ((p, q), (q, p)):  # a fixed segment must be long enough for the other's fixed parts
+        if "*" not in lit:
+            fp, fs = ends(pat)
+            if len(lit) < len(fp) + len(fs):
+                return False
+    return True
+
+
+def _globs_meet(a: str, b: str) -> bool:
+    """True when some path matches both globs ("**" = zero or more whole segments)."""
+    A, B = _segments(a), _segments(b)
+    memo: dict = {}
+
+    def go(i: int, j: int) -> bool:
+        if (i, j) in memo:
+            return memo[(i, j)]
+        if i == len(A) and j == len(B):
+            r = True
+        elif i < len(A) and A[i] == "**":
+            r = go(i + 1, j) or (j < len(B) and go(i, j + 1))
+        elif j < len(B) and B[j] == "**":
+            r = go(i, j + 1) or (i < len(A) and go(i + 1, j))
+        elif i == len(A) or j == len(B):
+            r = False
+        else:
+            r = _seg_meet(A[i], B[j]) and go(i + 1, j + 1)
+        memo[(i, j)] = r
+        return r
+
+    return go(0, 0)
+
+
+def _shared_dir(glob: str) -> "str | None":
+    """'packages/*/drizzle/0012_x.sql' -> 'packages/*/drizzle': new files there can collide (numbering, keys)."""
+    segs = _segments(glob)
+    for k, seg in enumerate(segs[:-1]):
+        if seg in SHARED_DIRS:
+            return "/".join(segs[: k + 1])
+    return None
+
+
+def _first_meeting(xs, ys) -> "tuple[str, str] | None":
+    for x in xs:
         for y in ys:
-            owner = guard._matches_any(xs, _sample(y))
-            if owner:
-                return owner, y
-        for x in xs:
-            if x.endswith("/**"):
-                base = x[:-2]  # 'dir/'
-                for y in ys:
-                    if _prefix(y).startswith(base) or y == base[:-1]:
-                        return x, y
+            if _globs_meet(x, y):
+                return x, y
     return None
 
 
@@ -167,20 +187,14 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
             same = sorted(set(globs[a["id"]]) & set(globs[b["id"]]))
             if same:
                 errors.append(f"same-glob {pair}: both list {same[0]!r} (a new file would be created twice)")
-            dirs = _dirs_meet({d for d in map(_shared_dir, globs[a["id"]]) if d}, {d for d in map(_shared_dir, globs[b["id"]]) if d})
+            dirs = _first_meeting({d for d in map(_shared_dir, globs[a["id"]]) if d}, {d for d in map(_shared_dir, globs[b["id"]]) if d})
             if dirs:
-                errors.append(f"shared-dir {pair}: both add to {dirs!r} (numbering/keys collide); give it one owner")
+                errors.append(f"shared-dir {pair}: both add to {dirs[0]!r} / {dirs[1]!r} (numbering/keys collide); give it one owner")
             if same or dirs or tuple(sorted((a["id"], b["id"]))) in clashes:
                 continue
-            hit = _certain_overlap(globs[a["id"]], globs[b["id"]])
+            hit = _first_meeting(globs[a["id"]], globs[b["id"]])
             if hit:
-                errors.append(f"overlap {pair}: {hit[0]!r} covers {hit[1]!r} (a file there would belong to both)")
-                continue
-            for ga in globs[a["id"]]:
-                for gb in globs[b["id"]]:
-                    pa, pb = _prefix(ga), _prefix(gb)
-                    if (pa.startswith(pb) or pb.startswith(pa)) and (pa != ga or pb != gb):
-                        warnings.append(f"possible-overlap {a['id']} & {b['id']}: {ga!r} vs {gb!r} (no tracked file in both yet)")
+                errors.append(f"overlap {pair}: {hit[0]!r} and {hit[1]!r} can match the same file")
 
     # Greedy list scheduling: each wave takes up to max_parallel slices whose dependencies all finished in earlier waves.
     waves, done, left = [], set(), {s["id"]: set(s["deps"]) & set(by_id) for s in slices}
