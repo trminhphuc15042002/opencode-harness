@@ -80,26 +80,31 @@ def _segments(glob: str) -> "list[str]":
     return glob.split("/") if "/" in glob else ["**", glob]
 
 
-def _chars_meet(a: str, b: str) -> bool:
-    return all(x == y or x == "?" or y == "?" for x, y in zip(a, b))
-
-
 def _seg_meet(p: str, q: str) -> bool:
-    """Can one path segment match both patterns? "[" is literal; "*" any run, "?" one char.
-    With a "*": compare the fixed start and the fixed end (conservative: may say yes for exotic multi-star pairs)."""
-    if "*" not in p and "*" not in q:
-        return len(p) == len(q) and _chars_meet(p, q)
-    def ends(s):
-        return (s.split("*", 1)[0], s.rsplit("*", 1)[-1]) if "*" in s else (s, s)
-    (pa, sa), (pb, sb) = ends(p), ends(q)
-    if not _chars_meet(pa, pb) or not _chars_meet(sa[::-1], sb[::-1]):
-        return False
-    for lit, pat in ((p, q), (q, p)):  # a fixed segment must be long enough for the other's fixed parts
-        if "*" not in lit:
-            fp, fs = ends(pat)
-            if len(lit) < len(fp) + len(fs):
-                return False
-    return True
+    """Exact: can one path segment match both patterns? "*" = any run, "?" = one char, everything else
+    (including "[") literal. Walks the product of the two patterns: a shared string is built one char
+    at a time, and "*" may also match the empty string."""
+    memo: dict = {}
+
+    def go(i: int, j: int) -> bool:
+        if (i, j) in memo:
+            return memo[(i, j)]
+        memo[(i, j)] = False  # cycle guard; a self-loop never helps reach the end
+        a = p[i] if i < len(p) else None
+        b = q[j] if j < len(q) else None
+        r = a is None and b is None
+        if not r and a == "*":
+            r = go(i + 1, j)
+        if not r and b == "*":
+            r = go(i, j + 1)
+        if not r and a is not None and b is not None and (a in "*?" or b in "*?" or a == b):
+            ni, nj = (i if a == "*" else i + 1), (j if b == "*" else j + 1)
+            if (ni, nj) != (i, j):
+                r = go(ni, nj)
+        memo[(i, j)] = r
+        return r
+
+    return go(0, 0)
 
 
 def _globs_meet(a: str, b: str) -> bool:
@@ -157,6 +162,8 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
         if not s["files"]:
             errors.append(f"no-files {s['id']}")
         for g in s["files"]:
+            if any("**" in seg and seg != "**" for seg in g.replace(chr(92), "/").split("/")):
+                errors.append(f"bad-glob {s['id']}: {g!r} has '**' inside a segment (it spans '/'); use '**' only as a whole segment, e.g. 'src/**/*.ts'")
             if "{" in g or "}" in g:
                 errors.append(f"bad-glob {s['id']}: brace glob {g!r} is not supported")
             if ".." in g.replace(chr(92), "/").split("/") or g.startswith(("/", chr(92))) or re.match(r"^[A-Za-z]:", g):

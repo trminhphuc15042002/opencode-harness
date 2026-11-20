@@ -118,6 +118,20 @@ class SplitCheckTests(unittest.TestCase):
                 code, out = self.run_split([f"| S1 | low | {a} | - | t |", f"| S2 | low | {b} | - | t |"])
                 self.assertEqual(code, 0, out)
 
+    def test_multi_star_segments_are_exact(self):
+        for a, b, meets in (("*.test.*", "src/a/index.ts", False), ("*.spec.*", "*.css", True),  # a.spec.css
+                            ("*.spec.ts", "*.css", False), ("*.spec.*", "*.tsx.snap", True),  # a.spec.tsx.snap
+                            ("src/*.stories.*", "src/a/*.ts", False),
+                            ("src/*.config.*", "src/main.ts", False), ("*.test.*", "src/a/x.test.ts", True),
+                            ("a*b*c", "abc", True), ("a?c", "abcd", False), ("*b*", "x", False)):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(sc._globs_meet(sc._norm_glob(a), sc._norm_glob(b)), meets)
+
+    def test_double_star_inside_a_segment_is_rejected(self):
+        code, out = self.run_split(["| S1 | low | src/**.ts | - | t |", "| S2 | low | lib/** | - | t |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("bad-glob S1", out)
+
     def test_repeated_and_dot_slashes_count_as_the_same_glob(self):
         code, out = self.run_split(["| S1 | low | a//b.ts | - | t |", "| S2 | low | ./a/b.ts | - | t |"])
         self.assertEqual(code, 1, out)
