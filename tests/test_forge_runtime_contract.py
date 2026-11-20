@@ -240,6 +240,23 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(needle, adapter)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
+    def test_ui_gate_and_figma_as_spec(self):
+        forge = read("agents/forge.md")
+        self.assertIn("UI gate (no exceptions)", forge)
+        self.assertIn("never treated as a pass", forge)
+        ui_qa = read("agents/ui-qa.md")
+        frontmatter = ui_qa.split("\n---", 1)[0]
+        self.assertIn("\nvariant: medium\n", frontmatter)
+        for needle in ("Figma comparison by numbers", "never skip", "Verdict: pass|fail|blocked", "SHA: <full HEAD sha"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, ui_qa)
+        self.assertIn("Figma is the spec", read("agents/ux-ui.md"))
+        for w in ["low", "medium", "high"]:
+            text = read(f"agents/worker-{w}.md")
+            self.assertIn("Figma is the spec", text)
+            self.assertIn("`figma:` blocker", text)
+        self.assertNotIn("dispatch exactly one per task", read("workflows/routing.md"))
+
     def test_worker_preamble_and_workdir_references(self):
         self.assertTrue((ROOT / "templates" / "worker-preamble.md").is_file())
         preamble = read("templates/worker-preamble.md")
