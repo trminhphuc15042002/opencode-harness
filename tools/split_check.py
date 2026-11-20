@@ -40,6 +40,7 @@ SHARED = (
 
 
 def parse_split(text: str) -> "list[dict] | str":
+    text = text.lstrip("\ufeff")  # PowerShell 5 writes a BOM
     parts = re.split(r"^## Slices[ \t]*$", text, maxsplit=1, flags=re.M)
     if len(parts) < 2:
         return "split file has no '## Slices' section"
@@ -67,6 +68,18 @@ def _prefix(glob: str) -> str:
     return glob[: m.start()] if m else glob
 
 
+SHARED_DIRS = {"migrations", "migration", "drizzle", "i18n", "locales"}
+
+
+def _shared_dir(glob: str) -> "str | None":
+    """'packages/db/drizzle/0012_x.sql' -> 'packages/db/drizzle': new files there can collide (numbering, keys)."""
+    segs = _prefix(glob).split("/")
+    for k, seg in enumerate(segs[:-1] if not glob.endswith("/**") else segs):
+        if seg in SHARED_DIRS:
+            return "/".join(segs[: k + 1])
+    return None
+
+
 def check(repo: str, slices: "list[dict]", max_parallel: int):
     errors, warnings = [], []
     ids = [s["id"] for s in slices]
@@ -83,6 +96,8 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
         for g in s["files"]:
             if "{" in g or "}" in g:
                 errors.append(f"bad-glob {s['id']}: brace glob {g!r} is not supported")
+            if ".." in g.replace(chr(92), "/").split("/") or g.startswith(("/", chr(92))) or re.match(r"^[A-Za-z]:", g):
+                errors.append(f"bad-glob {s['id']}: {g!r} must be repo-relative and stay inside the repo")
         for d in s["deps"]:
             if d not in by_id:
                 errors.append(f"unknown-dependency {s['id']} -> {d}")
@@ -105,7 +120,14 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
         errors.append(f"{kind} {' & '.join(who)}: {len(paths)} file(s), e.g. {paths[0]}")
     for i, a in enumerate(slices):
         for b in slices[i + 1:]:
-            if tuple(sorted((a["id"], b["id"]))) in clashes:
+            pair = f"{a['id']} & {b['id']}"
+            same = sorted(set(globs[a["id"]]) & set(globs[b["id"]]))
+            if same:
+                errors.append(f"same-glob {pair}: both list {same[0]!r} (a new file would be created twice)")
+            dirs = {d for d in map(_shared_dir, globs[a["id"]]) if d} & {d for d in map(_shared_dir, globs[b["id"]]) if d}
+            if dirs:
+                errors.append(f"shared-dir {pair}: both add to {sorted(dirs)[0]!r} (numbering/keys collide); give it one owner")
+            if same or dirs or tuple(sorted((a["id"], b["id"]))) in clashes:
                 continue
             for ga in globs[a["id"]]:
                 for gb in globs[b["id"]]:
@@ -113,16 +135,17 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
                     if (pa.startswith(pb) or pb.startswith(pa)) and (pa != ga or pb != gb):
                         warnings.append(f"possible-overlap {a['id']} & {b['id']}: {ga!r} vs {gb!r} (no tracked file in both yet)")
 
+    # Greedy list scheduling: each wave takes up to max_parallel slices whose dependencies all finished in earlier waves.
     waves, done, left = [], set(), {s["id"]: set(s["deps"]) & set(by_id) for s in slices}
     while left:
         ready = sorted(i for i, d in left.items() if d <= done)
         if not ready:
             errors.append(f"dependency-cycle among {', '.join(sorted(left))}")
             break
-        for k in range(0, len(ready), max_parallel):
-            waves.append(ready[k:k + max_parallel])
-        done.update(ready)
-        for i in ready:
+        wave = ready[:max_parallel]
+        waves.append(wave)
+        done.update(wave)
+        for i in wave:
             del left[i]
     return errors, warnings, waves
 

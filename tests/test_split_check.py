@@ -85,6 +85,39 @@ class SplitCheckTests(unittest.TestCase):
         self.assertIn("wave 0: S1(low), S2(low)", out)
         self.assertIn("wave 1: S3(low)", out)
 
+    def test_same_new_file_in_two_slices_fails(self):
+        code, out = self.run_split(["| S1 | low | src/new.ts | - | t |", "| S2 | low | src/new.ts, src/b/** | - | t |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("same-glob S1 & S2", out)
+
+    def test_two_slices_adding_to_one_migrations_folder_fail(self):
+        code, out = self.run_split([
+            "| S1 | medium | src/a/**, packages/db/drizzle/0012_a.sql | - | t |",
+            "| S2 | medium | src/b/**, packages/db/drizzle/0013_b.sql | - | t |",
+        ])
+        self.assertEqual(code, 1, out)
+        self.assertIn("shared-dir S1 & S2", out)
+
+    def test_globs_leaving_the_repo_fail(self):
+        code, out = self.run_split(["| S1 | low | ../other/** | - | t |", "| S2 | low | C:/x/** | - | t |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("bad-glob S1", out)
+        self.assertIn("bad-glob S2", out)
+
+    def test_bom_before_the_section_is_accepted(self):
+        path = Path(self.repo, "split.md")
+        path.write_text("\ufeff" + HEAD + "| S1 | low | src/a/** | - | t |\n", encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(sc.main(["--repo", self.repo, "--split", str(path)]), 0, buf.getvalue())
+
+    def test_waves_are_filled_greedily(self):
+        rows = [f"| S{i} | low | src/x{i}/** | - | t |" for i in range(1, 6)] + ["| S6 | low | src/x6/** | S1 | t |"]
+        code, out = self.run_split(rows, max_parallel=4)
+        self.assertEqual(code, 0, out)
+        self.assertIn("wave 0: S1(low), S2(low), S3(low), S4(low)", out)
+        self.assertIn("wave 1: S5(low), S6(low)", out)
+
     def test_missing_section_fails(self):
         path = Path(self.repo, "split.md")
         path.write_text("# nothing\n", encoding="utf-8")

@@ -32,9 +32,9 @@ Do not pair levels mechanically:
 - `brainstorm-low` plan → `worker-medium`: clear requirement, broad mechanical UI/test work.
 - `brainstorm` plan → mixed workers: each subtask classified independently.
 
-## Concurrency cap
+## Concurrency
 
-Dispatch subagents **sequentially** by default. When independent work genuinely benefits from parallelism, run **at most 3 subagents at once** — never more, and never two of the same role in one turn. Rationale: concurrent subagent bursts raise the provider error rate. The main agent controls dispatch order; it never fires all review/planning agents together.
+Independent work runs in parallel by slices, not by role: see **Parallel slices** in `agents/forge.md` and **Parallel waves** in `skills/worker-dispatch/SKILL.md` (split checked by `tools/split_check.py`, at most 4 at once, any mix of tiers, each slice one implementer, dispatches a few seconds apart). Work whose input is another subagent's output waits for it. Forge never fires all review/planning agents together.
 
 ## Binary checklist + arbiter loop
 

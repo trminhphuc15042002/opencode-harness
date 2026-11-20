@@ -269,6 +269,10 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, forge)
         self.assertNotIn("never two of the same role", forge)
+        stale = re.compile(r"(?i)never two of the same role|same role never twice|same-profile pair|max 3, one per distinct|at most 3 subagents|tối đa \*\*3 subagent")
+        live = [ROOT / "OPENCODE-SETUP.md"] + [p for d in ("agents", "templates", "workflows", "skills") for p in (ROOT / d).rglob("*.md")]
+        hits = [f"{p.relative_to(ROOT)}" for p in live if stale.search(p.read_text(encoding="utf-8"))]
+        self.assertEqual(hits, [], "old parallel limits still present")
         brainstorm = read("agents/brainstorm.md")
         for needle in ("## Work split", "templates/split.md", "## Out-of-scope proposals"):
             self.assertIn(needle, brainstorm)
