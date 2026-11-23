@@ -1,5 +1,5 @@
 ---
-description: Test case for doc-writer subagent (claude-code/claude-haiku-5-5 high)
+description: Test case for doc-writer subagent (claude-agent/haiku high)
 ---
 
 # doc-writer Test Cases

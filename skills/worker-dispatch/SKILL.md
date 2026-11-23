@@ -25,9 +25,9 @@ Dispatch through the coordinator's `subagent` tool, one worker per subtask, with
 
 | Difficulty | Agent | Model |
 |---|---|---|
-| trivial/standard | `worker-low` | `claude-code/claude-sonnet-5-5` + `variant: low` |
-| moderate | `worker-medium` | `claude-code/claude-sonnet-5-5` + `variant: medium` |
-| hard/critical | `worker-high` | `claude-code/claude-sonnet-5-5` + `variant: high` |
+| trivial/standard | `worker-low` | `claude-agent/sonnet` + `variant: low` |
+| moderate | `worker-medium` | `claude-agent/sonnet` + `variant: medium` |
+| hard/critical | `worker-high` | `claude-agent/sonnet` + `variant: high` |
 
 The worker's returned text is the dispatch record: it must carry the exact commands it ran and their raw output. A non-zero worker or provider exit is blocked after exactly one retry at the same tier.
 

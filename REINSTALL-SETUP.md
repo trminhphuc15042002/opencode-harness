@@ -136,21 +136,21 @@ Nguồn: `C:\Users\trmin\.config\opencode\opencode.json`.
 
 | Agent | Mode | Model | Vai trò |
 |---|---|---|---|
-| `forge` | primary | `claude-code/claude-sonnet-5-5` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
-| `brainstorm-low` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: low` | Planning task dễ |
-| `brainstorm` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: medium` | Planning task vừa-khó, mơ hồ |
-| `plan-review` | subagent (ro) | `claude-code/claude-opus-5-5` + `variant: high` | Review plan moderate+ với repo trước khi human duyệt |
-| `context-explorer` | subagent (ro) | `claude-code/claude-haiku-5-5` + `variant: high` | Quick lookup (paths only) + deep context |
-| `doc-writer` | subagent | `claude-code/claude-haiku-5-5` + `variant: high` | Specs, ADRs, docs |
-| `worker-low` | subagent | `claude-code/claude-sonnet-5-5` + `variant: low` | Trivial/Standard |
-| `worker-medium` | subagent | `claude-code/claude-sonnet-5-5` + `variant: medium` | Moderate |
-| `worker-high` | subagent | `claude-code/claude-sonnet-5-5` + `variant: high` | Hard/Critical |
-| `arbiter` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
-| `sentinel` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Security review khi có risk trigger |
-| `cross-review` | subagent | `claude-code/claude-opus-5-5` (effort mặc định) | Review PR/MR range pinned |
-| `ux-ui` | subagent | `claude-code/claude-opus-5-5` + `variant: medium` | Design brief |
-| `ui-qa` | subagent | `claude-code/claude-opus-5-5` + `variant: low` | UI evidence qua `openchamber_web` |
-| `agentgit` | subagent | `claude-code/claude-haiku-5-5` + `variant: low` | Mechanical Git/docs/PR/worktree |
+| `forge` | primary | `claude-agent/sonnet` + `variant: medium` | Coordinator: intake, dispatch, binary checklist + arbiter loop |
+| `brainstorm-low` | subagent (ro) | `claude-agent/opus` + `variant: low` | Planning task dễ |
+| `brainstorm` | subagent (ro) | `claude-agent/opus` + `variant: medium` | Planning task vừa-khó, mơ hồ |
+| `plan-review` | subagent (ro) | `claude-agent/opus` + `variant: high` | Review plan moderate+ với repo trước khi human duyệt |
+| `context-explorer` | subagent (ro) | `claude-agent/haiku` + `variant: high` | Quick lookup (paths only) + deep context |
+| `doc-writer` | subagent | `claude-agent/haiku` + `variant: high` | Specs, ADRs, docs |
+| `worker-low` | subagent | `claude-agent/sonnet` + `variant: low` | Trivial/Standard |
+| `worker-medium` | subagent | `claude-agent/sonnet` + `variant: medium` | Moderate |
+| `worker-high` | subagent | `claude-agent/sonnet` + `variant: high` | Hard/Critical |
+| `arbiter` | subagent | `claude-agent/opus` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
+| `sentinel` | subagent | `claude-agent/opus` + `variant: medium` | Security review khi có risk trigger |
+| `cross-review` | subagent | `claude-agent/opus` (effort mặc định) | Review PR/MR range pinned |
+| `ux-ui` | subagent | `claude-agent/opus` + `variant: medium` | Design brief |
+| `ui-qa` | subagent | `claude-agent/opus` + `variant: low` | UI evidence qua `openchamber_web` |
+| `agentgit` | subagent | `claude-agent/haiku` + `variant: low` | Mechanical Git/docs/PR/worktree |
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
@@ -314,7 +314,7 @@ Config: `C:\Users\trmin\.config\openchamber\`.
 - `projects/` — 8 projects: `trmin` (C:\Users\trmin), `Nexora-Management-System`, `agentpet`, `html_loginFB`, `zed_dev`, `block-layout-group_1`, `NTL-repo`, `cellphones`.
 - `sessions-directories.json`, `discovered-apps.json`, `jwt-secret`, `ui-passkeys.json` (runtime).
 - **Scheduled tasks:** hiện tại **không có** (schedule.list = 0).
-- Recent models trong OpenChamber: `claude-code/claude-sonnet-5-5`, `claude-code/claude-opus-5-5`, `claude-code/claude-haiku-5-5`.
+- Recent models trong OpenChamber: `claude-agent/sonnet`, `claude-agent/opus`, `claude-agent/haiku`.
 
 ---
 
@@ -423,7 +423,7 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
    `ppt-master` đã gỡ (2026-10-23): slide dùng `slides` của bộ ui-ux-pro-max (HTML), file .pptx dùng skill `pptx`.
 
 ### Bước 4 — Kiểm tra hoạt động
-1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-code/claude-sonnet-5-5` variant `medium`.
+1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-agent/sonnet` variant `medium`.
 2. Junction `agent`, `skills`, `commands`, `plugins` đã do `install-opencode.ps1` tạo. Kiểm tra `Get-Item $env:USERPROFILE\.config\opencode\agent` có `LinkType = Junction`.
 3. Test memory: `/recall test` → Hindsight :9177 phải trả context.
 4. Test OpenChamber: mở project, snapshot browser panel.

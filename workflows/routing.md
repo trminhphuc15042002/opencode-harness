@@ -7,15 +7,15 @@ Worker effort = implementation coupling, changed files, debugging and test burde
 
 ## Forge coordinator model
 
-Forge is the only primary agent. It runs on `claude-code/claude-sonnet-5-5 (medium)` and dispatches:
-- **Planning + brainstorm**: `brainstorm-low` (`claude-code/claude-opus-5-5`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
-- **Plan review**: `plan-review` (`claude-code/claude-opus-5-5`, variant high) — reviews moderate+ plans against the repo before human approval; `revise` goes back to brainstorm once, then to the human (Plan review gate in `agents/forge.md`)
-- **Context**: `context-explorer` (`claude-code/claude-haiku-5-5`, variant high) — read-only, no coding
-- **Docs**: `doc-writer` (`claude-code/claude-haiku-5-5`, variant high) — long-form documentation
-- **Implementation**: `worker-low|medium|high` (`claude-code/claude-sonnet-5-5`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
-- **Review** (on-demand, only the reviews the task needs; `ui-qa` is mandatory whenever UI changes, see the UI gate in `agents/forge.md`): `arbiter` (`claude-code/claude-opus-5-5`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
-- **UI/UX**: `ux-ui` (`claude-code/claude-opus-5-5`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
-- **Mechanical**: `agentgit` (`claude-code/claude-haiku-5-5`, variant low) — Git/docs/PR/worktree ops
+Forge is the only primary agent. It runs on `claude-agent/sonnet (medium)` and dispatches:
+- **Planning + brainstorm**: `brainstorm-low` (`claude-agent/opus`, variant low) for easy tasks, `brainstorm` (variant medium) for medium-hard
+- **Plan review**: `plan-review` (`claude-agent/opus`, variant high) — reviews moderate+ plans against the repo before human approval; `revise` goes back to brainstorm once, then to the human (Plan review gate in `agents/forge.md`)
+- **Context**: `context-explorer` (`claude-agent/haiku`, variant high) — read-only, no coding
+- **Docs**: `doc-writer` (`claude-agent/haiku`, variant high) — long-form documentation
+- **Implementation**: `worker-low|medium|high` (`claude-agent/sonnet`, variant low/medium/high) — effort per subtask coupling, changed files, debugging/test burden
+- **Review** (on-demand, only the reviews the task needs; `ui-qa` is mandatory whenever UI changes, see the UI gate in `agents/forge.md`): `arbiter` (`claude-agent/opus`, variant medium) — independent verdict + evidence verification; `sentinel` (same model) — security review; `cross-review` — PR/MR range review; `ui-qa` — UI visual verification
+- **UI/UX**: `ux-ui` (`claude-agent/opus`, variant medium) — design + implementation brief; implementation dispatched to `worker-*`; `ui-qa` — visual verification
+- **Mechanical**: `agentgit` (`claude-agent/haiku`, variant low) — Git/docs/PR/worktree ops
 - **Worker self-check**: worker runs tests/lint/typecheck/build and returns raw evidence; `arbiter` verifies it
 
 Model and effort live in each agent's frontmatter (`E:\config_harmess\agents\*.md`); this page mirrors them. Escalate hard security/architecture decisions to `sentinel` or to human.
@@ -52,7 +52,7 @@ Canonical block: `agents/forge.md` → `## Route notice`. Do not copy it here.
 
 ## AgentGit operations lane
 
-`agentgit` (`claude-code/claude-haiku-5-5`, variant low) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
+`agentgit` (`claude-agent/haiku`, variant low) for low-risk mechanical operations: specifications, Markdown, task briefs, worktree/branch creation, Git/GitHub/PR preparation, reviewed ticket retrieval and evidence formatting. No architecture, no merge, no production changes, no self-approval.
 
 ## No fallback worker
 
