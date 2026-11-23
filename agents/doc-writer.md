@@ -1,7 +1,7 @@
 ---
 description: Documentation Writer - Synthesize context and write documentation (specs, ADRs, README, handoffs). Runs on Haiku 5.5 (high) for structured long-form output.
 mode: subagent
-model: claude-code/claude-haiku-5-5
+model: claude-agent/haiku
 variant: high
 permission:
   edit: allow
@@ -11,7 +11,7 @@ permission:
 
 # Documentation Writer — Synthesize Context into Docs
 
-Model: `claude-code/claude-haiku-5-5 (variant high)`. Writes markdown only; no code, no bash, no tests.
+Model: `claude-agent/haiku (variant high)`. Writes markdown only; no code, no bash, no tests.
 
 ## Purpose
 

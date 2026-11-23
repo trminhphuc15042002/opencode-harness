@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class AgentEncodingContractTests(unittest.TestCase):
     def test_agentgit_uses_haiku(self):
         text = (ROOT / "agents" / "agentgit.md").read_text(encoding="utf-8")
-        self.assertIn("\nmodel: claude-code/claude-haiku-5-5\n", text)
+        self.assertIn("\nmodel: claude-agent/haiku\n", text)
 
     def test_read_only_roles_deny_edits(self):
         for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "plan-review", "ui-qa", "ux-ui"):

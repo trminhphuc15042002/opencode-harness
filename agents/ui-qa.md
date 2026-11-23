@@ -1,7 +1,7 @@
 ---
 description: UI QA - Independent visual and interaction verifier. Uses approved references, states, screenshots and browser evidence; never infers missing design intent.
 mode: subagent
-model: claude-code/claude-opus-5-5
+model: claude-agent/opus
 variant: medium
 permission:
   edit: deny

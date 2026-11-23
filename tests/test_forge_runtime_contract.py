@@ -39,7 +39,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
     def test_plan_review_gates_plans_before_human_approval(self):
         agent = read("agents/plan-review.md")
         frontmatter = agent.split("\n---", 1)[0]
-        self.assertIn("\nmodel: claude-code/claude-opus-5-5\n", frontmatter)
+        self.assertIn("\nmodel: claude-agent/opus\n", frontmatter)
         self.assertIn("\nvariant: high\n", frontmatter)
         for marker in ("approve | revise | blocked", "## Blocking findings"):
             with self.subTest(marker=marker):
@@ -58,7 +58,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for name in ("forge", "worker-low", "worker-medium", "worker-high"):
             with self.subTest(agent=name):
                 frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
-                self.assertIn("\nmodel: claude-code/claude-sonnet-5-5\n", frontmatter)
+                self.assertIn("\nmodel: claude-agent/sonnet\n", frontmatter)
         self.assertIn('"model": "claude-code/claude-sonnet-5-5"', read("opencode/opencode.json"))
 
     def test_forge_bootstraps_missing_codegraph_index(self):

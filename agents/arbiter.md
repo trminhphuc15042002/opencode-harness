@@ -1,7 +1,7 @@
 ---
 description: Arbiter - Independent reviewer. Fresh-context verdict approve | request changes | blocked, with evidence. Never implements the judged diff.
 mode: subagent
-model: claude-code/claude-opus-5-5
+model: claude-agent/opus
 variant: medium
 permission:
   edit: deny
