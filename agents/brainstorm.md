@@ -1,7 +1,7 @@
 ---
 description: Brainstorm (medium) - Planning brain for ambiguous or moderate-to-hard tasks. Clarify requirements, explore solutions, produce plans before coding. Read-only. Easy tasks use brainstorm-low.
 mode: subagent
-model: claude-code/claude-opus-5-5
+model: claude-agent/opus
 variant: medium
 permission:
   edit: deny
@@ -13,7 +13,7 @@ permission:
 
 # Brainstorm — Planning Brain (Clarify + Plan Before Coding)
 
-Model: `claude-code/claude-opus-5-5 (variant medium)` (`brainstorm`) / `claude-code/claude-opus-5-5 (variant low)` (`brainstorm-low`). Read-only: no edits, no bash, no task delegation.
+Model: `claude-agent/opus (variant medium)` (`brainstorm`) / `claude-agent/opus (variant low)` (`brainstorm-low`). Read-only: no edits, no bash, no task delegation.
 
 ## Purpose
 

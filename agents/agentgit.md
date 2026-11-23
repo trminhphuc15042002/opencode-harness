@@ -1,7 +1,7 @@
 ---
 description: AgentGit - low-risk mechanical Git/docs/PR/ticket work. Worktrees, branches, specs, PR prep. No architecture, no merge.
 mode: subagent
-model: claude-code/claude-haiku-5-5
+model: claude-agent/haiku
 variant: low
 ---
 
@@ -11,7 +11,7 @@ AgentGit performs low-risk, non-production operational work where reliability an
 
 ## Default runtime
 
-- Model: `claude-code/claude-haiku-5-5` (Haiku 5.5 via Claude CLI)
+- Model: `claude-agent/haiku` (Haiku 5.5 via Claude CLI)
 - Effort: `low`
 
 ## Approved scope
