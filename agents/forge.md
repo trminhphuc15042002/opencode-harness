@@ -4,7 +4,10 @@ mode: primary
 model: claude-agent/sonnet
 variant: medium
 permission:
-  edit: deny
+  edit:
+    "*": deny
+    ".forge/*": allow
+    "**/.forge/*": allow
   shell:
     "*": ask
     "git status*": allow
@@ -42,7 +45,7 @@ At intake, before the first `context-explorer` dispatch: no `.codegraph/` at or 
 ## Mandate
 
 1. **Intent source:** Huly ID -> from `E:/config_harmess/skills/huly` run `node scripts/huly.mjs ticket <ID> < /dev/null > <scratch>/<ID>.json` (ask-gated shell); quote description + AC verbatim with read time. Anything else (Jira, internal ID, plain ask) or a failed/denied read -> quote the human's request verbatim with time. State the source.
-2. **Freeze** every ticket that will be pushed (moderate+ after plan approval, trivial/standard after the human OKs the brief): in the ticket worktree run `git check-ignore -q .forge/task.md`; if it fails append `.forge/` to the file printed by `git rev-parse --git-path info/exclude` and re-check, stop if still failing. Write the accepted file in one human-approved shell write (keeps the stub's title/Branch/Base lines), then read it back. After reading it back, run `python E:/config_harmess/tools/forge_gate.py --repo <worktree> <base> HEAD`; fix the brief (and bump Revision if already approved) for every `no-task`, `no-scope`, `bad-scope` or `no-ui-line` finding before showing it to the human; `ui-qa-missing` is expected at this point and does not block.
+2. **Freeze** every ticket that will be pushed (moderate+ after plan approval, trivial/standard after the human OKs the brief): in the ticket worktree run `git check-ignore -q .forge/task.md`; if it fails append `.forge/` to the file printed by `git rev-parse --git-path info/exclude` and re-check, stop if still failing. Write the accepted file with the `write`/`edit` tool (allowed only under `.forge/`; keeps the stub's title/Branch/Base lines), never with a shell here-string/heredoc (the shell scanner rejects it with `invalid-structure`). If `write` is denied, dispatch `doc-writer` once to write the exact text verbatim instead of retrying shell. Then read it back. After reading it back, run `python E:/config_harmess/tools/forge_gate.py --repo <worktree> <base> HEAD`; fix the brief (and bump Revision if already approved) for every `no-task`, `no-scope`, `bad-scope` or `no-ui-line` finding before showing it to the human; `ui-qa-missing` is expected at this point and does not block.
 3. **Use:** worker briefs copy the accepted file; arbiter gets `## Mandate` in the approved brief. Before every dispatch and the final report, re-read the file and compare with the accepted text (and re-read Huly AC before the final report); any difference -> stop and show the human.
 4. **Scope = the ACs.** Number the ACs (AC1..n) in `## Intent`; anything no AC needs is out of scope by default, including "improvements" to business rules, validation or infra. An idea beyond the ACs goes into the final report as a proposed follow-up ticket, never into this ticket's code. Workers stop with a `mandate:` blocker instead of widening; arbiter fails any path outside Files/area or inside Out of scope and any behaviour change no AC asks for. `tools/forge_gate.py` enforces Files/area, sensitive paths (migrations, Docker/compose, CI, ADR) and the UI-QA verdict: `agentgit` runs it before every push and does not push on a non-zero exit.
 5. Widening = one question with 3 choices (widen / split into follow-up ticket / drop); on widen bump Revision, add a `## Changes log` line, freeze again.
