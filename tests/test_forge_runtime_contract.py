@@ -59,7 +59,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(agent=name):
                 frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
                 self.assertIn("\nmodel: claude-agent/sonnet\n", frontmatter)
-        self.assertIn('"model": "claude-code/claude-sonnet-5-5"', read("opencode/opencode.json"))
+        self.assertIn('"model": "claude-agent/sonnet"', read("opencode/opencode.json"))
 
     def test_forge_bootstraps_missing_codegraph_index(self):
         forge = read("agents/forge.md")
@@ -125,7 +125,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             "No fallback worker",
             "brainstorm",
             "plan-review",
-            "claude-code/claude-sonnet-5-5",
+            "claude-agent/sonnet",
         ]:
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)

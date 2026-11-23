@@ -1,5 +1,5 @@
 ---
-description: Test case for context-explorer subagent (claude-code/claude-haiku-5-5 high)
+description: Test case for context-explorer subagent (claude-agent/haiku high)
 ---
 
 # context-explorer Test Cases
