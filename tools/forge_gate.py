@@ -45,16 +45,17 @@ DATE = r"\d{4}-\d{2}-\d{2}"
 LEGACY_UNTIL = datetime.date(2026, 12, 10)
 # The name is short and plain, so a sentence about exceptions cannot sit between "all" and the date.
 WHO = r"[^\W\d_][^\W\d_ .]*(?:[ .]+[^\W\d_]+){0,5}"
-WAIVE_ALL = re.compile(rf"all[ \t]*[—–-][ \t]*{WHO}[ \t]+{DATE}[ \t]+(?P<reason>\S.*)$", re.I)
-# Read without accents. "chi"/"only" count in the reason only: they can be part of a name ("chị Lan").
-PARTIAL = re.compile(r"\b(tru|ngoai tru|khong mien|except|but not|other than)\b", re.I)
-PARTIAL_REASON = re.compile(r"(?<!-)\b(chi|only)\b", re.I)
+WAIVE_ALL = re.compile(rf"all[ \t]*[—–-][ \t]*{WHO}[ \t]+{DATE}[ \t]+\S", re.I)
+# Words that make a waiver partial, read without accents. Plain "chi" and "only" are not here: "chi phí",
+# "địa chỉ" and "backend only" are ordinary reasons. A guess at free text, so the finding names the word.
+PARTIAL = re.compile(r"\b(tru|ngoai tru|khong mien|khong bao gom|except|excluding|but not|other than|"
+                     r"chi (?:man|cho|mien|ap dung|phan|muc|rieng|s?\d)|rieng man|only (?:the|for|on|items?))\b", re.I)
 WAIVE_ITEMS = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+\S", re.I)
 DELTA = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+([0-9a-f]{{7,40}})[ \t]+\S", re.I)
 MARKUP = r"[\s>*+\-•#_`|\d.)\[\]xX]*"
-GATE_LIKE = re.compile(rf"^{MARKUP}(?:<!--)?{MARKUP}gates?\b", re.I | re.M)
-VERDICT_LIKE = re.compile(rf"^{MARKUP}(?:final\s+)?(?:verdict|disposition)\b[\s*_`]*(?P<sep>[:|]?)[\s*_`|]*(?P<value>.*)$", re.I)
-VERDICT_WORDS = ("approve", "request", "blocked", "pass", "fail", "proposal", "reject")
+GATE_LIKE = re.compile(rf"^{MARKUP}(?:<!--)?{MARKUP}['\"]?gates?['\"*_`\s]*(?:[:=|]|v\d|$)", re.I | re.M)
+VERDICT_LIKE = re.compile(rf"^{MARKUP}(?:[\w-]+[ \t]+){{0,3}}(?:verdict|disposition)(?:[ \t]*\([^)]*\))?[\s*_`]*(?P<sep>[:|=—–-]?)[\s*_`|]*(?P<value>.*)$", re.I)
+VERDICT_LINE = re.compile(r"[\W_]*(approved?|request[ _]changes|blocked|pass(?:ed)?|fail(?:ed)?|proposal|rejected?)[\W_]*", re.I)
 TARGETS = ("origin/HEAD", "origin/main", "origin/master", "origin/dev", "origin/develop", "main", "master", "dev", "develop")
 # Changes after a review that need no new one. Narrow on purpose: Markdown elsewhere can be behaviour
 # (agent prompts, skills, AGENTS.md).
@@ -92,9 +93,13 @@ def _plain(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
+def _why(line: str) -> str:
+    hit = PARTIAL.search(_plain(line)) if line.startswith("UI gate waived: all") else None
+    return f" reads as partial because of {hit.group()!r}" if hit else ""
+
+
 def _waives_all(value: str) -> bool:
-    m = WAIVE_ALL.match(value)
-    return bool(m) and not PARTIAL.search(_plain(value)) and not PARTIAL_REASON.search(_plain(m.group("reason")))
+    return bool(WAIVE_ALL.match(value)) and not PARTIAL.search(_plain(value))
 
 
 def _mandate_fields(mandate: str, label: str) -> "list[str]":
@@ -114,8 +119,7 @@ def _split_list(value: "str | None") -> "list[str]":
 
 
 def parse_task(text: str) -> dict:
-    raw = re.split(r"^## Mandate[ \t]*$", text, maxsplit=1, flags=re.M)
-    raw_mandate = re.split(r"^## ", raw[1], maxsplit=1, flags=re.M)[0] if len(raw) > 1 else ""
+    raw = text
     text = visible(text)
     parts = re.split(r"^## Mandate[ \t]*$", text, maxsplit=1, flags=re.M)
     if len(parts) < 2:
@@ -138,7 +142,7 @@ def parse_task(text: str) -> dict:
         "bad_waivers": bad,
         "deltas": [m.group(1).lower() for d in deltas if (m := DELTA.match(d))],
         "gate": [v.strip("`").lower() for v in _mandate_fields(mandate, "Gate")],
-        "gate_line": bool(GATE_LIKE.search(raw_mandate)),
+        "gate_line": bool(GATE_LIKE.search(raw)),
         "base": _mandate_field(parts[0], "Base") or "",
         "difficulty": (_mandate_field(mandate, "Difficulty") or "").strip("`").lower(),
     }
@@ -192,11 +196,17 @@ def _other_verdict(lines: "list[str]", want: str) -> str:
     """The first later line that states a different verdict ("## Verdict" may have its word on the next line)."""
     for i, line in enumerate(lines):
         m = VERDICT_LIKE.match(line)
-        if not m or (m.group("value") and not m.group("sep")):
+        if not m:
             continue
-        value = (m.group("value") or (lines[i + 1] if i + 1 < len(lines) else "")).lstrip(" *_`>#-").lower()
-        if value.startswith(VERDICT_WORDS) and not value.startswith(want):
-            return value
+        value = m.group("value").strip()
+        if value and m.group("sep"):
+            same = re.match(rf"[\W_]*{want}(?:ed)?\b(?![\W_]*(?:with|if|but|after|pending|once)\b)", value, re.I)
+            if not same:
+                return value
+        elif not value and i + 1 < len(lines):
+            alone = VERDICT_LINE.fullmatch(lines[i + 1])
+            if alone and not alone.group(1).lower().startswith(want):
+                return lines[i + 1]
     return ""
 
 
@@ -257,7 +267,7 @@ def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[
     if not task["ui_line"]:
         findings.append(("no-ui-line", TASK_FILE, 0, "Mandate has no 'UI:' line (no | yes — Figma: ... | yes — no Figma: <path>)"))
     for line in task["bad_waivers"]:
-        findings.append(("waiver-format", TASK_FILE, 0, f"{line[:80]!r}: use 'UI gate waived: all - <who> <YYYY-MM-DD> <reason>', "
+        findings.append(("waiver-format", TASK_FILE, 0, f"{line[:80]!r}{_why(line)}: use 'UI gate waived: all - <who> <YYYY-MM-DD> <reason>', "
                          "'UI items waived: <who> <YYYY-MM-DD> <items>' (gate stays on) or "
                          "'Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>'"))
     if task["gate_line"] and task["gate"] != ["v2"]:

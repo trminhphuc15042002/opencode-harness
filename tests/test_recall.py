@@ -154,7 +154,7 @@ class RecallTests(unittest.TestCase):
             self.assertEqual(self.run_main("--repo", str(self.repo), "x")[0], 3)
 
     def test_the_question_never_leaves_this_machine(self):
-        for url in ("http://example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com", "https://10.0.0.5:9177", "http://[bad"):
+        for url in ("http://example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com", "https://10.0.0.5:9177", "http://[bad", "file://localhost/x", "http://evil.example\\@127.0.0.1"):
             with self.subTest(url=url), mock.patch.object(recall, "URL", url), mock.patch.object(recall._OPENER, "open") as opened:
                 self.assertEqual(self.run_main("--repo", str(self.repo), "x")[0], 3)
                 opened.assert_not_called()

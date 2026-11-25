@@ -48,7 +48,7 @@ def _powershell_literal(command: str) -> bool:
             quote = "" if ch == '"' else quote
         elif ch in "'\"":
             quote = ch
-        elif ch in "(){}@$`":
+        elif ch in "(){}@$`,#\r\n":
             return False
     return not quote
 

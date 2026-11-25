@@ -344,7 +344,7 @@ class GuardTest(unittest.TestCase):
     def test_powershell_expressions_are_refused(self):
         ev = lambda tool, cmd: guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": cmd}}, self.ALLOW)[0]  # noqa: E731
         for cmd in ("git show (Set-Content z 1)", "git show @(x)", "git show $x", 'git show "$(x)"', "git show {x}", "git log -1 \"it's\" (Remove-Item x) \"it's\"",
-                    "git diff \"'\" (New-Item p -Force) \"'\"", "git show 'open", "git show \u2018a\u2019 x", 'git show "a`" (x) "'):
+                    "git diff \"'\" (New-Item p -Force) \"'\"", "git show 'open", "git show # '\ngit show (x) # '", "git diff main ,--output=x", "git show \u2018a\u2019 x", 'git show "a`" (x) "'):
             self.assertEqual(ev("PowerShell", cmd), 2, cmd)
         for cmd in ("git show abc", "git log --format='%h (%an)'", "git diff a..b -- 'src/(app)/x.tsx'", 'git show "a (b)"', "git log --grep=\"it's fine\""):
             self.assertEqual(ev("PowerShell", cmd), 0, cmd)
