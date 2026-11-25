@@ -54,15 +54,14 @@ class TranslateTest(unittest.TestCase):
             sync.translate("x", fm, body)
 
     def test_path_scoped_edit_is_refused(self):
-        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  edit:\n    '*': deny\n---\nB\n"
+        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  edit:\n    '*': ask\n---\nB\n"
         fm, body = sync.split_frontmatter(text)
         with self.assertRaises(sync.SyncError):
             sync.translate("x", fm, body)
 
     def test_real_agents_all_translate(self):
-        files = sync.build(REPO / "agents", include_forge=False)
-        self.assertEqual(len(files), 14)
-        self.assertNotIn("forge.md", files)
+        files = sync.build(REPO / "agents")
+        self.assertEqual(len(files), 15)
         for name, text in files.items():
             fm, _ = parse_out(text)
             self.assertEqual(fm["name"] + ".md", name)
@@ -72,10 +71,24 @@ class TranslateTest(unittest.TestCase):
         self.assertIn("hooks", parse_out(files["cross-review.md"])[0])
         self.assertNotIn("Edit", parse_out(files["worker-low.md"])[0].get("disallowedTools", ""))
 
+    def test_forge_limits_become_three_hooks(self):
+        fm, _ = parse_out(sync.build(REPO / "agents")["forge.md"])
+        self.assertNotIn("disallowedTools", fm)  # Forge keeps Agent, Edit, Bash; hooks narrow them
+        entries = fm["hooks"]["PreToolUse"]
+        by_matcher = {e["matcher"]: e["hooks"][0]["command"] for e in entries}
+        self.assertEqual(set(by_matcher), {"Edit|Write|NotebookEdit", "Bash|PowerShell", "Agent|Task"})
+        self.assertIn('path-allowlist --allow ".forge/*"', by_matcher["Edit|Write|NotebookEdit"])
+        self.assertIn("--otherwise ask", by_matcher["Bash|PowerShell"])
+        agents = by_matcher["Agent|Task"]
+        for name in ("worker-low", "arbiter", "ui-qa", "sentinel"):
+            self.assertIn(f'--allow "{name}"', agents)
+        for name in ("forge", "general", "explore"):
+            self.assertNotIn(f'--allow "{name}"', agents)
+
     def test_body_is_verbatim(self):
         src = (REPO / "agents" / "arbiter.md").read_text(encoding="utf-8")
         _, body = sync.split_frontmatter(src)
-        out = sync.build(REPO / "agents", False)["arbiter.md"]
+        out = sync.build(REPO / "agents")["arbiter.md"]
         self.assertTrue(out.endswith(body.lstrip("\n")))
 
 
@@ -91,7 +104,7 @@ class CliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "agents"
             self.assertEqual(self.run_cli(out).returncode, 0)
-            self.assertEqual(len(list(out.glob("*.md"))), 14)
+            self.assertEqual(len(list(out.glob("*.md"))), 15)
             self.assertEqual(self.run_cli(out, "--check").returncode, 0)
             (out / "arbiter.md").write_text((out / "arbiter.md").read_text(encoding="utf-8") + "x", encoding="utf-8")
             r = self.run_cli(out, "--check")
@@ -124,7 +137,7 @@ class ClaudeDirTest(unittest.TestCase):
     def run_cli(self, claude, skills, opencode, *extra):
         return subprocess.run(
             [sys.executable, str(REPO / "tools" / "sync_claude_code.py"), "--claude-dir", str(claude),
-             "--skills-source", str(skills), "--opencode-dir", str(opencode), "--only", "claude-md",
+             "--skills-source", str(skills), "--rules-file", str(opencode / "AGENTS.md"), "--only", "claude-md",
              "--only", "skills", *extra],
             capture_output=True, text=True, encoding="utf-8",
         )
@@ -184,13 +197,43 @@ class ClaudeDirTest(unittest.TestCase):
             self.assertTrue((claude / "skills" / "foreign").exists())
             self.assertTrue((claude / "skills" / "alpha").exists())
 
-    def test_falls_back_to_repo_mirror_without_live_file(self):
-        with tempfile.TemporaryDirectory() as d:
-            claude, skills, oc = self.make(Path(d))
-            (oc / "AGENTS.md").unlink()
-            self.assertEqual(self.run_cli(claude, skills, oc).returncode, 0)
-            md = (claude / "CLAUDE.md").read_text(encoding="utf-8")
-            self.assertIn("rules/global-AGENTS.md", md)
+class GuardModesTest(unittest.TestCase):
+    def test_path_allowlist(self):
+        pats = [".forge/*", "**/.forge/*"]
+        cwd = str(Path(tempfile.gettempdir()) / "ticket")
+        ok = lambda p: guard.path_allowed(p, cwd, pats)[0]  # noqa: E731
+        self.assertTrue(ok(".forge/task.md"))
+        self.assertTrue(ok(str(Path(cwd) / ".forge" / "ui-qa.md")))
+        self.assertTrue(ok("sub/.forge/x.md"))
+        for bad in ("src/app.ts", ".forge/../src/app.ts", "../other/.forge/x", "", ".forgery/x",
+                    str(Path(tempfile.gettempdir()) / "elsewhere" / ".forge" / "x")):
+            self.assertFalse(ok(bad), bad)
+
+    def test_agent_allowlist(self):
+        allow = ["worker-low", "arbiter"]
+        self.assertTrue(guard.agent_allowed("arbiter", allow)[0])
+        for bad in ("general", "Explore", "forge", "", None):
+            self.assertFalse(guard.agent_allowed(bad, allow)[0], bad)
+
+    def test_evaluate_ask_mode(self):
+        allow = ["git status*", "git diff*"]
+        code, out, _ = guard.evaluate("bash-allowlist", {"tool_input": {"command": "git status"}}, allow, "ask")
+        self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "allow"))
+        code, out, _ = guard.evaluate("bash-allowlist", {"tool_input": {"command": "npm test"}}, allow, "ask")
+        self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "ask"))
+        code, out, _ = guard.evaluate("bash-allowlist", {"tool_input": {"command": "git status; rm x"}}, allow, "ask")
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "ask")
+        code, _, err = guard.evaluate("bash-allowlist", {"tool_input": {"command": "npm test"}}, allow, "deny")
+        self.assertEqual(code, 2)
+        self.assertIn("Blocked", err)
+
+    def test_evaluate_edit_and_agent_events(self):
+        cwd = str(Path(tempfile.gettempdir()) / "t")
+        ev = lambda path: {"cwd": cwd, "tool_input": {"file_path": path}}  # noqa: E731
+        self.assertEqual(guard.evaluate("path-allowlist", ev(".forge/a"), [".forge/*"])[0], 0)
+        self.assertEqual(guard.evaluate("path-allowlist", ev("src/a"), [".forge/*"])[0], 2)
+        self.assertEqual(guard.evaluate("agent-allowlist", {"tool_input": {"subagent_type": "arbiter"}}, ["arbiter"])[0], 0)
+        self.assertEqual(guard.evaluate("agent-allowlist", {"tool_input": {}}, ["arbiter"])[0], 2)
 
 
 class GuardTest(unittest.TestCase):

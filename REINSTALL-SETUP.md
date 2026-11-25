@@ -60,7 +60,7 @@ graph TD
 
 | Khu vực | Vai trò | Backup | Push Git |
 |---|---|---|---|
-| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` mirror tại `rules/global-AGENTS.md`) |
+| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` là symlink tới `rules/global-AGENTS.md`) |
 | `C:\Users\trmin\.opencode\` | `skills/` (junction tới `E:\config_harmess\skills`), `agents/` (~60 specialist), `node_modules` | ✅ | ✅ |
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |

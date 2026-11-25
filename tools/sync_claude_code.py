@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Generate Claude Code subagent files from the OpenCode agents in agents/.
+"""Sync the harness in this repo into ~/.claude for Claude Code.
 
-    python tools/sync_claude_code.py                 # write ~/.claude/agents
-    python tools/sync_claude_code.py --check         # exit 1 if generated files drifted
-    python tools/sync_claude_code.py --out DIR       # write somewhere else (dry runs)
+    python tools/sync_claude_code.py                 # agents + CLAUDE.md + skill links
+    python tools/sync_claude_code.py --check         # exit 1 if anything drifted
+    python tools/sync_claude_code.py --only agents   # one part: agents | claude-md | skills
+    python tools/sync_claude_code.py --claude-dir D  # write somewhere else (dry runs)
 
-The body of every agent is copied verbatim. Only the frontmatter is translated, and a
-short adapter note is added so the model knows which OpenCode-only tools do not exist.
-Every generated file carries a GENERATED marker; files without it are never touched.
-Forge (mode: primary) is skipped unless --include-forge is given.
+Agents: the body of every OpenCode agent is copied verbatim; only the frontmatter is
+translated and a short adapter note is added. Limits that frontmatter cannot express
+(edit only .forge/*, a shell allowlist, which subagents Forge may spawn) become
+PreToolUse hooks run by tools/claude_agent_guard.py.
+CLAUDE.md only imports the shared rules; skills are linked one by one. Generated files
+carry a GENERATED marker, and nothing without it (or any foreign link) is touched.
 """
 from __future__ import annotations
 
@@ -63,17 +66,26 @@ def split_frontmatter(text: str) -> tuple[dict, str]:
     return data, m.group(2)
 
 
-def _allow_patterns(shell: dict) -> list[str]:
-    default = shell.get("*")
-    if default != "deny":
-        raise SyncError(f"shell rule needs a default of deny, got {default!r}")
-    extra = {k: v for k, v in shell.items() if k != "*" and v != "allow"}
+def _rule_map(rule: dict, kind: str, defaults: tuple[str, ...]) -> tuple[str, list[str]]:
+    """Split an OpenCode rule map into (default action, patterns that are allowed)."""
+    default = rule.get("*")
+    if default not in defaults:
+        raise SyncError(f"{kind} rule needs a default of {'/'.join(defaults)}, got {default!r}")
+    extra = {k: v for k, v in rule.items() if k != "*" and v != "allow"}
     if extra:
-        raise SyncError(f"unsupported shell rules: {extra}")
-    return [k for k, v in shell.items() if k != "*" and v == "allow"]
+        raise SyncError(f"unsupported {kind} rules: {extra}")
+    return default, [k for k, v in rule.items() if k != "*" and v == "allow"]
 
 
-def translate(name: str, fm: dict, body: str, repo: Path = REPO) -> str:
+def _hook(repo: Path, matcher: str, mode: str, allow: list[str], otherwise: str | None = None) -> dict:
+    script = (repo / "tools" / "claude_agent_guard.py").as_posix()
+    command = f'python "{script}" {mode} ' + " ".join(f'--allow "{p}"' for p in allow)
+    if otherwise:
+        command += f" --otherwise {otherwise}"
+    return {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
+
+
+def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list[str] | None = None) -> str:
     unknown = set(fm) - {"description", "mode", "model", "variant", "permission"}
     if unknown:
         raise SyncError(f"unknown frontmatter keys {sorted(unknown)}")
@@ -86,7 +98,7 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO) -> str:
         raise SyncError(f"unmapped variant {effort!r}")
 
     disallowed: list[str] = []
-    hooks: dict | None = None
+    entries: list[dict] = []
     perm = fm.get("permission") or {}
     unknown = set(perm) - {"edit", "shell", "subagent", "webfetch", "websearch"}
     if unknown:
@@ -95,19 +107,26 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO) -> str:
     edit = perm.get("edit", "allow")
     if edit == "deny":
         disallowed += EDIT_TOOLS
+    elif isinstance(edit, dict):
+        default, patterns = _rule_map(edit, "edit", ("deny",))
+        entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-allowlist", patterns))
     elif edit != "allow":
-        raise SyncError(f"edit rule {edit!r} needs a path hook (not supported yet)")
+        raise SyncError(f"edit rule {edit!r} not supported")
 
     shell = perm.get("shell", "allow")
     if shell == "deny":
         disallowed += SHELL_TOOLS
     elif isinstance(shell, dict):
-        patterns = _allow_patterns(shell)
-        script = (repo / "tools" / "claude_agent_guard.py").as_posix()
-        command = f'python "{script}" bash-allowlist ' + " ".join(f'--allow "{p}"' for p in patterns)
-        hooks = {"PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": command}]}]}
+        default, patterns = _rule_map(shell, "shell", ("deny", "ask"))
+        entries.append(_hook(repo, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None))
     elif shell != "allow":
         raise SyncError(f"shell rule {shell!r} not supported")
+
+    if fm.get("mode") == "primary" and subagents:
+        # Only a main-thread agent can pin which subagents it spawns (`Agent(a, b)` in tools),
+        # and that would also drop MCP tools from an allowlist, so a hook does it instead.
+        entries.append(_hook(repo, "Agent|Task", "agent-allowlist", subagents))
+    hooks = {"PreToolUse": entries} if entries else None
 
     if perm.get("subagent") == "deny":
         disallowed.append("Agent")
@@ -126,19 +145,20 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO) -> str:
     return f"---\n{head}\n---\n\n{ADAPTER.format(marker=MARKER, name=name)}{body.lstrip(chr(10))}"
 
 
-def build(source: Path, include_forge: bool, repo: Path = REPO) -> dict[str, str]:
-    files: dict[str, str] = {}
+def build(source: Path, repo: Path = REPO) -> dict[str, str]:
+    parsed: dict[str, tuple[dict, str]] = {}
     for path in sorted(source.glob("*.md")):
         try:
-            fm, body = split_frontmatter(path.read_text(encoding="utf-8"))
+            parsed[path.stem] = split_frontmatter(path.read_text(encoding="utf-8"))
         except SyncError:
             continue
-        if fm.get("mode") == "primary" and not include_forge:
-            continue
+    subagents = [n for n, (fm, _) in parsed.items() if fm.get("mode") != "primary"]
+    files: dict[str, str] = {}
+    for name, (fm, body) in parsed.items():
         try:
-            files[path.name] = translate(path.stem, fm, body, repo)
+            files[f"{name}.md"] = translate(name, fm, body, repo, subagents)
         except SyncError as e:
-            raise SyncError(f"{path.name}: {e}") from None
+            raise SyncError(f"{name}.md: {e}") from None
     return files
 
 
@@ -151,12 +171,6 @@ def owned(path: Path) -> bool:
 
 CLAUDE_MD_MARK = f"<!-- {MARKER} -->"
 RESERVED_SKILLS = {"synced", "anthropic-skills"}
-
-
-def rules_source(opencode_dir: Path | None = None, repo: Path = REPO) -> Path:
-    """The live OpenCode global instructions, else the repo mirror (fresh machine)."""
-    live = (opencode_dir or Path.home() / ".config" / "opencode") / "AGENTS.md"
-    return live if live.is_file() else repo / "rules" / "global-AGENTS.md"
 
 
 def sync_claude_md(claude_dir: Path, source: Path, check: bool) -> list[str]:
@@ -243,10 +257,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude")
     ap.add_argument("--out", type=Path, default=None, help="agents output dir (default: <claude-dir>/agents)")
     ap.add_argument("--skills-source", type=Path, default=REPO / "skills")
-    ap.add_argument("--opencode-dir", type=Path, default=None)
+    ap.add_argument("--rules-file", type=Path, default=REPO / "rules" / "global-AGENTS.md",
+                    help="shared global rules that CLAUDE.md imports")
     ap.add_argument("--only", choices=("agents", "claude-md", "skills"), action="append")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--include-forge", action="store_true")
     args = ap.parse_args(argv)
     args.out = args.out or args.claude_dir / "agents"
     parts = set(args.only or ("agents", "claude-md", "skills"))
@@ -254,7 +268,7 @@ def main(argv: list[str]) -> int:
     extra: list[str] = []
     try:
         if "claude-md" in parts:
-            extra += sync_claude_md(args.claude_dir, rules_source(args.opencode_dir), args.check)
+            extra += sync_claude_md(args.claude_dir, args.rules_file, args.check)
         if "skills" in parts:
             extra += sync_skills(args.claude_dir, args.skills_source, args.check)
     except SyncError as e:
@@ -266,7 +280,7 @@ def main(argv: list[str]) -> int:
         return 1 if extra else 0
 
     try:
-        files = build(args.source, args.include_forge)
+        files = build(args.source)
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
