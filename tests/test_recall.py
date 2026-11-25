@@ -154,12 +154,18 @@ class RecallTests(unittest.TestCase):
             self.assertEqual(self.run_main("--repo", str(self.repo), "x")[0], 3)
 
     def test_the_question_never_leaves_this_machine(self):
-        for url in ("http://example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com", "https://10.0.0.5:9177"):
+        for url in ("http://example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com", "https://10.0.0.5:9177", "http://[bad"):
             with self.subTest(url=url), mock.patch.object(recall, "URL", url), mock.patch.object(recall._OPENER, "open") as opened:
                 self.assertEqual(self.run_main("--repo", str(self.repo), "x")[0], 3)
                 opened.assert_not_called()
+        kinds = {type(h) for h in recall._OPENER.handlers}
+        self.assertIn(recall._NoRedirect, kinds)
+        self.assertNotIn(recall.urllib.request.HTTPRedirectHandler, kinds)
         with mock.patch.dict(recall.os.environ, {"http_proxy": "http://127.0.0.1:1", "HTTP_PROXY": "http://127.0.0.1:1"}):
-            self.assertEqual(self.run_main("--repo", str(self.repo), "x")[0], 0)
+            fresh = importlib.util.module_from_spec(_spec)
+            _spec.loader.exec_module(fresh)  # openers read the proxy settings when they are built
+            fresh.URL = recall.URL
+            self.assertEqual(fresh.ask({"query": "x"}), [])
 
     def test_redirects_are_not_followed(self):
         with mock.patch.object(Daemon, "status", 307), mock.patch.object(Daemon, "end_headers", lambda s: (

@@ -343,14 +343,17 @@ class GuardTest(unittest.TestCase):
 
     def test_powershell_expressions_are_refused(self):
         ev = lambda tool, cmd: guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": cmd}}, self.ALLOW)[0]  # noqa: E731
-        for cmd in ("git show (Set-Content z 1)", "git show @(x)", "git show $x", 'git show "$(x)"', "git show {x}", 'git show "a (b)"'):
+        for cmd in ("git show (Set-Content z 1)", "git show @(x)", "git show $x", 'git show "$(x)"', "git show {x}", "git log -1 \"it's\" (Remove-Item x) \"it's\"",
+                    "git diff \"'\" (New-Item p -Force) \"'\"", "git show 'open", "git show \u2018a\u2019 x", 'git show "a`" (x) "'):
             self.assertEqual(ev("PowerShell", cmd), 2, cmd)
-        for cmd in ("git show abc", "git log --format='%h (%an)'", "git diff a..b -- 'src/(app)/x.tsx'"):
+        for cmd in ("git show abc", "git log --format='%h (%an)'", "git diff a..b -- 'src/(app)/x.tsx'", 'git show "a (b)"', "git log --grep=\"it's fine\""):
             self.assertEqual(ev("PowerShell", cmd), 0, cmd)
         self.assertEqual(ev("Bash", "git show HEAD@{1}"), 0)
 
     def test_git_options_that_write_or_run_are_refused(self):
-        for cmd in ("git diff --output=.forge/arbiter.md", "git diff --output x", "git log --outp=x", "git diff --ext-diff", "git show --ext x"):
+        for cmd in ("git diff --output=.forge/arbiter.md", "git diff --output x", "git log --outp=x", "git diff --ext-diff", "git show --ext x", 'git diff "--output=x"',
+                    "git diff '--output=x'", 'git diff --"output"=x', 'git diff --o"utput=x"', "git diff \\--output=x", "git diff {--output=x,HEAD}",
+                    "git diff $'--output=x'", 'git diff --"ext-diff"'):
             self.assertFalse(guard.command_allowed(cmd, self.ALLOW)[0], cmd)
         self.assertTrue(guard.command_allowed("git log --oneline --one-option", self.ALLOW)[0])
 

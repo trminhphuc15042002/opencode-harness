@@ -255,14 +255,15 @@ class ForgeGateTests(unittest.TestCase):
         for value in ("all — trừ placeholder — Phúc 2026-11-25 lý do", "all — trừ placeholder Phúc 2026-11-25 lý do",
                       "all — but not placeholder, Phuc 2026-11-25 ok", "all — items 1,2 only; Phuc 2026-11-25 rest stays",
                       "all - not waived, Phuc 2026-11-25 refused", "all — Phúc 2026-11-25 chỉ cho màu", "all — Phúc 2026-11-25 except F5",
-                      "all — Phúc 2026-11-25 KHÔNG MIỄN placeholder"):
+                      "all — Phúc 2026-11-25 KHÔNG MIỄN placeholder", "all — anh Phuc 2026-11-26 tru man B", "all — Phúc 2026-11-26 chỉ màn login",
+                      "all — anh Phuc 2026-11-26 chi ap dung S1", "all — Phúc 2026-11-26 only the header"):
             with self.subTest(value=value):
                 self.task(ui="yes", waiver=f"- UI gate waived: {value}\n")
                 self.assertTrue({"waiver-format", "ui-qa-missing"} <= set(self.rules()))
 
     def test_full_waivers_people_really_write_still_work(self):
         self.change("export default 1\n", "src/page.tsx")
-        for value in ("all — anh Phúc 2026-11-20 diff chỉ gồm test và gom code", "all - Phuc 2026-11-20 no design yet", "ALL – Trần Minh Phúc 2026-11-20 x"):
+        for value in ("all — anh Phúc 2026-11-20 diff gồm test và gom code", "all — chị Lan 2026-11-20 text-only change", "all - Phuc 2026-11-20 no design yet", "ALL – Trần Minh Phúc 2026-11-20 x"):
             with self.subTest(value=value):
                 self.task(ui="yes", waiver=f"- UI gate waived: {value}\n")
                 self.assertEqual(self.rules(), [])
@@ -401,7 +402,8 @@ class ForgeGateTests(unittest.TestCase):
     def test_a_malformed_gate_line_is_a_finding_and_still_needs_arbiter(self):
         self.change()
         for line in ("- Gate: v3", "- **Gate:** v2", "- **Gate**: v2", "- gate: v2", "* Gate: v2", "  - Gate: v2", "- Gate : v2", "-  Gate: v2",
-                     "Gate: v2", "- Gate:", "- Gate:\n- Gate: v2", "- Gate: v2\n- Gate: v2"):
+                     "Gate: v2", "- Gate v2", "- Gate = v2", "1. Gate: v2", "- [x] Gate: v2", "- Gates: v2", "| Gate: v2 |", "<!-- - Gate: v2 -->",
+                     "<!--\n- Gate: v2\n-->", "```\n- Gate: v2\n```", "- Gate:", "- Gate:\n- Gate: v2", "- Gate: v2\n- Gate: v2"):
             with self.subTest(line=line):
                 self.task(gate=line + "\n")
                 self.assertEqual(self.rules(), ["arbiter-missing", "bad-gate"])
@@ -446,16 +448,27 @@ class ForgeGateTests(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8").replace("# T-1 — demo\n", f"# T-1 — demo\n- Base: feature/x {inside[:9]}\n"), encoding="utf-8")
         self.assertEqual(gate.run(self.repo, inside, "HEAD"), [])
 
+    def test_a_dev_branch_is_a_target_too(self):
+        self.git("branch", "-M", "dev")
+        self.git("checkout", "-q", "-b", "ticket")
+        self.task()
+        self.change()
+        self.assertEqual(gate.run(self.repo, "dev", "HEAD"), [])
+
     # --- verdict file contract
     def test_a_file_with_two_verdicts_is_never_an_approval(self):
         self.v2()
         head = self.change()
         for text in (f"Verdict: approve\nSHA: {head}\n\nVerdict: request changes\nSHA: {head}\n",
-                     f"Verdict: approve\nSHA: {head}\n## Verdict: blocked\n", f"Verdict: approve\nSHA: {head}\n- **Verdict:** request changes\n"):
+                     f"Verdict: approve\nSHA: {head}\n## Verdict: blocked\n", f"Verdict: approve\nSHA: {head}\n- **Verdict:** request changes\n",
+                     f"Verdict: approve\nSHA: {head}\nFinal verdict: request changes\n", f"Verdict: approve\nSHA: {head}\n## Verdict\n\n**request changes**\n",
+                     f"Verdict: approve\nSHA: {head}\n1. Verdict: blocked\n", f"Verdict: approve\nSHA: {head}\n| Verdict: blocked |\n",
+                     f"Verdict: approve\nSHA: {head}\n# Disposition: `request changes`\n"):
             with self.subTest(text=text):
                 self.write(".forge/arbiter.md", text)
                 self.assertEqual(self.rules(), ["arbiter-conflict"])
-        self.write(".forge/arbiter.md", f"Verdict: approve\nSHA: {head}\nThe verdict of round 1 was: request changes\n**Verdict: approve**\n")
+        self.write(".forge/arbiter.md", f"Verdict: approve\nSHA: {head}\nThe verdict of round 1 was: request changes\n**Verdict: approve**\n"
+                   "# Verdict: **approve**, SHA `x`\nVerdict vẫn giữ như vòng trước\n## Verdict file\nrequest changes went to round 1\n")
         self.assertEqual(self.rules(), [])
 
     def test_verdict_and_sha_must_be_the_first_two_lines(self):

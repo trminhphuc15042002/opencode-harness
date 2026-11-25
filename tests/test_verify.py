@@ -309,6 +309,34 @@ class VerifyTests(unittest.TestCase):
         self.assertIn("\n``````text\n", text)
         self.assertTrue(text.startswith("Verdict: FAIL\n"))
 
+    def test_repo_check_with_a_baseline_inside_the_branch_is_refused(self):
+        self.git("branch", "-M", "main")
+        self.git("checkout", "-q", "-b", "ticket")
+        self.write("scripts/check.sh", "echo fake\n")
+        self.base = self.commit()
+        self.write("a.txt", "2\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertIn("inside the branch", text)
+
+    def test_renamed_check_configuration_is_listed(self):
+        self.write("src/vitest.config.ts", "export default {}\n" * 5)
+        self.base = self.commit()
+        self.git("mv", "src/vitest.config.ts", "src/old.txt")
+        self.commit()
+        self.check("true\n")
+        self.assertIn("- src/vitest.config.ts", self.run_verify()[1])
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_a_cleaned_temp_folder_does_not_hide_the_leftovers(self):
+        marker = Path(self.tmp.name, "beat")
+        self.check(f"({self.python_server(marker)} >/dev/null 2>&1 &)\nfor i in $(seq 1 60); do [ -f '{marker.as_posix()}' ] && break; sleep 0.2; done\n"
+                   f"rm -f '{Path(self.tmp.name, 'lock', 'forge-verify.pids').as_posix()}'\n")
+        self.assertEqual(self.run_verify()[0], 0)
+        self.assertTrue(marker.exists())
+        self.assertFalse(self.alive(marker))
+
     def test_repo_check_with_head_as_baseline_is_refused(self):
         self.write("scripts/check.sh", "echo ok\n")
         self.base = self.commit()

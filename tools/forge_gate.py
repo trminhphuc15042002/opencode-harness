@@ -29,6 +29,7 @@ import importlib.util
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,13 +45,17 @@ DATE = r"\d{4}-\d{2}-\d{2}"
 LEGACY_UNTIL = datetime.date(2026, 12, 10)
 # The name is short and plain, so a sentence about exceptions cannot sit between "all" and the date.
 WHO = r"[^\W\d_][^\W\d_ .]*(?:[ .]+[^\W\d_]+){0,5}"
-WAIVE_ALL = re.compile(rf"all[ \t]*[—–-][ \t]*{WHO}[ \t]+{DATE}[ \t]+\S", re.I)
-PARTIAL = re.compile(r"\b(trừ|ngoại trừ|không miễn|chỉ cho|chỉ miễn|except|but not|only for|other than)\b", re.I)
+WAIVE_ALL = re.compile(rf"all[ \t]*[—–-][ \t]*{WHO}[ \t]+{DATE}[ \t]+(?P<reason>\S.*)$", re.I)
+# Read without accents. "chi"/"only" count in the reason only: they can be part of a name ("chị Lan").
+PARTIAL = re.compile(r"\b(tru|ngoai tru|khong mien|except|but not|other than)\b", re.I)
+PARTIAL_REASON = re.compile(r"(?<!-)\b(chi|only)\b", re.I)
 WAIVE_ITEMS = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+\S", re.I)
 DELTA = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+([0-9a-f]{{7,40}})[ \t]+\S", re.I)
-GATE_LIKE = re.compile(r"^[\s>*+\-•#_`]*gate[\s*_`]*:", re.I | re.M)
-VERDICT_LIKE = re.compile(r"^[\s>*+\-•#_`]*verdict[\s*_`]*:[\s*_`]*([^\n]*)$", re.I | re.M)
-TARGETS = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
+MARKUP = r"[\s>*+\-•#_`|\d.)\[\]xX]*"
+GATE_LIKE = re.compile(rf"^{MARKUP}(?:<!--)?{MARKUP}gates?\b", re.I | re.M)
+VERDICT_LIKE = re.compile(rf"^{MARKUP}(?:final\s+)?(?:verdict|disposition)\b[\s*_`]*(?P<sep>[:|]?)[\s*_`|]*(?P<value>.*)$", re.I)
+VERDICT_WORDS = ("approve", "request", "blocked", "pass", "fail", "proposal", "reject")
+TARGETS = ("origin/HEAD", "origin/main", "origin/master", "origin/dev", "origin/develop", "main", "master", "dev", "develop")
 # Changes after a review that need no new one. Narrow on purpose: Markdown elsewhere can be behaviour
 # (agent prompts, skills, AGENTS.md).
 DOC_PATHS = ("docs/**/*.md", "docs/*.md")
@@ -82,8 +87,14 @@ def visible(text: str) -> str:
     return re.sub(r"^[ \t]*(```+|~~~+).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", "", text, flags=re.S | re.M)
 
 
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
 def _waives_all(value: str) -> bool:
-    return bool(WAIVE_ALL.match(value)) and not PARTIAL.search(value)
+    m = WAIVE_ALL.match(value)
+    return bool(m) and not PARTIAL.search(_plain(value)) and not PARTIAL_REASON.search(_plain(m.group("reason")))
 
 
 def _mandate_fields(mandate: str, label: str) -> "list[str]":
@@ -103,6 +114,8 @@ def _split_list(value: "str | None") -> "list[str]":
 
 
 def parse_task(text: str) -> dict:
+    raw = re.split(r"^## Mandate[ \t]*$", text, maxsplit=1, flags=re.M)
+    raw_mandate = re.split(r"^## ", raw[1], maxsplit=1, flags=re.M)[0] if len(raw) > 1 else ""
     text = visible(text)
     parts = re.split(r"^## Mandate[ \t]*$", text, maxsplit=1, flags=re.M)
     if len(parts) < 2:
@@ -125,7 +138,7 @@ def parse_task(text: str) -> dict:
         "bad_waivers": bad,
         "deltas": [m.group(1).lower() for d in deltas if (m := DELTA.match(d))],
         "gate": [v.strip("`").lower() for v in _mandate_fields(mandate, "Gate")],
-        "gate_line": bool(GATE_LIKE.search(mandate)),
+        "gate_line": bool(GATE_LIKE.search(raw_mandate)),
         "base": _mandate_field(parts[0], "Base") or "",
         "difficulty": (_mandate_field(mandate, "Difficulty") or "").strip("`").lower(),
     }
@@ -175,6 +188,18 @@ def _covers(repo: str, sha: str, head_sha: str, tests_ok: bool) -> "tuple[bool, 
     return not rest, f"is older than changes in {', '.join(rest[:3])}{' ...' if len(rest) > 3 else ''}"
 
 
+def _other_verdict(lines: "list[str]", want: str) -> str:
+    """The first later line that states a different verdict ("## Verdict" may have its word on the next line)."""
+    for i, line in enumerate(lines):
+        m = VERDICT_LIKE.match(line)
+        if not m or (m.group("value") and not m.group("sep")):
+            continue
+        value = (m.group("value") or (lines[i + 1] if i + 1 < len(lines) else "")).lstrip(" *_`>#-").lower()
+        if value.startswith(VERDICT_WORDS) and not value.startswith(want):
+            return value
+    return ""
+
+
 def check_verdict(repo: str, head_sha: str, role: str, path: str, want: str, deltas: "list[str]",
                   tests_ok: bool) -> "list[tuple[str, str, int, str]]":
     full = os.path.join(repo, path)
@@ -186,9 +211,9 @@ def check_verdict(repo: str, head_sha: str, role: str, path: str, want: str, del
     out = []
     if not verdict or verdict.group(1).strip().lower() != want:
         out.append((f"{role}-not-{want}", path, 0, f"line 1 must be exactly 'Verdict: {want}', it is {lines[0][:60]!r}"))
-    others = [v.strip(" *_`.") for v in VERDICT_LIKE.findall("\n".join(lines[1:]))]
-    if any(v.lower() != want for v in others):
-        out.append((f"{role}-conflict", path, 0, f"another line states a verdict ({others[0][:40]!r}); the file holds one verdict only"))
+    other = _other_verdict(lines[1:], want)
+    if other:
+        out.append((f"{role}-conflict", path, 0, f"another line states a verdict ({other[:40]!r}); the file holds one verdict only"))
     if any(head_sha.startswith(d) for d in deltas):
         return out
     ok, why = _covers(repo, sha.group(1).lower(), head_sha, tests_ok) if sha else (False, "is missing")

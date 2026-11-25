@@ -76,7 +76,11 @@ def project_tags(name: str, table: dict) -> "list[str]":
 
 
 def ask(payload: dict) -> "list[dict]":
-    if urllib.parse.urlsplit(URL).hostname not in ("127.0.0.1", "localhost", "::1"):
+    try:
+        host = urllib.parse.urlsplit(URL).hostname
+    except ValueError:
+        host = None
+    if host not in ("127.0.0.1", "localhost", "::1"):
         raise Unavailable(f"HINDSIGHT_URL {URL} is not this machine")
     request = urllib.request.Request(f"{URL}/v1/default/banks/{BANK}/memories/recall", method="POST",
                                      data=json.dumps({"budget": "low", **payload}).encode("utf-8"),

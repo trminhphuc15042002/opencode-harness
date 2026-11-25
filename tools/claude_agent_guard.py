@@ -31,23 +31,42 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 
 
-_PS_CODE = re.compile(r"[(){}@$]")
 _GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
+
+
+def _powershell_literal(command: str) -> bool:
+    """True when PowerShell would read the command as plain words and quoted text, with nothing to evaluate."""
+    quote = ""
+    for ch in command:
+        if ch in "‘’‚‛“”„":  # PowerShell accepts these as quotes too
+            return False
+        if quote == "'":
+            quote = "" if ch == "'" else quote
+        elif quote == '"':
+            if ch in "$`":
+                return False
+            quote = "" if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "(){}@$`":
+            return False
+    return not quote
 
 
 def command_allowed(command: str, patterns: list[str], powershell: bool = False) -> tuple[bool, str]:
     command = command.strip()
     if not command:
         return False, "empty command"
-    # PowerShell runs a parenthesised argument; only single quotes make text literal there.
-    if powershell and _PS_CODE.search(re.sub(r"'[^']*'", "", command)):
+    if powershell and not _powershell_literal(command):
         return False, "an expression is not allowed"
     for token in _FORBIDDEN:
         if token in command:
             return False, f"'{token}' is not allowed (substitution or redirection)"
     parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
     for part in parts:
-        if part.startswith("git ") and _GIT_WRITES.search(part):
+        # Quotes, escapes and braces change what git receives, so look at the option without them.
+        if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
+                                        or "$'" in part):
             return False, f"'{part}' writes a file or runs an external program"
         if not any(fnmatch.fnmatchcase(part, pat) for pat in patterns):
             return False, f"'{part}' does not match an allowed pattern"

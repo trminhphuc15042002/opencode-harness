@@ -5,7 +5,8 @@ Usage: python E:/config_harmess/tools/verify.py --repo <ticket worktree> [--time
 
 The check is `checks/<project>.sh` of this harness when it exists, else `scripts/check.sh` as it was at the
 baseline, so a branch cannot edit the check it is judged by. It runs as `bash <check> <baseline sha>` in the
-worktree. Every process it leaves behind is stopped, also by the next run when this one was killed. Writes `<worktree>/.forge/checks.md` (`Verdict: PASS|FAIL`,
+worktree. The processes it leaves behind are stopped, also by the next run when this one was killed
+(not one outside the job that also dropped its environment). Writes `<worktree>/.forge/checks.md` (`Verdict: PASS|FAIL`,
 `SHA:`) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
 Exit 0 = PASS, 1 = FAIL, 2 = usage or git error (no verdict is left standing).
 """
@@ -51,6 +52,7 @@ def _load(name: str):
 
 
 recall = _load("recall")
+gate = _load("forge_gate")
 
 
 class VerifyError(Exception):
@@ -210,21 +212,26 @@ class _Tree:
                 os.killpg(self.proc.pid, signal.SIGKILL)
             return
         self.k32.TerminateJobObject(self.job, 1)
-        reap(self.record)
+        end_run(self.marker)  # from memory: the record may have been cleaned with the rest of the temp folder
         self.k32.CloseHandle(self.job)
+        self.record.unlink(missing_ok=True)
+
+
+def end_run(marker: str) -> None:
+    quiet = 0
+    for _ in range(50):  # a process may be starting another one right now: stop after three empty rounds
+        quiet = 0 if end_marked(marker) else quiet + 1
+        if quiet == 3:
+            return
+        time.sleep(0.1)
 
 
 def reap(record: Path) -> None:
-    """End what the run in `record` left behind: this one, or an earlier one that was killed."""
+    """End what an earlier run that was killed left behind."""
     if os.name == "nt" and record.is_file():
         marker = record.read_text(encoding="ascii", errors="replace").strip()
         if re.fullmatch(r"[0-9a-f]{32}", marker):
-            quiet = 0
-            for _ in range(50):  # a process may be starting another one right now: stop after three empty rounds
-                quiet = 0 if end_marked(marker) else quiet + 1
-                if quiet == 3:
-                    break
-                time.sleep(0.1)
+            end_run(marker)
         record.unlink(missing_ok=True)
 
 
@@ -303,8 +310,11 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
     source, digest, code, seconds = "none", "-", None, 0.0
     if check is None:
         reasons.append("no check: neither checks/<project>.sh in the harness nor scripts/check.sh at the baseline")
-    elif base == head and not check[1].endswith(".sh"):
-        reasons.append("the baseline is HEAD, so the branch would choose its own scripts/check.sh")
+    elif not check[1].endswith(".sh"):
+        task = Path(repo, ".forge", "task.md")
+        line = gate.parse_task(gate.read_text(task)).get("base", "") if task.is_file() else ""
+        if base == head or not gate._known_baseline(repo, base, line):
+            reasons.append("the baseline is inside the branch, so the branch would choose its own scripts/check.sh")
     if reasons:
         log.write_bytes(b"")
     else:
@@ -323,7 +333,7 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
         if now != head:
             reasons.append(f"HEAD moved to {now[:12]} while the check ran")
         reasons += [f"changed while the check ran: {row}" for row in dirty(repo)]
-    config = [p for p in git(repo, "diff", "--name-only", "-z", "--no-ext-diff", base, head).decode("utf-8", "replace").split("\0")
+    config = [p for p in git(repo, "diff", "--name-only", "--no-renames", "-z", "--no-ext-diff", base, head).decode("utf-8", "replace").split("\0")
               if p and CHECK_CONFIG.search(p)]
     tail = "\n".join(log.read_bytes().decode("utf-8", "replace").replace("\r", "").rstrip().splitlines()[-TAIL:])
     tail = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", tail)
