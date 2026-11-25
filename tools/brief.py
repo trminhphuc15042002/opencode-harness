@@ -133,9 +133,19 @@ def _lint_mandate(text: str, mandate: str) -> "list[tuple[str, str]]":
     return found
 
 
+FORM = re.compile(r"\b(form|biểu mẫu|ghi sổ|hóa đơn|phiếu|submit|combobox|nhập liệu|nút lưu|bấm lưu)\b", re.I)
+
+
+def has_form(task_text: str) -> bool:
+    """UI work that sends what a person typed. Wide on purpose: an extra card costs 2 KB, a missing one a round."""
+    secs = sections(no_comments(task_text))
+    text = "\n".join(secs.get(n, "") for n in ("Intent", "Goal", "Acceptance checklist"))
+    return gate.parse_task(task_text).get("ui_declared", False) and bool(FORM.search(text))
+
+
 def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
-    if role not in WORKERS:
-        return []
+    if role not in WORKERS:  # reviewers get the one card that is a list of faults to look for
+        return ["form-posting"] if has_form(task_text) or "form-posting" in extra else []
     secs = sections(no_comments(task_text))
     mandate = secs.get("Mandate", "")
     task = gate.parse_task(task_text)
@@ -143,9 +153,11 @@ def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
     names: "list[str]" = []
     if "auto" in wanted:
         if not all(g.lower().endswith(".md") for g in task["scope"]):
-            names.append("tdd")
+            names += ["tdd", "mutation"]
         if task["ui_declared"]:
             names.append("ui-figma")
+        if has_form(task_text):
+            names.append("form-posting")
         if re.search(r"^[-* ]*Contract:[ \t]*\S+@[0-9a-f]{7,40}", no_comments(task_text), re.M):
             names.append("contract")
     names += [c for c in wanted if c != "auto"] + [c.lower() for c in extra]
@@ -215,7 +227,8 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
         parts.append("## Notes for this run\n" + gate.read_text(notes).strip("\n"))
     names = card_names(text, role, list(cards))
     if names:
-        parts.append("# Cards\nRules for this kind of work; they replace loading the matching skill.")
+        parts.append("# Cards\nRules for this kind of work; they replace loading the matching skill." if role in WORKERS else
+                     "# Cards\nFaults this kind of work has had before. Look for each one; do not report what you did not check.")
         parts += [read_card(n) for n in names]
     if role in WORKERS:
         parts.append("## Report\nThis brief asks you to commit: new commits, explicit paths, never push. Commit before the Verify command, "

@@ -222,17 +222,34 @@ class BuildTests(unittest.TestCase):
 
     def test_cards_follow_the_work(self):
         cards = lambda text, role="worker-low", extra=(): brief.card_names(text, role, list(extra))  # noqa: E731
-        self.assertEqual(cards(GOOD), ["tdd", "ui-figma"])
+        self.assertEqual(cards(GOOD), ["tdd", "mutation", "ui-figma"])
         backend = GOOD.replace("- UI: yes — Figma: Nexora nodes 470:85255", "- UI: no")
-        self.assertEqual(cards(backend), ["tdd"])
+        self.assertEqual(cards(backend), ["tdd", "mutation"])
         self.assertEqual(cards(backend.replace("apps/web/src/**, docs/test-cases.md", "docs/*.md")), [])
-        self.assertEqual(cards(backend + "\nContract: contracts/a.md@abc1234\n"), ["tdd", "contract"])
+        self.assertEqual(cards(backend + "\nContract: contracts/a.md@abc1234\n"), ["tdd", "mutation", "contract"])
         self.assertEqual(cards(backend.replace("Cards: auto", "Cards: debug")), ["debug"])
         self.assertEqual(cards(backend.replace("Cards: auto", "Cards: none")), [])
-        self.assertEqual(cards(backend.replace("- Cards: auto\n", "")), ["tdd"])
-        self.assertEqual(cards(backend, extra=["debug", "tdd"]), ["tdd", "debug"])
+        self.assertEqual(cards(backend.replace("- Cards: auto\n", "")), ["tdd", "mutation"])
+        self.assertEqual(cards(backend, extra=["debug", "tdd"]), ["tdd", "mutation", "debug"])
         for role in ("arbiter", "ui-qa"):
             self.assertEqual(cards(GOOD, role), [])
+
+    def test_form_card_goes_to_everyone_who_touches_or_reviews_the_form(self):
+        for words in ("Form thêm đối tác", "ghi sổ hóa đơn mua", "Combobox tài khoản", "bấm Lưu"):
+            form = GOOD.replace("Thêm ô TK chi phí.", words)
+            with self.subTest(words=words):
+                self.assertIn("form-posting", brief.card_names(form, "worker-high", []))
+                for role in ("arbiter", "ui-qa"):
+                    self.assertEqual(brief.card_names(form, role, []), ["form-posting"])
+                self.assertNotIn("form-posting", brief.card_names(form.replace("- UI: yes — Figma: Nexora nodes 470:85255", "- UI: no"), "worker-low", []))
+        self.assertNotIn("form-posting", brief.card_names(GOOD.replace("Thêm ô", "Định dạng chung, performance, platform: thêm ô"), "worker-low", []))
+
+    def test_the_form_card_names_the_ticket_behind_each_rule(self):
+        text = (ROOT / "skills/worker-dispatch/cards/form-posting.md").read_text(encoding="utf-8")
+        items = [ln for ln in text.splitlines() if ln.startswith("- ")]
+        self.assertGreaterEqual(len(items), 8)
+        for line in items:
+            self.assertRegex(line, r"\(NACC-\d+(, NACC-\d+)*\)$")
 
     def test_worker_brief_holds_the_card_text_and_reviewer_brief_does_not(self):
         card = (ROOT / "skills/worker-dispatch/cards/tdd.md").read_text(encoding="utf-8").strip("\n")
@@ -253,7 +270,7 @@ class BuildTests(unittest.TestCase):
 
     def test_every_card_fits_and_names_itself(self):
         paths = sorted((ROOT / "skills/worker-dispatch/cards").glob("*.md"))
-        self.assertTrue({"tdd", "debug", "ui-figma", "contract"} <= {p.stem for p in paths})
+        self.assertEqual({p.stem for p in paths}, {"tdd", "debug", "ui-figma", "contract", "mutation", "form-posting"})
         for path in paths:
             with self.subTest(card=path.stem):
                 text = path.read_text(encoding="utf-8")
