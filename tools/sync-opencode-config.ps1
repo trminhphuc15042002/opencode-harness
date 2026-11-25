@@ -11,8 +11,13 @@ foreach ($f in 'opencode.json', 'opencode.jsonc', 'cli.json', 'package.json') {
   Copy-Item (Join-Path $live $f) (Join-Path $dest $f) -Force
   "synced $f"
 }
-Copy-Item (Join-Path $live 'AGENTS.md') (Join-Path $repo 'rules\global-AGENTS.md') -Force
-"synced AGENTS.md -> rules\global-AGENTS.md"
+$agentsLive = Join-Path $live 'AGENTS.md'
+if ((Get-Item $agentsLive -Force).LinkType -eq 'SymbolicLink') {
+  "skipped AGENTS.md (live file is a symlink to rules\global-AGENTS.md; edit the repo file)"
+} else {
+  Copy-Item $agentsLive (Join-Path $repo 'rules\global-AGENTS.md') -Force
+  "synced AGENTS.md -> rules\global-AGENTS.md"
+}
 
 $hits = Select-String -Path (Join-Path $dest '*.json*') -Pattern '(?i)"(apiKey|password|token|secret)"\s*:\s*"[^"]+"'
 if ($hits) { $hits | ForEach-Object { "WARNING possible secret: $($_.Filename):$($_.LineNumber)" }; exit 1 }

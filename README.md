@@ -205,7 +205,7 @@ Lesson chỉ được tạo sau khi có review thật (không tạo khi push). T
 |---|---|
 | [`agents/`](agents/forge.md) | Định nghĩa forge và các subagent. `~/.config/opencode/agent` là junction tới đây. |
 | [`workflows/`](workflows/routing.md) | Quy trình: routing, ticket → worktree, review, learning, UI QA, continuity. |
-| [`rules/`](rules/core.md) | Rule cốt lõi, bảo mật, bằng chứng; `global-AGENTS.md` là bản sao `~/.config/opencode/AGENTS.md`. |
+| [`rules/`](rules/core.md) | Rule cốt lõi, bảo mật, bằng chứng; `global-AGENTS.md` là nguồn duy nhất; `~/.config/opencode/AGENTS.md` là symlink tới nó và `~/.claude/CLAUDE.md` import nó. |
 | [`templates/`](templates/task-brief.md) | Task brief, handoff, verdict, UI evidence matrix, lesson candidate. |
 | [`skills/`](skills/forge-fullstack/SKILL.md) | Skill dùng lại được. |
 | [`tools/`](tools/validate-harness.py) | Script validate, worktree, review learning. |

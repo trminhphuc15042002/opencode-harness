@@ -24,8 +24,18 @@ foreach ($f in 'opencode.json', 'opencode.jsonc', 'cli.json', 'package.json') {
   Copy-Item (Join-Path $repo "opencode\$f") $dst -Force
   "copied  $f"
 }
-Copy-Item (Join-Path $repo 'rules\global-AGENTS.md') (Join-Path $live 'AGENTS.md') -Force
-"copied  AGENTS.md"
+# AGENTS.md is the one config file kept as a symlink so rules/global-AGENTS.md is the single
+# source (OpenCode and Claude Code both read it). A file symlink needs admin or Developer Mode.
+$agentsLive = Join-Path $live 'AGENTS.md'
+$agentsRepo = Join-Path $repo 'rules\global-AGENTS.md'
+if (Test-Path $agentsLive) { Copy-Item $agentsLive "$agentsLive.pre-install" -Force; Remove-Item $agentsLive -Force }
+try {
+  New-Item -ItemType SymbolicLink -Path $agentsLive -Target $agentsRepo -ErrorAction Stop | Out-Null
+  "linked  AGENTS.md -> $agentsRepo"
+} catch {
+  Copy-Item $agentsRepo $agentsLive -Force
+  "copied  AGENTS.md (no symlink permission; rerun elevated to link it)"
+}
 
 # 3. Plugin dependencies (superpowers, @opencode-ai/plugin, ...)
 Push-Location $live; npm install; Pop-Location
