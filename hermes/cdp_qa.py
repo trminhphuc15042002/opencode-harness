@@ -18,6 +18,11 @@ land in the page. `fill` refuses to type if the selector does not exist.
 import asyncio, base64, json, sys, urllib.parse, urllib.request
 import websockets
 
+# Titles and page text are often non-ASCII (e.g. Vietnamese); a piped Windows stdout
+# defaults to cp1252 and would raise UnicodeEncodeError.
+for _s in (sys.stdout, sys.stderr):
+    _s.reconfigure(encoding="utf-8", errors="replace")
+
 BASE = "http://127.0.0.1:9333"
 
 
