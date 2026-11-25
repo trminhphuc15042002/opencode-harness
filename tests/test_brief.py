@@ -94,13 +94,20 @@ class LintTests(unittest.TestCase):
             "nodes 470:85255": ("chưa có", "ui-reference"),
             "- AC2: Lỗi server gắn đúng ô.": ("- AC2:", "ac-empty"),
             "- AC1: Ô hiện": ("- AC3: Ô hiện", "ac-order"),
-            "- [ ] AC2 → test lỗi server": ("- [ ] test lỗi server", "ac-unchecked"),
+            "- [ ] AC2 → test lỗi server": ("- [ ] AC2 → ", "ac-unchecked"),
+            "## Mandate\n": ("## Mandate (frozen)\n", "missing-section"),
             "Thêm ô TK chi phí.": ("Thêm <glob>.", "placeholder"),
         }
         for old, (new, rule) in cases.items():
             with self.subTest(rule=rule, old=old):
                 self.assertEqual(GOOD.count(old), 1)
                 self.assertIn(rule, rules(GOOD.replace(old, new)))
+
+    def test_an_empty_word_is_not_a_lesson(self):
+        for text in ("none", "None.", "TODO", "- n/a", "không", "-"):
+            with self.subTest(text=text):
+                self.assertIn("no-lessons", rules(GOOD.replace("none — recalled 2026-11-25", text)))
+        self.assertEqual(brief.lint(GOOD.replace("none — recalled 2026-11-25", "- Esc trong dropdown không đóng drawer (NACC-80)")), [])
 
     def test_ac10_does_not_count_as_ac1(self):
         self.assertIn("ac-unchecked", rules(GOOD.replace("- [ ] AC1 →", "- [ ] AC10 →")))
@@ -112,7 +119,7 @@ class LintTests(unittest.TestCase):
         self.assertEqual(brief.lint(GOOD.replace("Thêm ô TK chi phí.", "ÃO đầm, Ấn Độ, đường dẫn “ngoặc” — được… ≤ 5 ✓ →")), [])
 
     def test_placeholder_inside_inline_code_or_filled_by_build_is_fine(self):
-        self.assertEqual(brief.lint(GOOD.replace("Thêm ô TK chi phí.", "Route `/partners/<id>` và <baseline>.")), [])
+        self.assertEqual(brief.lint(GOOD.replace("Thêm ô TK chi phí.", "Route `/partners/<id>`, /x/<id>, `<baseline>`.")), [])
 
     def test_headings_inside_a_code_fence_do_not_count(self):
         self.assertIn("missing-section", rules(GOOD.replace("## Goal\nThêm ô TK chi phí.", "```\n## Goal\nx\n```")))
@@ -182,11 +189,36 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.run_main("build", "--role", "arbiter", "--baseline", "HEAD", "--notes", ".forge/nope.md")[0], 2)
 
     def test_a_brief_that_fails_lint_is_never_built(self):
-        self.put("task.md", GOOD.replace("- Gate: v2\n", ""))
+        self.put("task.md", GOOD.replace("- Difficulty: standard", "- Difficulty: easy"))
         code, out, _ = self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")
         self.assertEqual(code, 1)
-        self.assertIn("no-gate", out)
+        self.assertIn("bad-difficulty", out)
         self.assertEqual(list((self.repo / ".forge").glob("brief*")), [])
+
+    def test_a_brief_frozen_before_the_gate_line_builds_with_warnings(self):
+        old = GOOD.replace("- Gate: v2\n", "").replace("none — recalled 2026-11-25", "")
+        self.put("task.md", old)
+        self.assertEqual(self.run_main("lint")[0], 1)
+        code, out, err = self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")
+        self.assertEqual(code, 0)
+        self.assertIn("warning: no-gate", err)
+        self.assertIn("- AC2: Lỗi server gắn đúng ô.", Path(out.split(" (")[0]).read_text(encoding="utf-8"))
+        for broken in (old.replace("## Mandate", "## Phạm vi"), old + "ph\ufffd"):
+            self.put("task.md", broken)
+            self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")[0], 1)
+
+    def test_a_malformed_gate_line_gets_no_leniency(self):
+        self.put("task.md", GOOD.replace("- Gate: v2", "- **Gate:** v2"))
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")[0], 1)
+
+    def test_only_the_verify_command_is_filled_in(self):
+        self.put("task.md", GOOD.replace("- AC1: Ô hiện", "- AC1: Ô `<worktree>` `<baseline>` hiện"))
+        text = self.build()
+        self.assertIn("- AC1: Ô `<worktree>` `<baseline>` hiện", text)
+        self.assertIn(f"--repo {self.top} {self.base}\n", text)
+
+    def test_the_worker_is_told_to_commit_before_verify(self):
+        self.assertIn("Commit before the Verify command", self.build())
 
     def test_cards_follow_the_work(self):
         cards = lambda text, role="worker-low", extra=(): brief.card_names(text, role, list(extra))  # noqa: E731
@@ -230,13 +262,48 @@ class BuildTests(unittest.TestCase):
 
     def test_slice_narrows_the_scope_and_names_the_others(self):
         self.put("split.md", SPLIT)
-        text = self.build("--slice", "S2")
+        tree = Path(self.tmp.name, "s2")
+        self.git("worktree", "add", "-q", str(tree), "-b", "s2")
+        there = subprocess.run(["git", "-C", str(tree), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        text = self.build("--slice", "S2", "--worktree", str(tree))
+        self.assertIn(f"- Worktree: {there}\n", text)
+        self.assertIn(f"workdir={there}", text.split("## Run")[0])
+        self.assertIn(there, text.split("## Run")[0])
+        self.assertNotIn(self.top, text.split("## Run")[0])
+        self.assertIn(f"- Frozen brief: {self.top}/.forge/task.md", text)
+        self.assertIn(f"--repo {there} {self.base}\n", text)
         self.assertIn("- Files/area (this slice only): apps/web/src/ui/y.tsx\n", text)
         self.assertNotIn("apps/web/src/**", text)
         self.assertIn("packages/api/**", text.split("## Slice")[1])
         self.assertIn("Dev server port: 3102", text)
         self.assertTrue((self.repo / ".forge/brief-worker-medium-S2.md").is_file())
-        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--slice", "S9")[0], 2)
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--slice", "S9", "--worktree", str(tree))[0], 2)
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--slice", "S2")[0], 2)
+
+    def test_a_worktree_of_another_repository_is_refused(self):
+        other = Path(self.tmp.name, "other")
+        other.mkdir()
+        subprocess.run(["git", "-C", str(other), "init", "-q"], check=True)
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--worktree", str(other))[0], 2)
+
+    def test_notes_come_from_the_forge_folder_only(self):
+        outside = Path(self.tmp.name, "secret.txt")
+        outside.write_text("SECRET", encoding="utf-8")
+        (self.repo / "x.md").write_text("x", encoding="utf-8")
+        for notes in (str(outside), "../secret.txt", "x.md", ".forge/../x.md"):
+            with self.subTest(notes=notes):
+                self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--notes", notes)[0], 2)
+        self.assertEqual(list((self.repo / ".forge").glob("brief*")), [])
+
+    def test_a_linked_forge_folder_is_refused(self):
+        import shutil
+        real = Path(self.tmp.name, "real")
+        shutil.move(str(self.repo / ".forge"), str(real))
+        if brief.os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(self.repo / ".forge"), str(real)], check=True, capture_output=True)
+        else:
+            (self.repo / ".forge").symlink_to(real, target_is_directory=True)
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")[0], 2)
 
     def test_output_stays_in_the_forge_folder_and_never_overwrites_other_files(self):
         for out in (".forge/task.md", ".forge/arbiter.md", "brief-x.md", "../brief-x.md", ".forge/sub/brief.md", ".forge/../brief.md"):

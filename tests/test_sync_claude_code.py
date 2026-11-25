@@ -298,6 +298,13 @@ class GuardModesTest(unittest.TestCase):
         for ok in (".forge/task.md", "src/app.ts", ".forge/arbiter-brief.md", "docs/arbiter.md", "my.forge/arbiter.md"):
             self.assertEqual(code(ok), 0, ok)
 
+    def test_path_denylist_sees_through_a_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".forge").mkdir()
+            sync._make_link(Path(tmp, "alias"), Path(tmp, ".forge"))
+            ev = {"cwd": tmp, "tool_input": {"file_path": "alias/arbiter.md"}}
+            self.assertEqual(guard.evaluate("path-denylist", ev, [], deny=["**/.forge/arbiter.md"])[0], 2)
+
     def test_path_denylist_command_line(self):
         script = REPO / "tools" / "claude_agent_guard.py"
         run = lambda path: subprocess.run([sys.executable, str(script), "path-denylist", "--deny", "**/.forge/arbiter.md"], text=True,  # noqa: E731
@@ -333,6 +340,19 @@ class GuardModesTest(unittest.TestCase):
 
 class GuardTest(unittest.TestCase):
     ALLOW = ["git show*", "git diff*", "git log*"]
+
+    def test_powershell_expressions_are_refused(self):
+        ev = lambda tool, cmd: guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": cmd}}, self.ALLOW)[0]  # noqa: E731
+        for cmd in ("git show (Set-Content z 1)", "git show @(x)", "git show $x", 'git show "$(x)"', "git show {x}", 'git show "a (b)"'):
+            self.assertEqual(ev("PowerShell", cmd), 2, cmd)
+        for cmd in ("git show abc", "git log --format='%h (%an)'", "git diff a..b -- 'src/(app)/x.tsx'"):
+            self.assertEqual(ev("PowerShell", cmd), 0, cmd)
+        self.assertEqual(ev("Bash", "git show HEAD@{1}"), 0)
+
+    def test_git_options_that_write_or_run_are_refused(self):
+        for cmd in ("git diff --output=.forge/arbiter.md", "git diff --output x", "git log --outp=x", "git diff --ext-diff", "git show --ext x"):
+            self.assertFalse(guard.command_allowed(cmd, self.ALLOW)[0], cmd)
+        self.assertTrue(guard.command_allowed("git log --oneline --one-option", self.ALLOW)[0])
 
     def test_allows_listed_commands(self):
         for cmd in ("git show abc", "git diff a..b -- file", "git log --oneline"):

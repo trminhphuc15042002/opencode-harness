@@ -2,14 +2,16 @@
 """Check the frozen brief and assemble the prompt file a worker or reviewer reads.
 
 Usage: python E:/config_harmess/tools/brief.py lint  --repo <ticket worktree>
-       python E:/config_harmess/tools/brief.py build --repo <worktree> --role worker-medium --baseline <sha>
-              [--slice S1] [--notes .forge/notes-1.md] [--cards debug] [--out .forge/brief-1.md]
+       python E:/config_harmess/tools/brief.py build --repo <ticket worktree> --role worker-medium --baseline <sha>
+              [--slice S1 --worktree <slice worktree>] [--notes .forge/notes-1.md] [--cards debug] [--out .forge/brief-1.md]
 
 `lint` reads `<worktree>/.forge/task.md` and prints one finding per line (exit 1) or BRIEF_PASS (exit 0).
 `build` runs lint first, then writes the preamble, the ticket sections verbatim, the notes file verbatim and the
 matching cards (`skills/worker-dispatch/cards/`) to a `brief*.md` under `<worktree>/.forge/` and prints its path.
 Same input, same bytes. Cards: from the Mandate's `- Cards:` line (default `auto`) plus `--cards`.
-`--slice` narrows Files/area to one slice of `.forge/split.md`. Exit 2 is a usage or git error.
+`--slice` narrows Files/area to one slice of `.forge/split.md` and needs the slice's own `--worktree` (the frozen
+files stay in the ticket worktree). A brief frozen before `- Gate: v2` existed still builds, with its findings
+printed as warnings. `--notes` is a file under `.forge/`. Exit 2 is a usage or git error.
 """
 from __future__ import annotations
 
@@ -69,7 +71,7 @@ def sections(text: str) -> "dict[str, str]":
 
 def placeholders() -> "set[str]":
     template = no_comments((ROOT / "templates" / "task-brief.md").read_text(encoding="utf-8"))
-    return set(re.findall(r"<[^<>\n]+>", template))
+    return set(re.findall(r"<[^<>\n]+>", template)) - {"<id>"}  # too common in real text; node ids have their own rule
 
 
 def lint(text: str) -> "list[tuple[str, str]]":
@@ -78,9 +80,10 @@ def lint(text: str) -> "list[tuple[str, str]]":
     broken = [n for n, line in enumerate(text.split("\n"), 1) if BROKEN.search(line)]
     if broken:
         found.append(("broken-text", f"unreadable characters on line {', '.join(map(str, broken[:5]))}"))
-    # `brief.py build` fills <baseline> and <worktree>; inline code may hold a real <id> (a URL pattern).
-    prose = re.sub(r"`[^`\n]*`", "", body)
-    left = sorted(p for p in placeholders() - {"<baseline>", "<worktree>"} if p in prose)
+    # `build` fills <baseline> and <worktree> in the Verify command only; inline code may hold real angle brackets.
+    prose = re.sub(r"^## Verify command.*?(?=^## |\Z)", "", body, flags=re.S | re.M)
+    prose = re.sub(r"`[^`\n]*`", "", prose)
+    left = sorted(p for p in placeholders() if p in prose)
     if left:
         found.append(("placeholder", f"template placeholders left: {', '.join(left)}"))
     secs = sections(body)
@@ -90,6 +93,8 @@ def lint(text: str) -> "list[tuple[str, str]]":
         elif not re.search(r"\w", re.sub(r"```\w*", "", secs[name])):
             found.append(("empty-section", f"## {name}" + (" (write 'none — recalled <date>' when nothing fits)"
                                                              if name == "Prior lessons" else "")))
+    if re.fullmatch(r"[\s\-*]*(none|todo|tbd|n/?a|không|-)?[\s.]*", secs.get("Prior lessons", "x"), re.I):
+        found.append(("no-lessons", "Prior lessons must hold the lessons or 'none — recalled <date>'"))
     acs = re.findall(r"^- AC(\d+):[ \t]*(.*)$", secs.get("Intent", ""), re.M)
     numbers = [int(n) for n, _ in acs]
     if not acs:
@@ -99,7 +104,7 @@ def lint(text: str) -> "list[tuple[str, str]]":
     found += [("ac-empty", f"AC{n} has no text") for n, t in acs if not t.strip()]
     checklist = secs.get("Acceptance checklist", "")
     found += [("ac-unchecked", f"AC{n} has no item in the acceptance checklist") for n in numbers
-              if not re.search(rf"^- \[[ xX]\].*\bAC{n}\b", checklist, re.M)]
+              if not re.search(rf"^- \[[ xX]\].*\bAC{n}\b\W*\w", checklist, re.M)]
     if "Mandate" in secs:
         found += _lint_mandate(text, secs["Mandate"])
     return found
@@ -108,7 +113,9 @@ def lint(text: str) -> "list[tuple[str, str]]":
 def _lint_mandate(text: str, mandate: str) -> "list[tuple[str, str]]":
     found = []
     task = gate.parse_task(text)
-    if task["gate"] != "v2":
+    if "error" in task:
+        return [("missing-section", "the heading must be exactly '## Mandate'")]
+    if task["gate"] != ["v2"]:
         found.append(("no-gate", "Mandate needs '- Gate: v2'"))
     if task["difficulty"] not in DIFFICULTIES:
         found.append(("bad-difficulty", f"Difficulty must be one of {', '.join(DIFFICULTIES)}"))
@@ -183,7 +190,8 @@ def git(repo: str, *args: str) -> str:
 
 
 def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, notes: "str | None" = None,
-          cards: "list[str]" = ()) -> str:
+          cards: "list[str]" = (), worktree: "str | None" = None) -> str:
+    worktree = worktree or repo
     text = gate.read_text(Path(repo, ".forge", "task.md"))
     base = git(repo, "rev-parse", "--verify", "--quiet", baseline + "^{commit}")
     body = text.strip("\n")
@@ -192,14 +200,15 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
         body, slice_note = apply_slice(body, repo, slice_id)
     title = body.split("\n", 1)[0].lstrip("# ").strip()
     preamble = (ROOT / "templates" / "worker-preamble.md").read_text(encoding="utf-8").strip("\n")
-    preamble = preamble.replace("<absolute worktree path>", repo).replace("<worktree>", repo)
+    preamble = preamble.replace("<absolute worktree path>", worktree).replace("<worktree>", worktree)
     preamble = preamble.replace("<what the brief is about>", title.replace('"', "'"))
-    parts = [preamble, f"## Run\n- Role: {role}\n- Worktree: {repo}\n- Baseline: {base}\n- Frozen brief: {repo}/.forge/task.md"]
+    parts = [preamble, f"## Run\n- Role: {role}\n- Worktree: {worktree}\n- Baseline: {base}\n- Frozen brief: {repo}/.forge/task.md"]
     if role == "arbiter":
         parts[-1] += f"\n- Verdict file: {repo}/.forge/arbiter.md"
     if role == "ui-qa":
         parts[-1] += f"\n- Verdict file: {repo}/.forge/ui-qa.md"
-    parts.append(body.replace("<baseline>", base).replace("<worktree>", repo))
+    parts.append(re.sub(r"^## Verify command.*?(?=^## |\Z)", lambda m: m.group().replace("<baseline>", base).replace("<worktree>", worktree),
+                        body, flags=re.S | re.M))
     if slice_note:
         parts.append(slice_note)
     if notes:
@@ -209,7 +218,8 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
         parts.append("# Cards\nRules for this kind of work; they replace loading the matching skill.")
         parts += [read_card(n) for n in names]
     if role in WORKERS:
-        parts.append("## Report\nUse your own return format: every AC with its raw evidence, the exact commands with results, the commit SHA "
+        parts.append("## Report\nThis brief asks you to commit: new commits, explicit paths, never push. Commit before the Verify command, "
+                     "which refuses uncommitted work. Use your own return format: every AC with its raw evidence, the exact commands with results, the commit SHA "
                      "(`git log --oneline -1`) and `git status --short`.")
     return "\n\n".join(parts) + "\n"
 
@@ -220,15 +230,16 @@ def main(argv: "list[str] | None" = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    parser = argparse.ArgumentParser(prog="brief.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="brief.py", description=__doc__.splitlines()[0], allow_abbrev=False)
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("lint", "build"):
-        p = sub.add_parser(name)
+        p = sub.add_parser(name, allow_abbrev=False)
         p.add_argument("--repo", required=True, help="absolute path of the ticket worktree")
         if name == "build":
             p.add_argument("--role", required=True, choices=ROLES)
             p.add_argument("--baseline", required=True)
             p.add_argument("--slice")
+            p.add_argument("--worktree")
             p.add_argument("--notes")
             p.add_argument("--cards", default="")
             p.add_argument("--out")
@@ -238,22 +249,34 @@ def main(argv: "list[str] | None" = None) -> int:
         task = Path(repo, ".forge", "task.md")
         if not task.is_file():
             raise BriefError(f"{task.as_posix()}: no frozen brief")
-        found = lint(gate.read_text(task))
+        forge = Path(repo, ".forge")
+        if os.path.realpath(forge) != os.path.join(os.path.realpath(repo), ".forge"):
+            raise BriefError(".forge is a link")
+        text = gate.read_text(task)
+        found = lint(text)
+        old = gate.is_legacy(gate.parse_task(text))
+        stop = [f for f in found if not old or f[0] == "broken-text" or (f[0] == "missing-section" and "Mandate" in f[1])]
+        warn_only = ns.cmd == "build" and not stop
         for rule, message in found:
-            print(f"{rule} {message}")
-        if found:
+            print(f"{'warning: ' if warn_only else ''}{rule} {message}", file=sys.stderr if warn_only else sys.stdout)
+        if found and not warn_only:
             return 1
         if ns.cmd == "lint":
             print("BRIEF_PASS")
             return 0
+        worktree = git(ns.worktree, "rev-parse", "--show-toplevel") if ns.worktree else repo
+        if ns.slice and worktree == repo:
+            raise BriefError("--slice needs --worktree: each slice works in its own worktree")
+        common = [git(w, "rev-parse", "--path-format=absolute", "--git-common-dir") for w in (repo, worktree)]
+        if common[0] != common[1]:
+            raise BriefError("--worktree belongs to another repository")
         out = Path(repo, ns.out or f".forge/brief-{ns.role}{'-' + ns.slice if ns.slice else ''}.md")
-        forge = os.path.realpath(Path(repo, ".forge"))
-        if os.path.dirname(os.path.realpath(out)) != forge or not re.fullmatch(r"brief[\w.-]*\.md", out.name):
-            raise BriefError("--out must be a brief*.md directly under .forge/ of this worktree")
+        if os.path.normpath(out.parent) != os.path.normpath(forge) or not re.fullmatch(r"brief[\w.-]*\.md", out.name) or out.is_symlink():
+            raise BriefError("--out must be a brief*.md directly under .forge/ of the ticket worktree")
         notes = os.path.join(repo, ns.notes) if ns.notes else None
-        if notes and not os.path.isfile(notes):
-            raise BriefError(f"{ns.notes}: no such notes file")
-        text = build(repo, ns.role, ns.baseline, ns.slice, notes, gate._split_list(ns.cards))
+        if notes and (os.path.dirname(os.path.realpath(notes)) != os.path.realpath(forge) or not os.path.isfile(notes)):
+            raise BriefError(f"{ns.notes}: notes must be an existing file directly under .forge/")
+        text = build(repo, ns.role, ns.baseline, ns.slice, notes, gate._split_list(ns.cards), worktree)
         out.write_text(text, encoding="utf-8", newline="\n")
     except (BriefError, OSError) as exc:
         print(f"brief: {exc}", file=sys.stderr)

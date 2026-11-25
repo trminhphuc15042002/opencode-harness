@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import importlib.util
 import io
 import os
@@ -6,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("forge_gate", ROOT / "tools" / "forge_gate.py")
@@ -246,7 +248,43 @@ class ForgeGateTests(unittest.TestCase):
         self.task(ui="yes")
         path = Path(self.repo, ".forge/task.md")
         path.write_text(path.read_text(encoding="utf-8") + "- UI gate waived: all — anh Phúc 2026-11-25 x\n", encoding="utf-8")
+        self.change()
         self.assertEqual(self.rules(), ["ui-qa-missing"])
+
+    def test_partial_waiver_in_the_new_syntax_keeps_the_gate_on(self):
+        for value in ("all — trừ placeholder — Phúc 2026-11-25 lý do", "all — trừ placeholder Phúc 2026-11-25 lý do",
+                      "all — but not placeholder, Phuc 2026-11-25 ok", "all — items 1,2 only; Phuc 2026-11-25 rest stays",
+                      "all - not waived, Phuc 2026-11-25 refused", "all — Phúc 2026-11-25 chỉ cho màu", "all — Phúc 2026-11-25 except F5",
+                      "all — Phúc 2026-11-25 KHÔNG MIỄN placeholder"):
+            with self.subTest(value=value):
+                self.task(ui="yes", waiver=f"- UI gate waived: {value}\n")
+                self.assertTrue({"waiver-format", "ui-qa-missing"} <= set(self.rules()))
+
+    def test_full_waivers_people_really_write_still_work(self):
+        self.change("export default 1\n", "src/page.tsx")
+        for value in ("all — anh Phúc 2026-11-20 diff chỉ gồm test và gom code", "all - Phuc 2026-11-20 no design yet", "ALL – Trần Minh Phúc 2026-11-20 x"):
+            with self.subTest(value=value):
+                self.task(ui="yes", waiver=f"- UI gate waived: {value}\n")
+                self.assertEqual(self.rules(), [])
+
+    def test_all_and_items_together_is_a_contradiction(self):
+        self.task(ui="yes", waiver="- UI gate waived: all — Phúc 2026-11-25 x\n- UI items waived: Phúc 2026-11-25 màu\n")
+        self.assertTrue({"waiver-format", "ui-qa-missing"} <= set(self.rules()))
+
+    def test_permission_inside_a_comment_or_code_fence_grants_nothing(self):
+        head = self.change()
+        for wrap in ("<!--\n{}\n-->\n", "```text\n{}\n```\n", "~~~\n{}\n~~~\n", "<!-- draft\n{}\n-->\n"):
+            with self.subTest(wrap=wrap):
+                lines = f"- UI gate waived: all — Phúc 2026-11-25 x\n- Delta accepted: Phúc 2026-11-25 {head} x"
+                self.task(ui="yes", waiver=wrap.format(lines))
+                self.assertEqual(self.rules(), ["ui-qa-missing"])
+
+    def test_an_unclosed_comment_hides_the_rest(self):
+        self.change()
+        self.task(waiver="<!-- \n- UI gate waived: all — Phúc 2026-11-25 x\n")
+        self.assertEqual(self.rules(), [])
+        self.task(ui="yes <!--")
+        self.assertIn("ui-qa-missing", self.rules())
 
     # --- arbiter verdict
     def change(self, text="x = 2\n", path="src/app.py"):
@@ -360,10 +398,112 @@ class ForgeGateTests(unittest.TestCase):
         self.change()
         self.assertEqual(self.rules(), ["arbiter-missing"])
 
-    def test_unknown_gate_version_is_a_finding(self):
-        self.task(gate="- Gate: v3\n")
+    def test_a_malformed_gate_line_is_a_finding_and_still_needs_arbiter(self):
         self.change()
-        self.assertEqual(self.rules(), ["arbiter-missing", "bad-gate"])
+        for line in ("- Gate: v3", "- **Gate:** v2", "- **Gate**: v2", "- gate: v2", "* Gate: v2", "  - Gate: v2", "- Gate : v2", "-  Gate: v2",
+                     "Gate: v2", "- Gate:", "- Gate:\n- Gate: v2", "- Gate: v2\n- Gate: v2"):
+            with self.subTest(line=line):
+                self.task(gate=line + "\n")
+                self.assertEqual(self.rules(), ["arbiter-missing", "bad-gate"])
+
+    def test_the_ui_gate_line_is_not_a_gate_line(self):
+        self.change()
+        self.task(waiver="- UI gate waived: all — anh Phúc 2026-11-20 x\n")
+        self.assertEqual(self.rules(), [])
+
+    def test_briefs_without_a_gate_line_stop_working_after_the_date(self):
+        self.change()
+        self.task()
+
+        class Later(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, 11)
+
+        self.assertEqual(self.rules(), [])
+        with mock.patch.object(gate.datetime, "date", Later):
+            self.assertEqual(self.rules(), ["arbiter-missing", "no-gate"])
+
+    # --- baseline
+    def test_empty_diff_is_never_a_pass_but_is_fine_before_review(self):
+        self.task()
+        head = self.change()
+        for base in (head, "HEAD"):
+            with self.subTest(base=base):
+                self.assertEqual(sorted({f[0] for f in gate.run(self.repo, base, "HEAD")}), ["empty-diff"])
+        self.assertEqual(gate.run(self.repo, head, "HEAD", pre_review=True), [])
+
+    def test_baseline_inside_the_ticket_is_refused_unless_the_brief_names_it(self):
+        self.git("branch", "-M", "main")
+        self.git("checkout", "-q", "-b", "ticket")
+        self.task()
+        inside = self.change()
+        self.change("x = 3\n")
+        self.assertEqual(sorted({f[0] for f in gate.run(self.repo, inside, "HEAD")}), ["bad-baseline"])
+        self.assertEqual(gate.run(self.repo, inside, "HEAD", pre_review=True), [])
+        self.assertEqual(gate.run(self.repo, "main", "HEAD"), [])
+        path = Path(self.repo, ".forge/task.md")
+        path.write_text(path.read_text(encoding="utf-8").replace("# T-1 — demo\n", f"# T-1 — demo\n- Base: feature/x {inside[:9]}\n"), encoding="utf-8")
+        self.assertEqual(gate.run(self.repo, inside, "HEAD"), [])
+
+    # --- verdict file contract
+    def test_a_file_with_two_verdicts_is_never_an_approval(self):
+        self.v2()
+        head = self.change()
+        for text in (f"Verdict: approve\nSHA: {head}\n\nVerdict: request changes\nSHA: {head}\n",
+                     f"Verdict: approve\nSHA: {head}\n## Verdict: blocked\n", f"Verdict: approve\nSHA: {head}\n- **Verdict:** request changes\n"):
+            with self.subTest(text=text):
+                self.write(".forge/arbiter.md", text)
+                self.assertEqual(self.rules(), ["arbiter-conflict"])
+        self.write(".forge/arbiter.md", f"Verdict: approve\nSHA: {head}\nThe verdict of round 1 was: request changes\n**Verdict: approve**\n")
+        self.assertEqual(self.rules(), [])
+
+    def test_verdict_and_sha_must_be_the_first_two_lines(self):
+        self.v2()
+        head = self.change()
+        for text in (f"**Verdict:** request changes\nSHA: {head}\nVerdict: approve\n", f"# Report\nVerdict: approve\nSHA: {head}\n",
+                     f"SHA: {head}\nVerdict: approve\n", "", f"Verdict: approve\nReviewed\nSHA: {head}\n"):
+            with self.subTest(text=text):
+                self.write(".forge/arbiter.md", text)
+                self.assertNotEqual(self.rules(), [])
+
+    def test_prompt_files_under_docs_are_not_documentation(self):
+        self.v2()
+        task = Path(self.repo, ".forge/task.md")
+        task.write_text(task.read_text(encoding="utf-8").replace("`src/**`", "`**`"), encoding="utf-8")
+        self.verdict(self.change())
+        for path in ("docs/CLAUDE.md", "docs/x/AGENTS.md", "docs/SKILL.md", "docs/.cursor/rules/a.md", "docs/adr/ADR-1.md", "docs/a.mdx"):
+            with self.subTest(path=path):
+                self.change("# x\n", path)
+                self.assertIn("arbiter-stale", self.rules())
+                self.git("reset", "-q", "--hard", "HEAD~1")
+
+    def test_code_moved_into_docs_is_stale_through_its_old_path(self):
+        self.v2()
+        self.write("src/note.md", "same text that git sees as a rename\n" * 5)
+        self.verdict(self.commit("note"))
+        Path(self.repo, "docs").mkdir()
+        self.git("mv", "src/note.md", "docs/note.md")
+        self.commit("move")
+        self.assertIn("arbiter-stale", self.rules())
+
+    def test_a_screen_in_a_folder_called_spec_is_not_a_test(self):
+        self.task()
+        self.change("export default 1\n", "src/spec/Button.tsx")
+        self.assertEqual(self.rules(), ["ui-qa-missing"])
+        head = self.git("rev-parse", "HEAD")
+        self.verdict(head, "pass", "ui-qa")
+        self.change("export default 2\n", "src/spec/Other.tsx")
+        self.assertEqual(self.rules(), ["ui-qa-stale"])
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.change("it('x', () => { expect(1).toBe(1) })\n", "src/spec/Other.test.tsx")
+        self.assertEqual(self.rules(), [])
+
+    def test_options_cannot_be_abbreviated(self):
+        self.v2()
+        self.change()
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            gate.main(["--repo", self.repo, "--pre", self.base, "HEAD"])
 
     def test_verdict_files_with_a_bom_are_read(self):
         self.v2()
@@ -387,13 +527,13 @@ class ForgeGateTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = gate.main(["--repo", self.repo, "--pre-review", self.base, "HEAD"])
-        self.assertEqual((code, out.getvalue().split()), (0, ["FORGE_GATE_PRE_REVIEW_PASS"]))
+        self.assertEqual((code, out.getvalue().split()), (3, ["FORGE_GATE_PRE_REVIEW_PASS"]))
         self.change("y = 1\n", "lib/extra.py")
         self.assertEqual(self.rules(pre_review=True), ["out-of-scope"])
 
     def test_template_brief_is_gate_v2_and_has_no_active_waiver(self):
         task = gate.parse_task((ROOT / "templates" / "task-brief.md").read_text(encoding="utf-8"))
-        self.assertEqual((task["gate"], task["ui_waived"], task["bad_waivers"], task["deltas"]), ("v2", False, [], []))
+        self.assertEqual((task["gate"], task["ui_waived"], task["bad_waivers"], task["deltas"]), (["v2"], False, [], []))
 
     def test_cli_exit_codes(self):
         self.task()

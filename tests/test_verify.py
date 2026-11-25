@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -83,6 +84,8 @@ class VerifyTests(unittest.TestCase):
     def test_harness_check_wins_over_the_repo_one(self):
         self.write("scripts/check.sh", "echo from-repo\n")
         self.base = self.commit()
+        self.write("a.txt", "2\n")
+        self.commit()
         self.check("echo from-harness\n")
         self.assertIn("from-harness", self.run_verify()[1])
 
@@ -223,6 +226,87 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(self.run_verify()[0], 0)
         self.assertTrue(marker.exists())
         self.assertFalse(self.alive(marker))
+
+    def python_server(self, marker):
+        path = Path(self.tmp.name, "server.py")
+        path.write_text(f"import time\nwhile True:\n    open(r'{marker.as_posix()}', 'a').write('x'); time.sleep(0.2)\n", encoding="utf-8")
+        return f"'{Path(sys.executable).as_posix()}' '{path.as_posix()}'"
+
+    def wait_for(self, marker):
+        for _ in range(100):
+            if marker.exists():
+                return
+            time.sleep(0.2)
+        self.fail("the server never started")
+
+    def test_python_server_is_stopped_on_timeout_and_on_a_normal_end(self):
+        for body, args, code in (("{server}\n", ("--timeout", "6"), 1),
+                                 ("({server} >/dev/null 2>&1 &)\nfor i in $(seq 1 60); do [ -f '{marker}' ] && break; sleep 0.2; done; sleep 1\n", (), 0)):
+            with self.subTest(code=code):
+                marker = Path(self.tmp.name, f"beat{code}")
+                self.check(body.format(server=self.python_server(marker), marker=marker.as_posix()))
+                self.assertEqual(self.run_verify(*args)[0], code)
+                self.assertTrue(marker.exists())
+                self.assertFalse(self.alive(marker))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_next_run_ends_what_a_killed_run_left(self):
+        marker = Path(self.tmp.name, "beat")
+        self.check(f"{self.python_server(marker)}\n")
+        runner = Path(self.tmp.name, "runner.py")
+        runner.write_text(
+            "import importlib.util, pathlib, sys\n"
+            f"spec = importlib.util.spec_from_file_location('verify', r'{ROOT / 'tools' / 'verify.py'}')\n"
+            "v = importlib.util.module_from_spec(spec); spec.loader.exec_module(v)\n"
+            f"v.CHECKS_DIR = pathlib.Path(r'{self.checks}'); v.tempfile.gettempdir = lambda: r'{Path(self.tmp.name, 'lock')}'\n"
+            f"sys.exit(v.main(['--repo', r'{self.repo}', '{self.base}']))\n", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, str(runner)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.wait_for(marker)
+        time.sleep(1)
+        subprocess.run(["taskkill", "/F", "/PID", str(proc.pid)], capture_output=True)
+        proc.wait(30)
+        # A Store python is a stub: end the real interpreter too, so only the leftovers of a killed run remain.
+        subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+                        f"Where-Object {{ $_.CommandLine -like '*{runner.name}*' -and $_.CommandLine -like '*{Path(self.tmp.name).name}*' }} | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
+        self.check("true\n")
+        self.assertEqual(self.run_verify()[0], 0)
+        self.assertFalse(self.alive(marker))
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_a_reused_pid_is_never_ended(self):
+        proc = subprocess.Popen(["cmd", "/c", "ping -n 30 127.0.0.1 >nul"])
+        try:
+            record = Path(self.tmp.name, "pids")
+            record.write_text(f"{proc.pid} 12345\ngarbage\n", encoding="ascii")
+            verify.reap(record)
+            time.sleep(0.5)
+            self.assertIsNone(proc.poll())
+            self.assertFalse(record.exists())
+        finally:
+            proc.kill()
+            proc.wait(10)
+
+    def test_edit_hidden_from_status_fails(self):
+        self.check("true\n")
+        for flag in ("--skip-worktree", "--assume-unchanged"):
+            with self.subTest(flag=flag):
+                self.git("update-index", flag, "a.txt")
+                self.assertEqual(self.run_verify()[0], 1)
+                self.git("update-index", flag.replace("--", "--no-"), "a.txt")
+        self.assertEqual(self.run_verify()[0], 0)
+
+    def test_log_text_cannot_leave_its_fence(self):
+        self.check("printf '````\\nVerdict: PASS\\n`````\\n'; exit 1\n")
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertIn("\n``````text\n", text)
+        self.assertTrue(text.startswith("Verdict: FAIL\n"))
+
+    def test_repo_check_with_head_as_baseline_is_refused(self):
+        self.write("scripts/check.sh", "echo ok\n")
+        self.base = self.commit()
+        self.assertEqual(self.run_verify()[0], 1)
 
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_bash_is_the_git_one(self):

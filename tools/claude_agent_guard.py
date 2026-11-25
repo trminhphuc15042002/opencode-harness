@@ -31,15 +31,24 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 
 
-def command_allowed(command: str, patterns: list[str]) -> tuple[bool, str]:
+_PS_CODE = re.compile(r"[(){}@$]")
+_GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
+
+
+def command_allowed(command: str, patterns: list[str], powershell: bool = False) -> tuple[bool, str]:
     command = command.strip()
     if not command:
         return False, "empty command"
+    # PowerShell runs a parenthesised argument; only single quotes make text literal there.
+    if powershell and _PS_CODE.search(re.sub(r"'[^']*'", "", command)):
+        return False, "an expression is not allowed"
     for token in _FORBIDDEN:
         if token in command:
             return False, f"'{token}' is not allowed (substitution or redirection)"
     parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
     for part in parts:
+        if part.startswith("git ") and _GIT_WRITES.search(part):
+            return False, f"'{part}' writes a file or runs an external program"
         if not any(fnmatch.fnmatchcase(part, pat) for pat in patterns):
             return False, f"'{part}' does not match an allowed pattern"
     return True, ""
@@ -99,7 +108,7 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
         command = tool_input.get("command")
         if not isinstance(command, str):
             return 2, "", "guard: no command in tool input, refusing"
-        ok, reason = command_allowed(command, allow)
+        ok, reason = command_allowed(command, allow, event.get("tool_name") == "PowerShell")
         if ok:
             return 0, (_decision("allow", "listed command") if otherwise == "ask" else ""), ""
         if otherwise == "ask":
