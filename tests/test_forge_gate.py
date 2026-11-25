@@ -571,9 +571,9 @@ class ForgeGateTests(unittest.TestCase):
         self.assertEqual(gate.run(self.repo, inside, "HEAD"), [])
 
     def test_a_branch_below_a_target_name_is_not_the_target(self):
+        self.git("branch", "-M", "main")
         for ref in ("refs/heads/dev/T1", "refs/remotes/origin/develop/T1", "refs/heads/master/x"):
             with self.subTest(ref=ref):
-                self.git("branch", "-M", "main")
                 self.git("checkout", "-q", "--detach", self.base)
                 self.task()
                 inside = self.change()
