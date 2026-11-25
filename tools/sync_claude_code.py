@@ -68,20 +68,29 @@ def split_frontmatter(text: str) -> tuple[dict, str]:
     return data, m.group(2)
 
 
-def _rule_map(rule: dict, kind: str, defaults: tuple[str, ...]) -> tuple[str, list[str]]:
-    """Split an OpenCode rule map into (default action, patterns that are allowed)."""
+def _rule_map(rule: dict, kind: str, defaults: tuple[str, ...], deny_ok: bool = False) -> tuple[str, list[str], list[str]]:
+    """Split an OpenCode rule map into (default action, allowed patterns, denied patterns).
+
+    OpenCode lets the last matching rule win, so a deny listed before an allow could be overridden
+    there but not by a hook: deny rules must come last.
+    """
     default = rule.get("*")
     if default not in defaults:
         raise SyncError(f"{kind} rule needs a default of {'/'.join(defaults)}, got {default!r}")
-    extra = {k: v for k, v in rule.items() if k != "*" and v != "allow"}
+    rest = [(k, v) for k, v in rule.items() if k != "*"]
+    extra = {k: v for k, v in rest if v != "allow" and not (deny_ok and v == "deny")}
     if extra:
         raise SyncError(f"unsupported {kind} rules: {extra}")
-    return default, [k for k, v in rule.items() if k != "*" and v == "allow"]
+    actions = [v for _, v in rest]
+    if actions != sorted(actions):  # "allow" < "deny"
+        raise SyncError(f"{kind} deny rules must come after the allow rules")
+    return default, [k for k, v in rest if v == "allow"], [k for k, v in rest if v == "deny"]
 
 
 def _hook(repo: Path, matcher: str, mode: str, allow: list[str], otherwise: str | None = None) -> dict:
     script = (repo / "tools" / "claude_agent_guard.py").as_posix()
-    command = f'python "{script}" {mode} ' + " ".join(f'--allow "{p}"' for p in allow)
+    flag = "--deny" if mode == "path-denylist" else "--allow"
+    command = f'python "{script}" {mode} ' + " ".join(f'{flag} "{p}"' for p in allow)
     if otherwise:
         command += f" --otherwise {otherwise}"
     return {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
@@ -110,8 +119,11 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     if edit == "deny":
         disallowed += EDIT_TOOLS
     elif isinstance(edit, dict):
-        default, patterns = _rule_map(edit, "edit", ("deny",))
-        entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-allowlist", patterns))
+        default, patterns, denied = _rule_map(edit, "edit", ("deny", "allow"), deny_ok=True)
+        if default == "deny":
+            entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-allowlist", patterns))
+        if denied:
+            entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-denylist", denied))
     elif edit != "allow":
         raise SyncError(f"edit rule {edit!r} not supported")
 
@@ -119,7 +131,7 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     if shell == "deny":
         disallowed += SHELL_TOOLS
     elif isinstance(shell, dict):
-        default, patterns = _rule_map(shell, "shell", ("deny", "ask"))
+        default, patterns, _ = _rule_map(shell, "shell", ("deny", "ask"))
         entries.append(_hook(repo, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None))
     elif shell != "allow":
         raise SyncError(f"shell rule {shell!r} not supported")

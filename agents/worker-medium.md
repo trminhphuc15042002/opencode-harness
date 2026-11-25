@@ -4,6 +4,12 @@ mode: subagent
 model: claude-agent/sonnet
 variant: medium
 permission:
+  edit:
+    "*": allow
+    "**/.forge/ui-qa.md": deny
+    "**/.forge/arbiter.md": deny
+    ".forge/ui-qa.md": deny
+    ".forge/arbiter.md": deny
   subagent: deny
 ---
 

@@ -11,13 +11,17 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 - AC2: <verbatim>
 
 ## Mandate
+- Gate: v2
 - Difficulty: trivial|standard|moderate|hard|critical
 - Files/area (allowed path globs): <glob>, <glob>   (comma-separated, no `{a,b}` braces)
 - Out of scope: anything not needed by an AC above, plus: <named items>
 - Protected changes allowed: none   (exact repo-relative paths, comma-separated; needed for migrations, Docker/compose, CI, ADR)
 - UI: no | yes — Figma: <file> nodes <id>, <id> | yes — no Figma: <reference screenshot path>   (only an exact `no` turns the UI gate off)
 - Review route:
-<!-- Only the human may add: "- UI gate waived: <who> <date> <reason>" -->
+<!-- Only the human may add (one line each, the gate checks the format):
+"- UI gate waived: all — <who> <YYYY-MM-DD> <reason>"          turns the whole UI gate off
+"- UI items waived: <who> <YYYY-MM-DD> <items and reason>"      gate stays on, ui-qa skips those rows
+"- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>"      pushes a commit made after the reviews -->
 
 
 ## Goal

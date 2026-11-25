@@ -4,7 +4,12 @@ mode: subagent
 model: claude-agent/haiku
 variant: high
 permission:
-  edit: allow
+  edit:
+    "*": allow
+    "**/.forge/ui-qa.md": deny
+    "**/.forge/arbiter.md": deny
+    ".forge/ui-qa.md": deny
+    ".forge/arbiter.md": deny
   shell: deny
   subagent: deny
 ---

@@ -3,6 +3,13 @@ description: AgentGit - low-risk mechanical Git/docs/PR/ticket work. Worktrees, 
 mode: subagent
 model: claude-agent/haiku
 variant: low
+permission:
+  edit:
+    "*": allow
+    "**/.forge/ui-qa.md": deny
+    "**/.forge/arbiter.md": deny
+    ".forge/ui-qa.md": deny
+    ".forge/arbiter.md": deny
 ---
 
 # AgentGit — Git/Docs/PR Operations
@@ -33,7 +40,7 @@ First call: Hindsight `recall` with `tags: ["rule"]`. Commit messages, branch na
 
 ## Push gate
 
-Before every `git push` of a ticket branch, and before opening or updating an MR/PR, run `python E:/config_harmess/tools/forge_gate.py --repo <ticket worktree> <baseline> HEAD` with the baseline Forge gave you. Exit 0 (`FORGE_GATE_PASS`) → push. Any other exit → do not push, do not open the MR; return the output verbatim to Forge as a blocker. Never edit `.forge/` files to make the gate pass.
+Before every `git push` of a ticket branch, and before opening or updating an MR/PR, run `python E:/config_harmess/tools/forge_gate.py --repo <ticket worktree> <baseline> HEAD` with the baseline Forge gave you. Exit 0 with exactly `FORGE_GATE_PASS` → push (`FORGE_GATE_PRE_REVIEW_PASS` is not a push permission; never pass `--pre-review`). Any other exit → do not push, do not open the MR; return the output verbatim to Forge as a blocker. Never edit `.forge/` files to make the gate pass.
 
 ## Completion
 
