@@ -24,6 +24,8 @@ PORTS = "127.0.0.1:5433->5432/tcp"
 class FakeDocker:
     """Answers docker, passes git through, and keeps the databases as {name: comment}."""
 
+    endpoint = "npipe:////./pipe/docker_engine"
+
     def __init__(self, ports=(PORTS,)):
         self.ports, self.dbs, self.calls, self.fail_copy = list(ports), {"postgres": "", "nacc": ""}, [], False
 
@@ -31,6 +33,8 @@ class FakeDocker:
         if args[0] == "git":
             return REAL_RUN(args, stdin)
         self.calls.append((args, stdin))
+        if args[1] == "context":
+            return self.endpoint + "\n"
         if args[1] == "ps":
             return "".join(json.dumps({"ID": f"c{i}", "Ports": p}) + "\n" for i, p in enumerate(self.ports))
         if "sh" in args:
@@ -161,10 +165,19 @@ class TicketDbTests(unittest.TestCase):
             with self.subTest(host=host):
                 (self.main / ".env").write_text(ENV.replace("@127.0.0.1:", f"@{host}:"), encoding="utf-8")
                 self.assertEqual(self.call("create", self.a)[0], 1)
-        for query in ("?host=10.0.0.5", "?sslmode=disable&hostaddr=10.0.0.5"):
+        for query in ("?host=10.0.0.5", "?sslmode=disable&hostaddr=10.0.0.5", "?dbname=nacc", "?port=9999", "?service=x", "?h%6Fst=db.example.com"):
             (self.main / ".env").write_text(ENV.replace("?sslmode=disable", query), encoding="utf-8")
             self.assertEqual(self.call("create", self.a)[0], 1)
         self.assertEqual(self.docker.calls, [])
+
+    def test_a_remote_docker_is_refused(self):
+        with mock.patch.dict(os.environ, {"DOCKER_HOST": "tcp://203.0.113.9:2375"}):
+            self.assertEqual(self.call("create", self.a)[0], 1)
+        for endpoint in ("tcp://203.0.113.9:2375", "ssh://me@host", ""):
+            with self.subTest(endpoint=endpoint), mock.patch.dict(os.environ, {"DOCKER_HOST": ""}):
+                self.docker.endpoint = endpoint
+                self.assertEqual(self.call("create", self.a)[0], 1)
+        self.assertFalse([c for c in self.docker.calls if c[0][1] != "context"])
 
     def test_only_a_single_loopback_container(self):
         for ports in ([], [PORTS, PORTS], ["0.0.0.0:5433->5432/tcp"], [PORTS + ", 0.0.0.0:5433->5432/tcp"], ["127.0.0.1:5433->3306/tcp"], ["127.0.0.1:5434->5432/tcp"]):

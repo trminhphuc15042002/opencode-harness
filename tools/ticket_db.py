@@ -25,6 +25,7 @@ import urllib.parse
 from pathlib import Path
 
 LOOPBACK = ("127.0.0.1", "localhost")
+SAFE_QUERY = {"sslmode", "application_name", "connect_timeout"}  # nothing that can name another server or database
 IDENT = re.compile(r"[a-z][a-z0-9_]{0,30}")
 MARK = "# ticket_db: "
 OWNER = "ticket_db:"
@@ -92,8 +93,10 @@ class Source:
             raise Refused("DATABASE_URL in the main checkout's .env is not a URL") from None
         if parts.scheme not in ("postgres", "postgresql"):
             raise Refused("the main checkout's .env has no postgres DATABASE_URL")
-        if parts.hostname not in LOOPBACK or re.search(r"(^|&)host(addr)?=", parts.query, re.I):
+        if parts.hostname not in LOOPBACK:
             raise Refused("DATABASE_URL does not point at this machine (127.0.0.1 or localhost)")
+        if {k for k, _ in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)} - SAFE_QUERY:
+            raise Refused(f"DATABASE_URL has parameters other than {', '.join(sorted(SAFE_QUERY))}")
         self.user, self.db = urllib.parse.unquote(parts.username or ""), urllib.parse.unquote(parts.path.lstrip("/"))
         if not IDENT.fullmatch(self.db) or not IDENT.fullmatch(self.user):
             raise Refused("the database or user name is not a plain identifier")
@@ -105,8 +108,15 @@ class Source:
         return urllib.parse.urlunsplit(self._parts._replace(path="/" + db))
 
 
+def local_docker() -> None:
+    endpoint = os.environ.get("DOCKER_HOST") or run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]).strip()
+    if not endpoint.startswith(("npipe://", "unix://")):
+        raise Refused("Docker does not point at this machine")
+
+
 def container_for(port: int) -> str:
     """The one Postgres container that publishes this port on loopback only."""
+    local_docker()
     found = []
     for line in run(["docker", "ps", "--no-trunc", "--format", "{{json .}}"]).splitlines():
         row = json.loads(line)
