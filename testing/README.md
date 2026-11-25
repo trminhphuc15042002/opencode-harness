@@ -13,7 +13,7 @@ Each rung is a gate with its own trigger. Reach a rung, hold, then stop — do n
 | 1. Lint / typecheck | Always — the cheapest gate | Blocks cheap errors first; a change that is not lint/type-clean does not get test runs |
 | 2. Diff-scoped test | Always (when the change has testable behavior) — the smallest test related to the change | No behavior changed → record `not-applicable`, do not invent a test |
 | 3. Integration | Only when the change crosses a module/boundary (DB, API, cross-service, shared contract) | No boundary crossed → stop here |
-| 4. Full suite | Only once, at the release gate (pre-merge) | Never per commit, never per task |
+| 4. Full suite | Once per review round, by `tools/verify.py` on the commit under review (recorded in `.forge/checks.md`), and again when that commit changes | Never while still editing; a reviewer reads the record instead of repeating it |
 | E2E / race / load / stress | Opt-in, intentional, with the stated reason | Never default |
 
 Run sequentially by default.
@@ -33,7 +33,7 @@ Quota is finite. Every run, every re-run spends it. Short-circuit by design; a r
 
 | Avoid | Why |
 |---|---|
-| Full suite on every change | Quota drains per change; the full suite belongs only at the release gate |
+| Full suite on every change | Quota drains per change; the full suite runs once per review round, on the finished commit |
 | Blind retry | Re-runs the same failure and burns quota |
 | Re-running without reading the log | The log is the evidence; read first, then re-run once with a root cause |
 | Treating quota as unlimited | The short-circuit gates keep runs minimal |

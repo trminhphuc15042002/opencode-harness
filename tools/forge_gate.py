@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-push gate for a ticket worktree: scope, sensitive paths, the UI-QA and the arbiter verdict.
+"""Pre-push gate for a ticket worktree: scope, sensitive paths, the recorded checks, the UI-QA and the arbiter verdict.
 
 Usage: python E:/config_harmess/tools/forge_gate.py --repo <worktree> [--pre-review] <baseline> <head>
 
@@ -10,9 +10,10 @@ The baseline must be in the target branch, or be named by SHA on the brief's `- 
 
 Verdict files: `.forge/ui-qa.md` (`Verdict: pass`) and, for a brief with `- Gate: v2`, `.forge/arbiter.md`
 (`Verdict: approve`). Line 1 is `Verdict:`, line 2 is `SHA:`, and no other line states another verdict. A brief
-without any Gate line is an old one and needs no arbiter file until LEGACY_UNTIL. A verdict counts at HEAD, or at an ancestor of HEAD when
+without any Gate line is an old one and needs no arbiter file until LEGACY_UNTIL. The same briefs need
+`.forge/checks.md` (written by `tools/verify.py`) with `Verdict: PASS` when the project has a check. A verdict counts at HEAD, or at an ancestor of HEAD when
 everything changed since then is documentation (for ui-qa: documentation or tests), or when the human
-wrote `- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>` in the Mandate. Arbiter is not needed
+wrote `- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>` in the Mandate. Arbiter and checks are not needed
 for `Difficulty: trivial` with exactly one changed, non-sensitive file.
 The whole UI gate is off only with `- UI gate waived: all — <who> <YYYY-MM-DD> <reason>`; a partial
 waiver is `- UI items waived: <who> <YYYY-MM-DD> <items and reason>` and leaves the gate on.
@@ -37,9 +38,15 @@ _spec = importlib.util.spec_from_file_location("forge_guard", ROOT / "hermes" / 
 guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
+_spec = importlib.util.spec_from_file_location("recall", ROOT / "tools" / "recall.py")
+recall = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(recall)
+
 TASK_FILE = ".forge/task.md"
 UI_QA_FILE = ".forge/ui-qa.md"
 ARBITER_FILE = ".forge/arbiter.md"
+CHECKS_FILE = ".forge/checks.md"
+CHECKS_DIR = ROOT / "checks"
 DATE = r"\d{4}-\d{2}-\d{2}"
 # Briefs frozen before the arbiter gate existed have no Gate line; after this date they need one too.
 LEGACY_UNTIL = datetime.date(2026, 12, 10)
@@ -233,22 +240,40 @@ def check_verdict(repo: str, head_sha: str, role: str, path: str, want: str, del
     return out
 
 
+def own_check(repo: str) -> Path:
+    """The harness-owned check of this project (it may not exist)."""
+    table = recall.json.loads(recall.TAGS_FILE.read_text(encoding="utf-8"))
+    return CHECKS_DIR / f"{recall.canonical(recall.repo_name(repo), table)}.sh"
+
+
+def has_check(repo: str, base_sha: str) -> bool:
+    return own_check(repo).is_file() or bool(guard._git(repo, "ls-tree", base_sha, "--", "scripts/check.sh").strip())
+
+
+def check_checks(repo: str, head_sha: str, deltas: "list[str]") -> "list[tuple[str, str, int, str]]":
+    """Only the first two lines of checks.md are read: the rest quotes the log."""
+    full = os.path.join(repo, CHECKS_FILE)
+    if not os.path.isfile(full):
+        return [("checks-missing", CHECKS_FILE, 0, "run tools/verify.py on this commit in the ticket worktree first")]
+    lines = read_text(full).split("\n") + ["", ""]
+    if lines[0].strip() != "Verdict: PASS":
+        return [("checks-failed", CHECKS_FILE, 0, f"line 1 is {lines[0][:40]!r}, needs 'Verdict: PASS'")]
+    if any(head_sha.startswith(d) for d in deltas):
+        return []
+    sha = re.fullmatch(r"SHA: ([0-9a-f]{40})", lines[1].strip())
+    ok, why = _covers(repo, sha.group(1), head_sha, tests_ok=False) if sha else (False, "is missing")
+    if sha and f"Baseline: {sha.group(1)}" in (ln.strip() for ln in lines[2:4]):
+        return [("checks-failed", CHECKS_FILE, 0, "the check ran with HEAD as its own baseline; run it with the target branch")]
+    return [] if ok else [("checks-stale", CHECKS_FILE, 0, f"the checked SHA {why}; HEAD is {head_sha[:12]}: run tools/verify.py again")]
+
+
 def _known_baseline(repo: str, base_sha: str, base_line: str) -> bool:
     if any(base_sha.startswith(s.lower()) for s in re.findall(r"\b[0-9a-f]{7,40}\b", base_line, re.I)):
         return True
-    targets = []
-    for ref in TARGETS:
-        try:
-            targets.append(guard._git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}").decode().strip())
-        except guard._CliError:
-            continue
-    for sha in targets:
-        try:
-            if guard._git(repo, "merge-base", base_sha, sha).decode().strip() == base_sha:
-                return True
-        except guard._CliError:
-            continue
-    return not targets  # no target branch at all (a scratch repo): nothing to compare with
+    full = [f"refs/remotes/{r}" if r.startswith("origin/") else f"refs/heads/{r}" for r in TARGETS]
+    # A pattern also matches as a path prefix ("dev" matches "dev/T1"), so keep exact names only.
+    names = lambda *args: set(guard._git(repo, "for-each-ref", "--format=%(refname)", *args, *full).decode("utf-8", "replace").split()) & set(full)
+    return bool(names("--contains", base_sha)) or not names()  # no target branch at all: a scratch repo
 
 
 def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[tuple[str, str, int, str]]":
@@ -308,6 +333,9 @@ def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[
     one_file = len({p for _, old, new in changed for p in (old, new)}) == 1
     trivial = task["difficulty"] == "trivial" and one_file and not sensitive_hit
     if not is_legacy(task) and changed and not trivial:
+        docs_only = all(_is_doc(guard._norm_rel(p)) for _, old, new in changed for p in (old, new))
+        if not docs_only and has_check(repo, base_sha):
+            findings += check_checks(repo, head_sha, task["deltas"])
         findings += check_verdict(repo, head_sha, "arbiter", ARBITER_FILE, "approve", task["deltas"], tests_ok=False)
     return findings
 
