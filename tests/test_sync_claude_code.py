@@ -81,8 +81,9 @@ class TranslateTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def run_cli(self, out, *extra):
+        # Always agents-only here: the other parts must never touch the real ~/.claude.
         return subprocess.run(
-            [sys.executable, str(REPO / "tools" / "sync_claude_code.py"), "--out", str(out), *extra],
+            [sys.executable, str(REPO / "tools" / "sync_claude_code.py"), "--only", "agents", "--out", str(out), *extra],
             capture_output=True, text=True, encoding="utf-8",
         )
 
@@ -115,6 +116,81 @@ class CliTest(unittest.TestCase):
             stale.write_text(f"x {sync.MARKER}", encoding="utf-8")
             self.assertEqual(self.run_cli(out).returncode, 0)
             self.assertFalse(stale.exists())
+
+
+class ClaudeDirTest(unittest.TestCase):
+    """CLAUDE.md and skill links, always against a temp --claude-dir."""
+
+    def run_cli(self, claude, skills, opencode, *extra):
+        return subprocess.run(
+            [sys.executable, str(REPO / "tools" / "sync_claude_code.py"), "--claude-dir", str(claude),
+             "--skills-source", str(skills), "--opencode-dir", str(opencode), "--only", "claude-md",
+             "--only", "skills", *extra],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+
+    def make(self, root):
+        skills = root / "skills"
+        for name in ("alpha", "beta"):
+            (skills / name).mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
+        (skills / "no-skill-md").mkdir()
+        (skills / "synced").mkdir()
+        (skills / "synced" / "SKILL.md").write_text("x", encoding="utf-8")
+        opencode = root / "opencode"
+        opencode.mkdir()
+        (opencode / "AGENTS.md").write_text("rules", encoding="utf-8")
+        return root / "claude", skills, opencode
+
+    def test_creates_claude_md_and_skill_links(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            r = self.run_cli(claude, skills, oc)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            md = (claude / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn(sync.CLAUDE_MD_MARK, md)
+            self.assertIn("@" + (oc / "AGENTS.md").as_posix(), md)
+            self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta"])
+            self.assertTrue((claude / "skills" / "alpha" / "SKILL.md").is_file())
+            self.assertEqual(self.run_cli(claude, skills, oc, "--check").returncode, 0)
+
+    def test_never_touches_foreign_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            (claude / "skills" / "alpha").mkdir(parents=True)
+            (claude / "skills" / "alpha" / "mine.txt").write_text("keep", encoding="utf-8")
+            (claude / "skills" / "synced").mkdir()
+            (claude / "CLAUDE.md").write_text("my own rules", encoding="utf-8")
+            r = self.run_cli(claude, skills, oc)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual((claude / "CLAUDE.md").read_text(encoding="utf-8"), "my own rules")
+            self.assertTrue((claude / "skills" / "alpha" / "mine.txt").exists())
+            self.assertTrue((claude / "skills" / "synced").is_dir())
+            self.assertTrue((claude / "skills" / "beta" / "SKILL.md").is_file())
+
+    def test_removes_stale_link_only_when_ours(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            self.assertEqual(self.run_cli(claude, skills, oc).returncode, 0)
+            shutil.rmtree(skills / "beta")
+            other = Path(d) / "elsewhere"
+            other.mkdir()
+            (other / "SKILL.md").write_text("x", encoding="utf-8")
+            sync._make_link(claude / "skills" / "foreign", other)
+            r = self.run_cli(claude, skills, oc)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse((claude / "skills" / "beta").exists())
+            self.assertTrue((claude / "skills" / "foreign").exists())
+            self.assertTrue((claude / "skills" / "alpha").exists())
+
+    def test_falls_back_to_repo_mirror_without_live_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            (oc / "AGENTS.md").unlink()
+            self.assertEqual(self.run_cli(claude, skills, oc).returncode, 0)
+            md = (claude / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("rules/global-AGENTS.md", md)
 
 
 class GuardTest(unittest.TestCase):

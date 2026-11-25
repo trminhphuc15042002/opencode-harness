@@ -13,7 +13,9 @@ Forge (mode: primary) is skipped unless --include-forge is given.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -147,13 +149,121 @@ def owned(path: Path) -> bool:
         return False
 
 
+CLAUDE_MD_MARK = f"<!-- {MARKER} -->"
+RESERVED_SKILLS = {"synced", "anthropic-skills"}
+
+
+def rules_source(opencode_dir: Path | None = None, repo: Path = REPO) -> Path:
+    """The live OpenCode global instructions, else the repo mirror (fresh machine)."""
+    live = (opencode_dir or Path.home() / ".config" / "opencode") / "AGENTS.md"
+    return live if live.is_file() else repo / "rules" / "global-AGENTS.md"
+
+
+def sync_claude_md(claude_dir: Path, source: Path, check: bool) -> list[str]:
+    """~/.claude/CLAUDE.md holds only an @import of the shared global rules."""
+    text = f"{CLAUDE_MD_MARK}\n# Standing rules\n\n@{source.as_posix()}\n"
+    dest = claude_dir / "CLAUDE.md"
+    if dest.exists():
+        current = dest.read_text(encoding="utf-8")
+        if CLAUDE_MD_MARK not in current:
+            return [f"{dest} exists and is not generated; refusing to overwrite"]
+        if current == text:
+            return []
+    if check:
+        return [f"{'drifted' if dest.exists() else 'missing'}: {dest}"]
+    claude_dir.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {dest}")
+    return []
+
+
+def _link_target(path: Path) -> Path | None:
+    """Where a symlink or Windows junction points, else None."""
+    if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+        return Path(os.path.realpath(path))
+    return None
+
+
+def _make_link(link: Path, target: Path) -> None:
+    if os.name == "nt":
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise SyncError(f"mklink failed for {link}: {r.stderr.strip() or r.stdout.strip()}")
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def _remove_link(link: Path) -> None:
+    if os.name == "nt":
+        link.rmdir()  # removes a junction without touching its target
+    else:
+        link.unlink()
+
+
+def sync_skills(claude_dir: Path, source: Path, check: bool) -> list[str]:
+    """One link per skill under ~/.claude/skills; never touches anything else there."""
+    skills_dir = claude_dir / "skills"
+    problems: list[str] = []
+    wanted = {
+        p.name: p for p in sorted(source.iterdir())
+        if p.is_dir() and (p / "SKILL.md").is_file() and p.name.lower() not in RESERVED_SKILLS
+    } if source.is_dir() else {}
+    for name, target in wanted.items():
+        link = skills_dir / name
+        if link.exists() or link.is_symlink():
+            current = _link_target(link)
+            if current is not None and current == Path(os.path.realpath(target)):
+                continue
+            problems.append(f"{link} exists and is not our link; skipped")
+            continue
+        if check:
+            problems.append(f"missing: {link}")
+            continue
+        skills_dir.mkdir(parents=True, exist_ok=True)
+        _make_link(link, target)
+        print(f"linked {link}")
+    if skills_dir.is_dir():
+        src_real = Path(os.path.realpath(source))
+        for link in sorted(skills_dir.iterdir()):
+            tgt = _link_target(link)
+            if tgt is None or link.name in wanted:
+                continue
+            if src_real in tgt.parents or tgt == src_real:  # ours, but the skill is gone
+                if check:
+                    problems.append(f"stale: {link}")
+                else:
+                    _remove_link(link)
+                    print(f"removed stale {link}")
+    return problems
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", type=Path, default=REPO / "agents")
-    ap.add_argument("--out", type=Path, default=Path.home() / ".claude" / "agents")
+    ap.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude")
+    ap.add_argument("--out", type=Path, default=None, help="agents output dir (default: <claude-dir>/agents)")
+    ap.add_argument("--skills-source", type=Path, default=REPO / "skills")
+    ap.add_argument("--opencode-dir", type=Path, default=None)
+    ap.add_argument("--only", choices=("agents", "claude-md", "skills"), action="append")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--include-forge", action="store_true")
     args = ap.parse_args(argv)
+    args.out = args.out or args.claude_dir / "agents"
+    parts = set(args.only or ("agents", "claude-md", "skills"))
+
+    extra: list[str] = []
+    try:
+        if "claude-md" in parts:
+            extra += sync_claude_md(args.claude_dir, rules_source(args.opencode_dir), args.check)
+        if "skills" in parts:
+            extra += sync_skills(args.claude_dir, args.skills_source, args.check)
+    except SyncError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if "agents" not in parts:
+        for p in extra:
+            print(p, file=sys.stderr)
+        return 1 if extra else 0
 
     try:
         files = build(args.source, args.include_forge)
@@ -161,7 +271,7 @@ def main(argv: list[str]) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
-    problems: list[str] = []
+    problems: list[str] = list(extra)
     for name, text in files.items():
         dest = args.out / name
         if dest.exists() and not owned(dest):
