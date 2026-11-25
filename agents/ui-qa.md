@@ -27,6 +27,7 @@ Start in dependency order **DB → BE → FE**. Before opening any browser:
    - BE: backend `package.json`/`pyproject.toml`/`Makefile` scripts, or `README` run instructions.
    - FE: frontend `package.json` scripts (usually `dev`/`start`).
 2. Start DB, wait until healthy. Start BE, wait until its port responds. Start FE, wait until the FE port responds.
+   - A worktree with its own `.env` (first line `# ticket_db: ...`) runs on its private database: start the app from that worktree and do not point it at the main checkout's `.env`.
 3. **Preflight the FE URL** over HTTP before opening the browser. If the port refuses, stop and return `blocked` naming the exact failing service — never open a browser at a dead URL.
 
 ## Step 2 — Open in the Forge QA browser (NOT `openchamber_web`)

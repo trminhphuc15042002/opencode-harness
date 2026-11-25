@@ -34,7 +34,7 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("forge_guard", ROOT / "hermes" / "plugins" / "forge-permissions" / "guard.py")
+_spec = importlib.util.spec_from_file_location("forge_guard", ROOT / "tools" / "guard" / "guard.py")
 guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 

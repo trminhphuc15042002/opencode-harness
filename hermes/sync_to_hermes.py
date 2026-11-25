@@ -322,6 +322,7 @@ def install_permission_plugin(profile: str) -> None:
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copyfile(HARNESS / "tools" / "guard" / "guard.py", dst / "guard.py")  # the repo keeps only a stub there
     run(["-p", profile, "plugins", "enable", "forge-permissions"], check=False)
 
 

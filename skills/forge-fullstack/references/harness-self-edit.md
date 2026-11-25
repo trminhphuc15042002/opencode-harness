@@ -7,7 +7,7 @@ Use when the task changes Forge, its subagents, skills or workflows rather than 
 - Agent prompts: `agents/*.md` are the source. OpenCode reads `agents/` and `skills/` from the main checkout through junctions (`~/.config/opencode/agent` → `E:/config_harmess/agents`, `~/.config/opencode/skills` → `E:/config_harmess/skills`), so a merge to main is live at once and needs no sync.
 - Skills: new or improved skills land in `E:/config_harmess/skills`. Keep the layout flat with no category folder.
 - Checks: `python tools/validate-harness.py` plus `python -m unittest discover -s tests` (stdlib unittest); `python E:/config_harmess/tools/verify.py --repo <worktree> <baseline>` runs `scripts/check.sh` as it was at the baseline and is the single Verify command.
-- Deterministic gates: agent frontmatter permissions, `tools/forge_gate.py` before push, and the reviewer's `E:/config_harmess/hermes/plugins/forge-permissions/guard.py` diff scan.
+- Deterministic gates: agent frontmatter permissions, `tools/forge_gate.py` before push, and the reviewer's `E:/config_harmess/tools/guard/guard.py` diff scan.
 
 ## Procedure
 

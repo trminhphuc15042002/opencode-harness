@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp Forge, subagent và skill (3 đợt)
 
-> **Trạng thái:** D1–D5 đã chốt theo khuyến nghị (anh Phúc, 25/11/2026). D6: làm liền mạch, gộp vào main theo từng đợt, anh kiểm mỗi đợt một lần. Đợt 1 đang làm ở nhánh `feature/nang-cap-dot-1`.
+> **Trạng thái (26/11/2026):** đợt 1 (PR #82) và đợt 2 (PR #83) đã gộp vào main. Đợt 3: P3.2, P3.3b, P3.3c đã làm; P3.3d có danh sách chờ anh duyệt; P3.3a (`VACUUM`) chờ anh đóng OpenCode; P3.1 chưa làm, xét lại sau 5 ticket thật. Anh Phúc giao quyền gộp (26/11).
 > **Mốc:** `c11c0d6`, bộ test 404 ca, OK (bỏ qua 7), chạy 224 giây.
 > **Nguồn số liệu:** `opencode.db` (chỉ đọc). "21 ngày" là 04/11–25/11/2026, "5 ngày" là từ 21/11. Số liệu chưa có phiên chạy trên Claude Code/T3.
 
@@ -173,8 +173,8 @@ Mỗi đợt là một worktree và một PR; mỗi mục là một hoặc vài 
 - **Tiêu chí:** AC1: mỗi bước sai có test bị từ chối kèm lý do. AC2: xóa phiên giữa chừng rồi chạy tiếp được. AC3: quá 3 vòng thì chỉ còn `blocked`. AC4: không có lệnh nào push hay merge.
 
 ### P3.2 Database riêng cho từng worktree (cỡ M, cần `sentinel`)
-- **Làm:** `tools/ticket_db.py create|drop --worktree <path>` cho Postgres local: tạo `nacc_t_<slug>` từ DB mẫu riêng, ghi `.env.local` đã được ignore, không in chuỗi kết nối. Dùng khi từ hai slice cùng chạm DB, hoặc ui-qa chạy song song.
-- **Tiêu chí:** AC1: từ chối mọi host ngoài `127.0.0.1`/`localhost`. AC2: chỉ xóa DB có tiền tố `nacc_t_`, do tool tạo và khớp worktree. AC3: migration ở slice A không thấy ở slice B. AC4: không secret nào vào log hay git. AC5: `.env.local` đã có thì dừng, không ghi đè.
+- **Làm:** `tools/ticket_db.py create|drop --worktree <path>` cho Postgres local: tạo `<db>_t_<worktree>_<hash>` bằng bản chép của DB dev (chạy `pg_dump` trong container), ghi `.env` đã được ignore (Nexora đọc `.env` ở gốc worktree, không đọc `.env.local`), không in chuỗi kết nối. Dùng khi từ hai slice cùng chạm DB, hoặc ui-qa chạy song song.
+- **Tiêu chí:** AC1: từ chối mọi host ngoài `127.0.0.1`/`localhost`. AC2: chỉ xóa DB có tiền tố `nacc_t_`, do tool tạo và khớp worktree. AC3: migration ở slice A không thấy ở slice B. AC4: không secret nào vào log hay git. AC5: `.env` đã có thì dừng, không ghi đè.
 - **Cần kiểm trước:** Nexora đọc `.env` theo thứ tự nào, cổng DB dev (ui-qa từng dùng 5433), seed có tạo được DB mẫu không.
 
 ### P3.3 Dọn dẹp (bốn việc rời)

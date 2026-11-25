@@ -219,6 +219,7 @@ codegraph init
 
 - `@openchamber/opencode-claude` (provider `claude-code`) và `superpowers` khai báo trong `opencode.json`.
 - Không dùng plugin rewrite/nén output terminal: output gốc cần được giữ làm evidence.
+- Bảng plugin đầy đủ: [OPENCODE-SETUP mục 7](OPENCODE-SETUP.md#7-plugins).
 
 > Plugin/MCP là capability có privilege, không phải danh sách cần cài hết. Cài/bật/cấu hình là side effect cần human gate, source provenance và least privilege.
 
@@ -434,9 +435,9 @@ Không có approved reference thì output đúng là `proposal` hoặc `blocked`
 
 ### Browser verification boundary
 
-- Browser = OpenChamber built-in web browser (`openchamber_web`): headed, in-app panel visible cho user, chạy trong live session đã đăng nhập.
+- Browser = Forge QA browser (`qa_browser.py`, `cdp_qa.py`, xem [ui-qa](agents/ui-qa.md)): cửa sổ Chromium riêng, visible cho user, giữ đăng nhập. `openchamber_web` không dùng cho `ui-qa` (phím gõ từng lọt vào khung chat).
 - `ui-qa` không tự nhập credential; không chạm payment/password/2FA hoặc production routes chưa được approve.
-- Evidence screenshot qua `browser.capture`; viewport qua `browser.resize` (`mobile`/`tablet`/`desktop`/`fill`).
+- Đo bằng số qua `cdp_qa.py measure`; ảnh và viewport qua `cdp_qa.py shot <tab> <file> WxH`.
 - Browser Use MCP/CDP đã **RETIRED** — không dùng lại.
 
 Browser screenshot/interaction chỉ bổ sung deterministic Playwright/a11y/component/E2E evidence và Arbiter verdict; nó không thay source requirement.
