@@ -32,7 +32,7 @@ from pathlib import Path
 
 PORT = int(os.environ.get("FORGE_QA_BROWSER_PORT", "9333"))
 CDP_URL = f"http://127.0.0.1:{PORT}"
-ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "hermes" / "forge-harness"
+ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "forge-qa"
 USER_DATA = ROOT / "qa-browser-profile"
 PIDFILE = ROOT / "qa-browser.pid"
 
