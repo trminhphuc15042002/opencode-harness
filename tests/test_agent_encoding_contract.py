@@ -2,6 +2,8 @@ from pathlib import Path
 import re
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -12,11 +14,26 @@ class AgentEncodingContractTests(unittest.TestCase):
         self.assertIn("\nmodel: claude-agent/haiku\n", text)
 
     def test_read_only_roles_deny_edits(self):
-        for name in ("forge", "arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "plan-review", "ui-qa", "ux-ui"):
+        for name in ("arbiter", "sentinel", "cross-review", "brainstorm", "brainstorm-low", "context-explorer", "plan-review", "ui-qa", "ux-ui"):
             with self.subTest(agent=name):
                 text = (ROOT / "agents" / f"{name}.md").read_text(encoding="utf-8")
                 frontmatter = text.split("\n---", 1)[0]
                 self.assertIn("\n  edit: deny", frontmatter)
+
+    def test_forge_may_only_edit_its_own_forge_directory(self):
+        # Forge writes briefs and verdict files under .forge/ but never product code, so its
+        # edit rule is path-scoped: deny everything, allow only paths inside a .forge directory.
+        text = (ROOT / "agents" / "forge.md").read_text(encoding="utf-8")
+        frontmatter = text.split("\n---", 1)[0]
+        edit = yaml.safe_load(frontmatter)["permission"]["edit"]
+        self.assertIsInstance(edit, dict)
+        self.assertEqual(edit.get("*"), "deny")
+        allowed = [pattern for pattern, action in edit.items() if action == "allow"]
+        self.assertTrue(allowed)
+        for pattern in allowed:
+            with self.subTest(pattern=pattern):
+                self.assertRegex(pattern, r"^(\*\*/)?\.forge/\*$")
+        self.assertEqual({action for action in edit.values()}, {"deny", "allow"})
 
     def test_ux_ui_reads_user_invoked_pick_ui_library_as_a_file(self):
         # pick-ui-library sets disable-model-invocation, so the skill tool cannot load it for ux-ui.
