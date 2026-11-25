@@ -59,6 +59,31 @@ class TranslateTest(unittest.TestCase):
         with self.assertRaises(sync.SyncError):
             sync.translate("x", fm, body)
 
+    def test_edit_allowed_except_some_paths_becomes_a_denylist(self):
+        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  edit:\n    '*': allow\n    'a/b.md': deny\n---\nB\n"
+        fm, _ = parse_out(sync.translate("x", *sync.split_frontmatter(text)))
+        entries = fm["hooks"]["PreToolUse"]
+        self.assertEqual([e["matcher"] for e in entries], ["Edit|Write|NotebookEdit"])
+        self.assertIn('path-denylist --deny "a/b.md"', entries[0]["hooks"][0]["command"])
+        self.assertNotIn("disallowedTools", fm)
+
+    def test_deny_before_allow_is_refused(self):
+        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  edit:\n    '*': deny\n    'x/a': deny\n    'x/*': allow\n---\nB\n"
+        with self.assertRaisesRegex(sync.SyncError, "after the allow"):
+            sync.translate("x", *sync.split_frontmatter(text))
+
+    def test_shell_deny_rules_stay_unsupported(self):
+        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  shell:\n    '*': ask\n    'rm *': deny\n---\nB\n"
+        with self.assertRaises(sync.SyncError):
+            sync.translate("x", *sync.split_frontmatter(text))
+
+    def test_only_reviewers_may_write_their_verdict_files(self):
+        for name, text in sync.build(REPO / "agents").items():
+            fm, _ = parse_out(text)
+            with self.subTest(agent=name):
+                blocked = "Edit" in (fm.get("disallowedTools") or "") or 'path-denylist --deny "**/.forge/ui-qa.md"' in str(fm.get("hooks"))
+                self.assertTrue(blocked)
+
     def test_real_agents_all_translate(self):
         files = sync.build(REPO / "agents")
         self.assertEqual(len(files), 15)
@@ -75,9 +100,12 @@ class TranslateTest(unittest.TestCase):
         fm, _ = parse_out(sync.build(REPO / "agents")["forge.md"])
         self.assertNotIn("disallowedTools", fm)  # Forge keeps Agent, Edit, Bash; hooks narrow them
         entries = fm["hooks"]["PreToolUse"]
+        edits = [e["hooks"][0]["command"] for e in entries if e["matcher"] == "Edit|Write|NotebookEdit"]
         by_matcher = {e["matcher"]: e["hooks"][0]["command"] for e in entries}
         self.assertEqual(set(by_matcher), {"Edit|Write|NotebookEdit", "Bash|PowerShell", "Agent|Task"})
-        self.assertIn('path-allowlist --allow ".forge/*"', by_matcher["Edit|Write|NotebookEdit"])
+        self.assertEqual(len(edits), 2)
+        self.assertIn('path-allowlist --allow ".forge/*"', edits[0])
+        self.assertIn('path-denylist --deny "**/.forge/ui-qa.md" --deny "**/.forge/arbiter.md"', edits[1])
         self.assertIn("--otherwise ask", by_matcher["Bash|PowerShell"])
         agents = by_matcher["Agent|Task"]
         for name in ("worker-low", "arbiter", "ui-qa", "sentinel"):
@@ -259,6 +287,30 @@ class GuardModesTest(unittest.TestCase):
                     str(Path(tempfile.gettempdir()) / "elsewhere" / ".forge" / "x")):
             self.assertFalse(ok(bad), bad)
 
+    def test_path_denylist(self):
+        pats = ["**/.forge/ui-qa.md", ".forge/arbiter.md"]
+        cwd = str(Path(tempfile.gettempdir()) / "ticket")
+        code = lambda p: guard.evaluate("path-denylist", {"cwd": cwd, "tool_input": {"file_path": p}}, [], deny=pats)[0]  # noqa: E731
+        for bad in (".forge/ui-qa.md", ".forge/arbiter.md", "x/.forge/arbiter.md", ".forge/../.forge/ui-qa.md", ".FORGE/UI-QA.MD",
+                    str(Path(tempfile.gettempdir()) / "other" / ".forge" / "arbiter.md"), ".forge\\ui-qa.md", ".forge/ui-qa.md.",
+                    ".forge/ui-qa.md::$DATA", ""):
+            self.assertEqual(code(bad), 2, bad)
+        for ok in (".forge/task.md", "src/app.ts", ".forge/arbiter-brief.md", "docs/arbiter.md", "my.forge/arbiter.md"):
+            self.assertEqual(code(ok), 0, ok)
+
+    def test_path_denylist_sees_through_a_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".forge").mkdir()
+            sync._make_link(Path(tmp, "alias"), Path(tmp, ".forge"))
+            ev = {"cwd": tmp, "tool_input": {"file_path": "alias/arbiter.md"}}
+            self.assertEqual(guard.evaluate("path-denylist", ev, [], deny=["**/.forge/arbiter.md"])[0], 2)
+
+    def test_path_denylist_command_line(self):
+        script = REPO / "tools" / "claude_agent_guard.py"
+        run = lambda path: subprocess.run([sys.executable, str(script), "path-denylist", "--deny", "**/.forge/arbiter.md"], text=True,  # noqa: E731
+                                          capture_output=True, input=json.dumps({"cwd": ".", "tool_input": {"file_path": path}})).returncode
+        self.assertEqual((run(".forge/arbiter.md"), run(".forge/task.md")), (2, 0))
+
     def test_agent_allowlist(self):
         allow = ["worker-low", "arbiter"]
         self.assertTrue(guard.agent_allowed("arbiter", allow)[0])
@@ -288,6 +340,22 @@ class GuardModesTest(unittest.TestCase):
 
 class GuardTest(unittest.TestCase):
     ALLOW = ["git show*", "git diff*", "git log*"]
+
+    def test_powershell_expressions_are_refused(self):
+        ev = lambda tool, cmd: guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": cmd}}, self.ALLOW)[0]  # noqa: E731
+        for cmd in ("git show (Set-Content z 1)", "git show @(x)", "git show $x", 'git show "$(x)"', "git show {x}", "git log -1 \"it's\" (Remove-Item x) \"it's\"",
+                    "git diff \"'\" (New-Item p -Force) \"'\"", "git show 'open", "git show # '\ngit show (x) # '", "git diff main ,--output=x", "git show \u2018a\u2019 x", 'git show "a`" (x) "'):
+            self.assertEqual(ev("PowerShell", cmd), 2, cmd)
+        for cmd in ("git show abc", "git log --format='%h (%an)'", "git diff a..b -- 'src/(app)/x.tsx'", 'git show "a (b)"', "git log --grep=\"it's fine\""):
+            self.assertEqual(ev("PowerShell", cmd), 0, cmd)
+        self.assertEqual(ev("Bash", "git show HEAD@{1}"), 0)
+
+    def test_git_options_that_write_or_run_are_refused(self):
+        for cmd in ("git diff --output=.forge/arbiter.md", "git diff --output x", "git log --outp=x", "git diff --ext-diff", "git show --ext x", 'git diff "--output=x"',
+                    "git diff '--output=x'", 'git diff --"output"=x', 'git diff --o"utput=x"', "git diff \\--output=x", "git diff {--output=x,HEAD}",
+                    "git diff $'--output=x'", 'git diff --"ext-diff"'):
+            self.assertFalse(guard.command_allowed(cmd, self.ALLOW)[0], cmd)
+        self.assertTrue(guard.command_allowed("git log --oneline --one-option", self.ALLOW)[0])
 
     def test_allows_listed_commands(self):
         for cmd in ("git show abc", "git diff a..b -- file", "git log --oneline"):

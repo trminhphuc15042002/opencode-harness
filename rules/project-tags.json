@@ -1,0 +1,5 @@
+{
+  "nexora-accounting": {"aliases": ["Nexora-ERP", "nexora-erp"]},
+  "config_harmess": {"aliases": ["opencode-harness"]},
+  "nexora-management-system": {"aliases": ["Nexora-Management-System"]}
+}

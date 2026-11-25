@@ -150,7 +150,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         import re
 
         forge = read("agents/forge.md")
-        for marker in ["Assumptions", "bash scripts/check.sh", "[ask]", "drive_by"]:
+        for marker in ["Assumptions", "tools/verify.py --repo", "[ask]", "drive_by"]:
             with self.subTest(file="forge", marker=marker):
                 self.assertIn(marker, forge)
         arbiter = read("agents/arbiter.md")
@@ -227,8 +227,24 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertNotIn("works only after merge and sync", arbiter)
         self.assertIn("tools/forge_gate.py", read("agents/agentgit.md"))
         self.assertIn("tools/forge_gate.py", mandate)
+        self.assertIn("--pre-review", mandate)
+        self.assertIn("Delta accepted", forge)
+        self.assertIn("- Gate: v2\n", brief)
+        self.assertIn("- Cards: auto\n", brief)
+        self.assertIn("tools/brief.py lint --repo", mandate)
+        self.assertIn("tools/brief.py build --repo", forge)
+        for needle in [".forge/arbiter.md", "Verdict: approve|request changes|blocked", "SHA: <full sha you reviewed>"]:
+            self.assertIn(needle, arbiter)
+        self.assertIn("never pass `--pre-review`", read("agents/agentgit.md"))
+        for name in ["forge", "worker-low", "worker-medium", "worker-high", "agentgit", "doc-writer"]:
+            frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
+            for verdict in ["ui-qa", "arbiter"]:
+                with self.subTest(agent=name, verdict=verdict):
+                    self.assertIn(f'"**/.forge/{verdict}.md": deny', frontmatter)
+                    self.assertIn(f'    ".forge/{verdict}.md": deny', frontmatter)
         for w in ["low", "medium", "high"]:
             self.assertIn("## Behaviour changes", read(f"agents/worker-{w}.md"))
+            self.assertIn("`# Cards` section", read(f"agents/worker-{w}.md"))
         for needle in ["- AC1:", "Protected changes allowed", "- UI:"]:
             self.assertIn(needle, brief)
         plan_review = read("agents/plan-review.md")
@@ -242,7 +258,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
 
     def test_ui_gate_and_figma_as_spec(self):
         forge = read("agents/forge.md")
-        self.assertIn("UI gate (no exceptions except a `- UI gate waived:", forge)
+        self.assertIn("UI gate (no exceptions except a `- UI gate waived: all —", forge)
+        self.assertIn("UI items waived:", forge)
         self.assertIn("worktree optional, brief still required", forge)
         self.assertIn("never resume a brainstorm session for review", forge)
         self.assertIn("Your edit tool is denied", read("agents/ui-qa.md"))

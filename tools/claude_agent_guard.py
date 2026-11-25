@@ -6,6 +6,7 @@ in `permission:`. These hooks enforce the same limits.
 
     claude_agent_guard.py bash-allowlist  --allow "git show*" [--otherwise deny|ask]
     claude_agent_guard.py path-allowlist  --allow ".forge/*"
+    claude_agent_guard.py path-denylist   --deny ".forge/ui-qa.md"
     claude_agent_guard.py agent-allowlist --allow worker-low --allow arbiter
 
 The tool call arrives as JSON on stdin. Exit 0 allows it, exit 2 blocks it (stderr goes
@@ -30,15 +31,43 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 
 
-def command_allowed(command: str, patterns: list[str]) -> tuple[bool, str]:
+_GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
+
+
+def _powershell_literal(command: str) -> bool:
+    """True when PowerShell would read the command as plain words and quoted text, with nothing to evaluate."""
+    quote = ""
+    for ch in command:
+        if ch in "‘’‚‛“”„":  # PowerShell accepts these as quotes too
+            return False
+        if quote == "'":
+            quote = "" if ch == "'" else quote
+        elif quote == '"':
+            if ch in "$`":
+                return False
+            quote = "" if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "(){}@$`,#\r\n":
+            return False
+    return not quote
+
+
+def command_allowed(command: str, patterns: list[str], powershell: bool = False) -> tuple[bool, str]:
     command = command.strip()
     if not command:
         return False, "empty command"
+    if powershell and not _powershell_literal(command):
+        return False, "an expression is not allowed"
     for token in _FORBIDDEN:
         if token in command:
             return False, f"'{token}' is not allowed (substitution or redirection)"
     parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
     for part in parts:
+        # Quotes, escapes and braces change what git receives, so look at the option without them.
+        if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
+                                        or "$'" in part):
+            return False, f"'{part}' writes a file or runs an external program"
         if not any(fnmatch.fnmatchcase(part, pat) for pat in patterns):
             return False, f"'{part}' does not match an allowed pattern"
     return True, ""
@@ -66,6 +95,17 @@ def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
     return True, ""
 
 
+def path_denied(path: str, cwd: str, patterns: list[str]) -> str:
+    """The pattern that forbids `path`, anywhere on disk, or ''. It stops a mistaken edit, not a determined one."""
+    full = os.path.join(cwd or os.getcwd(), path)
+    for form in (os.path.normpath(full), os.path.realpath(full)):
+        parts = [c.split(":", 1)[0].rstrip(". ") for c in form.replace("\\", "/").lower().split("/")]
+        for pat in patterns:
+            if fnmatch.fnmatchcase("/" + "/".join(parts), "*/" + pat.lower().removeprefix("**/")):
+                return pat
+    return ""
+
+
 def agent_allowed(name: object, allowed: list[str]) -> tuple[bool, str]:
     if not isinstance(name, str) or not name:
         return False, "a subagent type is required"
@@ -79,14 +119,15 @@ def _decision(kind: str, reason: str) -> str:
         "hookEventName": "PreToolUse", "permissionDecision": kind, "permissionDecisionReason": reason}})
 
 
-def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny") -> tuple[int, str, str]:
+def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
+             deny: list[str] = ()) -> tuple[int, str, str]:
     """Return (exit code, stdout, stderr) for one hook call."""
     tool_input = event.get("tool_input") or {}
     if mode == "bash-allowlist":
         command = tool_input.get("command")
         if not isinstance(command, str):
             return 2, "", "guard: no command in tool input, refusing"
-        ok, reason = command_allowed(command, allow)
+        ok, reason = command_allowed(command, allow, event.get("tool_name") == "PowerShell")
         if ok:
             return 0, (_decision("allow", "listed command") if otherwise == "ask" else ""), ""
         if otherwise == "ask":
@@ -98,6 +139,12 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny") 
         if ok:
             return 0, "", ""
         return 2, "", f"Blocked by agent policy: {reason}. This agent may only change: {', '.join(allow)}"
+    if mode == "path-denylist":
+        path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+        if not path:
+            return 2, "", "guard: no file path in tool input, refusing"
+        hit = path_denied(path, event.get("cwd") or "", deny)
+        return (2, "", f"Blocked by agent policy: {hit} is written only by its reviewer") if hit else (0, "", "")
     if mode == "agent-allowlist":
         ok, reason = agent_allowed(tool_input.get("subagent_type"), allow)
         if ok:
@@ -109,9 +156,9 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny") 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
-    for name in ("bash-allowlist", "path-allowlist", "agent-allowlist"):
+    for name in ("bash-allowlist", "path-allowlist", "path-denylist", "agent-allowlist"):
         p = sub.add_parser(name)
-        p.add_argument("--allow", action="append", default=[], metavar="PATTERN")
+        p.add_argument("--deny" if name == "path-denylist" else "--allow", action="append", default=[], metavar="PATTERN")
         if name == "bash-allowlist":
             p.add_argument("--otherwise", choices=("deny", "ask"), default="deny")
     args = ap.parse_args(argv)
@@ -121,7 +168,8 @@ def main(argv: list[str]) -> int:
     except json.JSONDecodeError:
         print("guard: unreadable hook input, refusing", file=sys.stderr)
         return 2
-    code, out, err = evaluate(args.mode, event, args.allow, getattr(args, "otherwise", "deny"))
+    code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
+                              getattr(args, "deny", []))
     if out:
         print(out)
     if err:

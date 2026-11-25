@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Per-repo single verify command: `bash scripts/check.sh <baseline-sha>`.
+# Single verify command of one project, run by `tools/verify.py` as `bash <check> <baseline-sha>`: put it in the
+# harness as `checks/<project>.sh` (a branch cannot edit it), or in the repo as `scripts/check.sh`.
 # Project quirks live here, not in briefs: call tools directly (e.g. `npx tsc`,
 # not wrapper scripts), work around no-pty limits, retry flaky builds once.
 set -euo pipefail

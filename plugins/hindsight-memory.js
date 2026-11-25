@@ -26,16 +26,31 @@ const DEBUG = process.env.HINDSIGHT_PLUGIN_DEBUG === "1";
 
 const MEMORY_INSTRUCTIONS =
   "Long-term memory is Hindsight (MCP `hindsight`, bank shared with Hermes). Relevant memories are " +
-  "recalled automatically at session start; call `recall` yourself for anything else. Conversation " +
+  "recalled automatically at session start; for anything else run " +
+  "`python E:/config_harmess/tools/recall.py --repo <repo> [--rules] \"<question>\"` (no shell: MCP `recall` with " +
+  "max_tokens 1200 and budget low, its defaults return about 35000 characters). Conversation " +
   "turns are retained automatically, so do not `retain` routine progress. Do `retain` a prevention " +
   "lesson (tags `lesson`, `project:<repo>`, `type:<...>`) when the user gives review/PM feedback.";
 
 const RULES_STATIC =
   "## Standing rules (Hindsight)\n" +
   "Never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) or say an AI did/approved the work in MR/PR text, comments, commits or tickets; write results and evidence only. " +
-  "Call Hindsight `recall` (tags [\"rule\"]) first if you may post external text.";
+  "Before posting external text, recall the rules: `python E:/config_harmess/tools/recall.py --repo <repo> --rules \"<task>\"`.";
 
 let project = "";
+
+// One tag per project (rules/project-tags.json); an unreadable table falls back to the lowercase folder name.
+const TAGS_FILE = process.env.HINDSIGHT_PROJECT_TAGS || "E:/config_harmess/rules/project-tags.json";
+function canonicalProject(name) {
+  const low = String(name).toLowerCase();
+  try {
+    const table = JSON.parse(process.getBuiltinModule("fs").readFileSync(TAGS_FILE, "utf8"));
+    for (const [key, row] of Object.entries(table)) {
+      if (key.toLowerCase() === low || row.aliases.some((a) => a.toLowerCase() === low)) return key;
+    }
+  } catch (e) { log("project tags", e && e.message); }
+  return low;
+}
 const sessions = new Map(); // sid -> state
 
 function log(...a) { if (DEBUG) console.error("[hindsight]", ...a); }
@@ -119,7 +134,7 @@ async function flush(sid) {
   const turns = s.pending.splice(0);
   const content = turns.map((t) => `User: ${t.user}\nAssistant: ${t.assistant}`).join("\n\n");
   const tags = ["source:opencode"];
-  if (project) tags.push(`project:${project.toLowerCase()}`);
+  if (project) tags.push(`project:${canonicalProject(project)}`);
   await call("/memories", {
     async: true,
     items: [{

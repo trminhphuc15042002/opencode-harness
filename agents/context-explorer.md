@@ -28,7 +28,7 @@ Gather context, read the codebase, find files/flows for the coordinator. Never w
 ## Tools — use when relevant, never speculatively
 
 - **Codegraph first:** if a `.codegraph/` index exists at or above the repo, call `codegraph_explore` (pass `projectPath`) before any grep/read. Fall back to grep/glob/read only when no index exists or the result is insufficient. Never run `codegraph init` yourself (no shell); if you find no `.codegraph/` index, say so first in your output so Forge can bootstrap it.
-- Hindsight (`recall`, project-scoped): prior bugs, decisions and lessons on the same feature. Report hits under `## Prior lessons`.
+- Hindsight (MCP `recall`, project-scoped, always with `max_tokens: 1200` and `budget: low`): prior bugs, decisions and lessons on the same feature. Report hits under `## Prior lessons`.
 - Built-in `grep`/`glob`/`read` for raw discovery. No bash, so no `codegraph init`, `rg`, or `ocr`.
 
 ## Modes
