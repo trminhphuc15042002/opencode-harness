@@ -1,0 +1,1576 @@
+{
+ "agents": {
+  "agentgit": {
+   "peak_context": {
+    "max": 118450,
+    "median": 38773
+   },
+   "read_chars_by_source": {
+    "edit": 778,
+    "grep": 15217,
+    "hindsight": 464599,
+    "mcp-other": 142,
+    "read": 58323,
+    "shell": 529005,
+    "skill": 9383,
+    "webfetch": 0,
+    "write": 2937
+   },
+   "recall": {
+    "calls": 14,
+    "chars": 464599,
+    "max": 49391,
+    "median": 48948,
+    "without_max_tokens": 14
+   },
+   "sessions": 66,
+   "sessions_with_recall": 13,
+   "steps": {
+    "max": 110,
+    "median": 7
+   },
+   "test_minutes": 16,
+   "test_runs": 19,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 29993351,
+    "cache_write": 1778501,
+    "input": 1322,
+    "output": 276450
+   },
+   "tool_calls": {
+    "edit": 10,
+    "execute": 15,
+    "grep": 8,
+    "read": 14,
+    "shell": 617,
+    "skill": 5,
+    "webfetch": 1,
+    "write": 35
+   },
+   "tool_errors": {
+    "edit:other": 1,
+    "execute:other": 1,
+    "read:not found": 1,
+    "shell:does not exist": 1,
+    "shell:invalid-structure": 3,
+    "webfetch:other": 1
+   }
+  },
+  "arbiter": {
+   "peak_context": {
+    "max": 144566,
+    "median": 62849
+   },
+   "read_chars_by_source": {
+    "glob": 3262,
+    "grep": 231400,
+    "hindsight": 209793,
+    "read": 562355,
+    "shell": 3702756,
+    "websearch": 21687
+   },
+   "recall": {
+    "calls": 54,
+    "chars": 209793,
+    "max": 39568,
+    "median": 3208,
+    "without_max_tokens": 42
+   },
+   "sessions": 75,
+   "sessions_with_recall": 39,
+   "steps": {
+    "max": 61,
+    "median": 14
+   },
+   "test_minutes": 143,
+   "test_runs": 171,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 59000702,
+    "cache_write": 3499452,
+    "input": 2084,
+    "output": 497817
+   },
+   "tool_calls": {
+    "execute": 54,
+    "glob": 2,
+    "grep": 108,
+    "read": 126,
+    "shell": 896,
+    "websearch": 1
+   },
+   "tool_errors": {
+    "shell:invalid-structure": 4,
+    "shell:unterminated-quote": 3
+   }
+  },
+  "brainstorm": {
+   "peak_context": {
+    "max": 123284,
+    "median": 59717
+   },
+   "read_chars_by_source": {
+    "figwright": 8082,
+    "glob": 21810,
+    "grep": 106280,
+    "hindsight": 6350,
+    "mcp-other": 3056,
+    "read": 236051,
+    "webfetch": 38606
+   },
+   "recall": {
+    "calls": 2,
+    "chars": 6350,
+    "max": 6081,
+    "median": 3175,
+    "without_max_tokens": 2
+   },
+   "sessions": 7,
+   "sessions_with_recall": 2,
+   "steps": {
+    "max": 20,
+    "median": 10
+   },
+   "test_minutes": 0,
+   "test_runs": 0,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 3393061,
+    "cache_write": 458936,
+    "input": 146,
+    "output": 82342
+   },
+   "tool_calls": {
+    "execute": 7,
+    "glob": 13,
+    "grep": 51,
+    "read": 67,
+    "webfetch": 3
+   },
+   "tool_errors": {
+    "grep:does not exist": 3
+   }
+  },
+  "context-explorer": {
+   "peak_context": {
+    "max": 480807,
+    "median": 152644
+   },
+   "read_chars_by_source": {
+    "figwright": 54381,
+    "glob": 229217,
+    "grep": 834253,
+    "hindsight": 151407,
+    "mcp-other": 586385,
+    "read": 1667667,
+    "webfetch": 0
+   },
+   "recall": {
+    "calls": 7,
+    "chars": 151405,
+    "max": 48833,
+    "median": 25379,
+    "without_max_tokens": 5
+   },
+   "sessions": 17,
+   "sessions_with_recall": 5,
+   "steps": {
+    "max": 82,
+    "median": 17
+   },
+   "test_minutes": 0,
+   "test_runs": 0,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 35369573,
+    "cache_write": 2511234,
+    "input": 464,
+    "output": 246283
+   },
+   "tool_calls": {
+    "execute": 51,
+    "glob": 90,
+    "grep": 240,
+    "read": 437,
+    "webfetch": 1
+   },
+   "tool_errors": {
+    "grep:does not exist": 2,
+    "read:not found": 3,
+    "webfetch:other": 1
+   }
+  },
+  "doc-writer": {
+   "peak_context": {
+    "max": 130665,
+    "median": 80589
+   },
+   "read_chars_by_source": {
+    "edit": 1799,
+    "glob": 578,
+    "grep": 23570,
+    "hindsight": 118840,
+    "mcp-other": 4,
+    "read": 62408,
+    "skill": 24234,
+    "write": 514
+   },
+   "recall": {
+    "calls": 6,
+    "chars": 118840,
+    "max": 33121,
+    "median": 17926,
+    "without_max_tokens": 3
+   },
+   "sessions": 5,
+   "sessions_with_recall": 3,
+   "steps": {
+    "max": 22,
+    "median": 9
+   },
+   "test_minutes": 0,
+   "test_runs": 0,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 3042924,
+    "cache_write": 436000,
+    "input": 90,
+    "output": 35755
+   },
+   "tool_calls": {
+    "edit": 17,
+    "execute": 7,
+    "glob": 3,
+    "grep": 15,
+    "read": 19,
+    "skill": 6,
+    "write": 5
+   },
+   "tool_errors": {}
+  },
+  "forge": {
+   "peak_context": {
+    "max": 451701,
+    "median": 122200
+   },
+   "read_chars_by_source": {
+    "edit": 5999,
+    "figwright": 133087,
+    "glob": 30272,
+    "grep": 155563,
+    "hindsight": 1157655,
+    "mcp-other": 35129,
+    "openchamber_render": 14329,
+    "openchamber_secret": 7923,
+    "question": 6807,
+    "read": 242388,
+    "shell": 1540441,
+    "skill": 39773,
+    "subagent": 168381,
+    "webfetch": 0,
+    "write": 314
+   },
+   "recall": {
+    "calls": 64,
+    "chars": 1070881,
+    "max": 49284,
+    "median": 6803,
+    "without_max_tokens": 44
+   },
+   "sessions": 43,
+   "sessions_with_recall": 32,
+   "steps": {
+    "max": 203,
+    "median": 38
+   },
+   "test_minutes": 42,
+   "test_runs": 75,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 258502445,
+    "cache_write": 5365713,
+    "input": 33926,
+    "output": 1509487
+   },
+   "tool_calls": {
+    "edit": 57,
+    "execute": 204,
+    "glob": 55,
+    "grep": 90,
+    "openchamber_render": 23,
+    "openchamber_secret": 5,
+    "question": 26,
+    "read": 88,
+    "shell": 821,
+    "skill": 7,
+    "subagent": 353,
+    "webfetch": 1,
+    "write": 3
+   },
+   "tool_errors": {
+    "edit:permission denied": 1,
+    "execute:other": 2,
+    "grep:does not exist": 2,
+    "shell:invalid-structure": 37,
+    "shell:unterminated-quote": 1,
+    "webfetch:other": 1
+   }
+  },
+  "plan-review": {
+   "peak_context": {
+    "max": 142452,
+    "median": 95010
+   },
+   "read_chars_by_source": {
+    "figwright": 23164,
+    "glob": 51256,
+    "grep": 277991,
+    "hindsight": 26384,
+    "mcp-other": 104033,
+    "read": 500704,
+    "skill": 13098,
+    "webfetch": 14290
+   },
+   "recall": {
+    "calls": 5,
+    "chars": 26384,
+    "max": 6402,
+    "median": 5311,
+    "without_max_tokens": 4
+   },
+   "sessions": 10,
+   "sessions_with_recall": 4,
+   "steps": {
+    "max": 43,
+    "median": 18
+   },
+   "test_minutes": 0,
+   "test_runs": 0,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 10372795,
+    "cache_write": 831963,
+    "input": 312,
+    "output": 82796
+   },
+   "tool_calls": {
+    "execute": 23,
+    "glob": 42,
+    "grep": 120,
+    "read": 149,
+    "skill": 1,
+    "webfetch": 1
+   },
+   "tool_errors": {
+    "grep:does not exist": 2,
+    "read:not found": 1
+   }
+  },
+  "sentinel": {
+   "peak_context": {
+    "max": 158856,
+    "median": 79426
+   },
+   "read_chars_by_source": {
+    "grep": 16676,
+    "hindsight": 14837,
+    "read": 975,
+    "shell": 356337
+   },
+   "recall": {
+    "calls": 3,
+    "chars": 14837,
+    "max": 6000,
+    "median": 5000,
+    "without_max_tokens": 1
+   },
+   "sessions": 3,
+   "sessions_with_recall": 1,
+   "steps": {
+    "max": 32,
+    "median": 12
+   },
+   "test_minutes": 0,
+   "test_runs": 2,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 4368876,
+    "cache_write": 295701,
+    "input": 104,
+    "output": 25260
+   },
+   "tool_calls": {
+    "execute": 3,
+    "grep": 6,
+    "read": 1,
+    "shell": 45
+   },
+   "tool_errors": {}
+  },
+  "ui-qa": {
+   "peak_context": {
+    "max": 286933,
+    "median": 114730
+   },
+   "read_chars_by_source": {
+    "figwright": 155549,
+    "glob": 553,
+    "grep": 95462,
+    "hindsight": 145616,
+    "mcp-other": 164764,
+    "question": 672,
+    "read": 132603,
+    "shell": 905143,
+    "skill": 38062
+   },
+   "recall": {
+    "calls": 24,
+    "chars": 145616,
+    "max": 28657,
+    "median": 5594,
+    "without_max_tokens": 14
+   },
+   "sessions": 19,
+   "sessions_with_recall": 14,
+   "steps": {
+    "max": 110,
+    "median": 60
+   },
+   "test_minutes": 5,
+   "test_runs": 11,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 91632359,
+    "cache_write": 2099712,
+    "input": 1990,
+    "output": 575677
+   },
+   "tool_calls": {
+    "execute": 189,
+    "glob": 1,
+    "grep": 47,
+    "question": 2,
+    "read": 114,
+    "shell": 666,
+    "skill": 2
+   },
+   "tool_errors": {
+    "grep:does not exist": 2,
+    "shell:invalid-structure": 8,
+    "shell:other": 1,
+    "shell:unterminated-quote": 1
+   }
+  },
+  "worker-high": {
+   "peak_context": {
+    "max": 335255,
+    "median": 194004
+   },
+   "read_chars_by_source": {
+    "edit": 34582,
+    "glob": 571,
+    "grep": 78376,
+    "hindsight": 162691,
+    "mcp-other": 212,
+    "read": 708339,
+    "shell": 860673,
+    "write": 6312
+   },
+   "recall": {
+    "calls": 8,
+    "chars": 162691,
+    "max": 39569,
+    "median": 21271,
+    "without_max_tokens": 5
+   },
+   "sessions": 8,
+   "sessions_with_recall": 6,
+   "steps": {
+    "max": 187,
+    "median": 108
+   },
+   "test_minutes": 73,
+   "test_runs": 56,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 69805471,
+    "cache_write": 1451309,
+    "input": 958,
+    "output": 333725
+   },
+   "tool_calls": {
+    "edit": 265,
+    "execute": 21,
+    "glob": 2,
+    "grep": 42,
+    "read": 115,
+    "shell": 335,
+    "write": 63
+   },
+   "tool_errors": {
+    "edit:other": 1,
+    "grep:does not exist": 1,
+    "shell:invalid-structure": 2
+   }
+  },
+  "worker-low": {
+   "peak_context": {
+    "max": 107001,
+    "median": 49042
+   },
+   "read_chars_by_source": {
+    "edit": 26487,
+    "figwright": 6042,
+    "grep": 50302,
+    "hindsight": 5754,
+    "mcp-other": 9,
+    "read": 304585,
+    "shell": 298672,
+    "write": 2166
+   },
+   "recall": {
+    "calls": 2,
+    "chars": 5754,
+    "max": 3000,
+    "median": 2877,
+    "without_max_tokens": 2
+   },
+   "sessions": 24,
+   "sessions_with_recall": 2,
+   "steps": {
+    "max": 60,
+    "median": 16
+   },
+   "test_minutes": 95,
+   "test_runs": 75,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 17473348,
+    "cache_write": 980584,
+    "input": 720,
+    "output": 186616
+   },
+   "tool_calls": {
+    "edit": 190,
+    "execute": 11,
+    "grep": 35,
+    "read": 80,
+    "shell": 223,
+    "write": 18
+   },
+   "tool_errors": {
+    "grep:does not exist": 1
+   }
+  },
+  "worker-medium": {
+   "peak_context": {
+    "max": 368071,
+    "median": 111147
+   },
+   "read_chars_by_source": {
+    "edit": 98184,
+    "figwright": 20476,
+    "glob": 9124,
+    "grep": 386891,
+    "hindsight": 195249,
+    "mcp-other": 60,
+    "read": 1917399,
+    "shell": 2163404,
+    "skill": 10917,
+    "write": 11992
+   },
+   "recall": {
+    "calls": 8,
+    "chars": 195249,
+    "max": 37886,
+    "median": 33247,
+    "without_max_tokens": 7
+   },
+   "sessions": 39,
+   "sessions_with_recall": 7,
+   "steps": {
+    "max": 308,
+    "median": 44
+   },
+   "test_minutes": 229,
+   "test_runs": 255,
+   "test_runs_without_end": 0,
+   "tokens": {
+    "cache_read": 151815956,
+    "cache_write": 4074184,
+    "input": 2908,
+    "output": 918768
+   },
+   "tool_calls": {
+    "edit": 845,
+    "execute": 28,
+    "glob": 14,
+    "grep": 206,
+    "read": 402,
+    "shell": 893,
+    "skill": 1,
+    "write": 113
+   },
+   "tool_errors": {
+    "edit:other": 4,
+    "grep:does not exist": 2,
+    "read:not found": 1,
+    "shell:invalid-structure": 1,
+    "shell:unterminated-quote": 2
+   }
+  }
+ },
+ "forge_sessions": [
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 91713,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1d9e6d7dffeYeLPyVD2gI2UlU",
+   "tickets": [
+    "NACC-46"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 140441,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1d885f54ffeyLKOIgTuXY6D5t",
+   "tickets": [
+    "NACC-48"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "arbiter": 1,
+    "worker-low": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 83307,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1d5f2cf1ffeJavqn2TgzEBfVm",
+   "tickets": [
+    "NACC-49"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "arbiter": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 85743,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1d3b274affezTxcX7e5PBGJ56",
+   "tickets": [
+    "NACC-50"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "request_changes",
+    "request_changes"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 2,
+    "worker-medium": 2
+   },
+   "peak_context": 139066,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e1d3a63c5ffeWHZNTj6ho0t1yX",
+   "tickets": [
+    "NACC-47"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "unknown",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 2,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "plan-review": 1,
+    "sentinel": 1,
+    "ui-qa": 1,
+    "worker-medium": 7
+   },
+   "peak_context": 228959,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e1d02ecd8fferOJYykpyPLkvwX",
+   "tickets": [
+    "NACC-51"
+   ],
+   "ui_qa": [
+    "unknown"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "ui-qa": 1
+   },
+   "peak_context": 54033,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1c92d4a0ffee94QnA2l0C6SOE",
+   "tickets": [
+    "NACC-51"
+   ],
+   "ui_qa": [
+    "unknown"
+   ]
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 4,
+    "arbiter": 2,
+    "ui-qa": 1,
+    "worker-medium": 2
+   },
+   "peak_context": 171578,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e1c8869d4ffe25KMMYbyUivIST",
+   "tickets": [
+    "NACC-51"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 52950,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e1c75cb0dffeq9Kd31BectPA1b",
+   "tickets": [
+    "NACC-49"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "request_changes",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "request_changes",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 13,
+    "arbiter": 10,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "plan-review": 1,
+    "sentinel": 1,
+    "ui-qa": 1,
+    "worker-high": 1,
+    "worker-low": 2,
+    "worker-medium": 6
+   },
+   "peak_context": 451701,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e186eb8d5ffeVs8lkgvOxoAEHy",
+   "tickets": [
+    "NACC-53",
+    "TC-12"
+   ],
+   "ui_qa": [
+    "fail"
+   ]
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 3,
+    "worker-low": 2,
+    "worker-medium": 1
+   },
+   "peak_context": 228954,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 2
+   },
+   "session": "ses_e17a08f6dffe8Tbi0pedkO4Ela",
+   "tickets": [
+    "NACC-53"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "arbiter": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 67164,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e177f2083ffetqnLMR9CWxmh7J",
+   "tickets": [
+    "NACC-47"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 48925,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e16fc81ecffeGGfQ4Konilh0UT",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 8,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "plan-review": 3,
+    "worker-high": 1,
+    "worker-medium": 4
+   },
+   "peak_context": 346425,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e137f0291ffeSphkDHjUg5M7bE",
+   "tickets": [
+    "NACC-44"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "blocked",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 3,
+    "arbiter": 2,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "plan-review": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 180466,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e13712071ffed7yukJ3OmTJa7E",
+   "tickets": [
+    "NACC-52"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "arbiter": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 114905,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e12fda4c0ffem3lS3V3sX2qEVC",
+   "tickets": [
+    "NACC-64"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "unknown",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 5,
+    "arbiter": 3,
+    "plan-review": 1,
+    "worker-low": 1,
+    "worker-medium": 2
+   },
+   "peak_context": 125537,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 3
+   },
+   "session": "ses_e128402c2ffeiyEww16TkHa1NP",
+   "tickets": [
+    "NACC-44",
+    "NACC-52"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 112515,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e120cf421ffeDQHkGO1IHTvlS5",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "plan-review": 1
+   },
+   "peak_context": 159713,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e11d6c1c9ffeJKosqrPTyASUfV",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "arbiter": 2,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 141635,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e0e47962affephCdEGsB4cMoFo",
+   "tickets": [
+    "NACC-78"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [
+    "request_changes",
+    "approve",
+    "approve",
+    "request_changes",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 5,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "plan-review": 1,
+    "worker-high": 5,
+    "worker-low": 1,
+    "worker-medium": 2
+   },
+   "peak_context": 358454,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 1,
+    "reviewed": 0
+   },
+   "session": "ses_e0e06d29cffe9VOAshXBV8yYRM",
+   "tickets": [
+    "NACC-74"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "request_changes",
+    "request_changes",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 3,
+    "brainstorm": 1,
+    "worker-low": 1
+   },
+   "peak_context": 152386,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e0ded98d5ffePCJJ01Jqt0u4AH",
+   "tickets": [
+    "NACC-76"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 1,
+    "worker-low": 1
+   },
+   "peak_context": 97903,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e0d114e7ffferyCcKWNyQBc2ZA",
+   "tickets": [
+    "NACC-44"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 69693,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e0d0b85e3ffeeJsgmq3kC7HpSw",
+   "tickets": [
+    "NACC-44"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 122200,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e0d096a52ffea38LCRMIEvg2A6",
+   "tickets": [
+    "NACC-76"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 1,
+    "worker-low": 1
+   },
+   "peak_context": 75677,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e0934dc78ffe7p7wSkwQ1PPm2a",
+   "tickets": [
+    "NACC-80"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 1,
+    "ui-qa": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 111340,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_e0923bc64ffenpWXe3r2KFKHx7",
+   "tickets": [
+    "NACC-81"
+   ],
+   "ui_qa": [
+    "unknown"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "agentgit": 2,
+    "brainstorm": 1,
+    "context-explorer": 1,
+    "doc-writer": 1,
+    "plan-review": 1,
+    "ui-qa": 1,
+    "worker-medium": 1
+   },
+   "peak_context": 201600,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_e069b51f4ffeZQ3IcSqAlItpFi",
+   "tickets": [
+    "SBX-1"
+   ],
+   "ui_qa": [
+    "fail"
+   ]
+  },
+  {
+   "arbiter": [
+    "approve",
+    "request_changes",
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 4,
+    "ui-qa": 2,
+    "worker-high": 1,
+    "worker-low": 2
+   },
+   "peak_context": 176725,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 2
+   },
+   "session": "ses_e065a80d8ffem1unsTcEPbjQyl",
+   "tickets": [],
+   "ui_qa": [
+    "pass",
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "worker-low": 1
+   },
+   "peak_context": 81432,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df9b9b665ffeSh4B4q6myzoQ7O",
+   "tickets": [
+    "NACC-80"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 7,
+    "arbiter": 2,
+    "worker-low": 2,
+    "worker-medium": 1
+   },
+   "peak_context": 149686,
+   "pushes": {
+    "commit_after_review": 2,
+    "no_review": 0,
+    "reviewed": 2
+   },
+   "session": "ses_df9a98eceffe801fi4l8rdNXdf",
+   "tickets": [
+    "NACC-80"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 50334,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df9a7b629ffetjJp5NU0d1jJmM",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 50161,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df9908837ffe0BMUlTJ5MLMkPy",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "sentinel": 1
+   },
+   "peak_context": 91008,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df98f36fdffeVZARBr6e0FhZfe",
+   "tickets": [],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 3,
+    "arbiter": 1,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 110529,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_df9841a46ffeI0F1Um0k8SPpDz",
+   "tickets": [
+    "NACC-76"
+   ],
+   "ui_qa": [
+    "fail"
+   ]
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 3,
+    "arbiter": 1,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 117462,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 1
+   },
+   "session": "ses_df9818c74ffeJ63FGJB9FqsknL",
+   "tickets": [
+    "NACC-81"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 72655,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df932fdf3ffeEf3NKGc33Shg5i",
+   "tickets": [
+    "NACC-83"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 1,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 134090,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 1,
+    "reviewed": 0
+   },
+   "session": "ses_df8a67e29ffeuvca3sbOKGYG4h",
+   "tickets": [
+    "NACC-79"
+   ],
+   "ui_qa": [
+    "unknown"
+   ]
+  },
+  {
+   "arbiter": [
+    "request_changes",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 1,
+    "arbiter": 2,
+    "context-explorer": 1,
+    "doc-writer": 3,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 156767,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 1,
+    "reviewed": 0
+   },
+   "session": "ses_df89c84faffeZJlrPC170WK4Mk",
+   "tickets": [
+    "NACC-73"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {},
+   "peak_context": 56313,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 0
+   },
+   "session": "ses_df855a79affeTIiw7Tr6UO2ZJa",
+   "tickets": [
+    "NACC-80"
+   ],
+   "ui_qa": []
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 2,
+    "doc-writer": 1,
+    "ui-qa": 1,
+    "worker-low": 1
+   },
+   "peak_context": 216857,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 1,
+    "reviewed": 0
+   },
+   "session": "ses_df849e0d6ffe70d0HacoW6uuwc",
+   "tickets": [
+    "NACC-77"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [
+    "approve",
+    "approve",
+    "approve",
+    "approve"
+   ],
+   "dispatches": {
+    "agentgit": 2,
+    "arbiter": 4,
+    "ui-qa": 2,
+    "worker-medium": 1
+   },
+   "peak_context": 197056,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 0,
+    "reviewed": 2
+   },
+   "session": "ses_df359dda5ffes0jwYH4B3EydKI",
+   "tickets": [
+    "NACC-74"
+   ],
+   "ui_qa": [
+    "pass",
+    "pass"
+   ]
+  },
+  {
+   "arbiter": [],
+   "dispatches": {
+    "agentgit": 4,
+    "context-explorer": 1,
+    "ui-qa": 1,
+    "worker-low": 2
+   },
+   "peak_context": 137829,
+   "pushes": {
+    "commit_after_review": 0,
+    "no_review": 2,
+    "reviewed": 0
+   },
+   "session": "ses_df2fa3fe4ffevu5qL2GBPVCJDN",
+   "tickets": [
+    "NACC-73",
+    "NACC-77",
+    "NACC-83"
+   ],
+   "ui_qa": [
+    "pass"
+   ]
+  }
+ ],
+ "pushes": {
+  "commit_after_review": 2,
+  "no_review": 6,
+  "reviewed": 21
+ },
+ "sessions": 316,
+ "since": "2026-11-04",
+ "until": "2026-11-25",
+ "verdicts": {
+  "arbiter": {
+   "approve": 55,
+   "blocked": 1,
+   "request_changes": 16,
+   "unknown": 3
+  },
+  "ui-qa": {
+   "fail": 3,
+   "pass": 10,
+   "unknown": 6
+  }
+ }
+}
