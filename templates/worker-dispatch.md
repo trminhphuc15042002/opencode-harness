@@ -6,7 +6,7 @@
 - Worker: worker-low | worker-medium | worker-high (`claude-agent/sonnet`)
 - Effort + rationale:
 - Acceptance criteria:
-- Verification (worker runs this itself; arbiter runs the same): `bash scripts/check.sh <baseline>` (default; else explicit commands)
+- Verification (worker runs this itself; arbiter runs the same): `python E:/config_harmess/tools/verify.py --repo <worktree> <baseline>` (default; else explicit commands)
 - Stop conditions:
 - Design references (UI work from a ux-ui brief; copy its `## Worker references` verbatim, else omit):
 

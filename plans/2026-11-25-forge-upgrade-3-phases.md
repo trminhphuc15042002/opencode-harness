@@ -88,7 +88,7 @@ Mỗi đợt là một worktree và một PR; mỗi mục là một hoặc vài 
   - Miễn UI toàn phần chỉ khi ghi `UI gate waived: all — <ai> <ngày> <lý do>`. Miễn một phần ghi ở dòng mới `UI items waived: ...`; dòng này **không** tắt cổng, chỉ để ui-qa biết hàng nào được bỏ qua.
   - Dòng `UI gate waived` kiểu cũ báo lỗi `waiver-format` kèm cách sửa.
   - Thêm `.forge/arbiter.md` (`Verdict:`, `SHA:`) do arbiter ghi bằng một lệnh shell, như ui-qa đang làm.
-  - HEAD khác SHA đã duyệt thì chỉ chấp nhận khi: phần lệch toàn file `*.md` (ui-qa chấp nhận thêm file test), hoặc anh ghi `Delta accepted: <ai> <ngày> <SHA> <lý do>`.
+  - HEAD khác SHA đã duyệt thì chỉ chấp nhận khi: phần lệch toàn tài liệu trong `docs/` hoặc README/CHANGELOG gốc, vì `*.md` ở nơi khác có thể là prompt (ui-qa chấp nhận thêm file test), hoặc anh ghi `Delta accepted: <ai> <ngày> <SHA> <lý do>`.
   - Trivial được miễn arbiter khi brief ghi `Difficulty: trivial`, diff đúng một file và không chạm đường dẫn nhạy cảm.
   - Chặn Forge và worker ghi `.forge/arbiter.md`, `.forge/ui-qa.md` ở cả quyền OpenCode lẫn hook Claude. Đây chặn nhầm lẫn qua tool sửa file, không chặn được việc cố ý ghi qua shell.
   - Đọc file có BOM (từng phải sửa tay ở AgentPet).
@@ -96,15 +96,15 @@ Mỗi đợt là một worktree và một PR; mỗi mục là một hoặc vài 
 - **Tiêu chí:**
   - AC1: dựng lại ca NACC-73 (miễn một phần, ui-qa cũ, HEAD mới) → gate thoát 1. Test này phải đỏ trên `c11c0d6`.
   - AC2: thiếu, không phải approve, hoặc SHA cũ của arbiter → thoát 1, mỗi loại một test.
-  - AC3: lệch chỉ file `.md` → PASS; lệch một dòng `.ts` → thoát 1 nếu không có `Delta accepted` đúng SHA.
+  - AC3: lệch chỉ tài liệu trong `docs/` → PASS; lệch một dòng `.ts` → thoát 1 nếu không có `Delta accepted` đúng SHA.
   - AC4: trivial hai file → thoát 1.
   - AC5: cùng một brief, OpenCode và Claude Code cho kết quả gate giống nhau.
 - **Chuyển tiếp:** luật arbiter chỉ áp cho brief có dòng `Gate: v2` do mẫu mới tạo, nên ticket dở không bị chặn giữa chừng. Phần vá miễn UI áp ngay. Sau 2 tuần bỏ ngoại lệ.
 
 ### P1.4 Bộ check do harness giữ (cỡ S)
 - **Sửa:** E8. Không đụng repo công ty; nhánh cũng không tự sửa được bài kiểm tra của mình.
-- **Làm:** `checks/<repo>.sh <worktree> <baseline>` và `tools/verify.py --repo <worktree> <baseline>`. Cho Nexora: cùng lệnh với CI (`pnpm lint`, `typecheck`, `test`, `build`), chạy tuần tự, tự tìm pnpm thật khi shim hỏng. Kết quả ghi `.forge/checks.md` (SHA, PASS/FAIL, thời gian, 80 dòng cuối) và log đầy đủ.
-- **File:** `checks/nexora-accounting.sh`, `checks/config_harmess.sh`, `tools/verify.py`, test.
+- **Làm:** `checks/<repo>.sh <baseline>` và `tools/verify.py --repo <worktree> <baseline>`. Cho Nexora: cùng lệnh với CI (`pnpm lint`, `typecheck`, `test`, `build`), chạy tuần tự, tự tìm pnpm thật khi shim hỏng. Kết quả ghi `.forge/checks.md` (SHA, PASS/FAIL, thời gian, 80 dòng cuối) và log đầy đủ.
+- **File:** `checks/nexora-accounting.sh`, `tools/verify.py`, test. Harness dùng `scripts/check.sh` sẵn có.
 - **Tiêu chí:**
   - AC1: repo có file check thì chạy file đó, không thì chạy `scripts/check.sh` lấy từ **baseline**; không có cả hai → FAIL.
   - AC2: worktree bẩn hoặc HEAD đổi trong lúc chạy → FAIL.
@@ -115,7 +115,7 @@ Mỗi đợt là một worktree và một PR; mỗi mục là một hoặc vài 
 ### P1.5 Brief sinh bằng script (cỡ M)
 - **Sửa:** E6, E7.
 - **Làm:**
-  - `tools/brief.py lint <task.md>`: báo mục thiếu hoặc rỗng, placeholder `<...>` còn sót, chữ hỏng, AC không có ca kiểm, thiếu `Prior lessons` (được ghi `none — đã recall <ngày>`).
+  - `tools/brief.py lint <task.md>`: báo mục thiếu hoặc rỗng, placeholder `<...>` còn sót, chữ hỏng, AC không có ca kiểm, thiếu `Prior lessons` (được ghi `none — recalled <ngày>`).
   - `tools/brief.py build --role worker-medium --slice S1`: ghép preamble, baseline SHA, AC, phạm vi, verify, bài học và **thẻ** phù hợp thành `.forge/brief-<n>.md`.
   - Thẻ là file ngắn (tối đa 2 KB) trong `skills/worker-dispatch/cards/`: `tdd`, `debug`, `ui-figma`, `contract`. Chọn theo dòng `Cards:` trong brief và theo loại file. Worker nhận sẵn chữ, không phải tự nạp skill.
 - **File:** `tools/brief.py`, `skills/worker-dispatch/cards/*`, `templates/task-brief.md`, `agents/forge.md`, `agents/worker-*.md`, test.
@@ -124,7 +124,7 @@ Mỗi đợt là một worktree và một PR; mỗi mục là một hoặc vài 
   - AC2: brief sinh ra có đủ AC đúng nguyên văn; chạy hai lần ra cùng nội dung.
   - AC3: thẻ vượt 2 KB → test đỏ.
   - AC4: phần chữ viết tay của Forge (bối cảnh, hướng dẫn riêng) vẫn chèn được; không làm nghèo brief kiểu NACC-83.
-  - AC5: `agents/forge.md` không dài hơn hiện tại (114 dòng).
+  - AC5: phần thân `agents/forge.md` không thêm dòng (frontmatter thêm 6 dòng quyền).
 - **Dùng thử:** một ticket thật trước khi bắt buộc.
 
 **Cổng đợt 1:** check harness xanh, một ticket Nexora thật đi hết luồng mới, chạy lại P1.1 để có số so sánh.
