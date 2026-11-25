@@ -306,6 +306,79 @@ class ForgeGateTests(unittest.TestCase):
         self.v2()
         self.assertEqual(self.rules(), ["arbiter-missing"])
 
+    # --- recorded checks
+    def with_check(self):
+        self.write("scripts/check.sh", "echo ok\n")
+        self.base = self.commit("check")
+
+    def checks(self, sha, word="PASS", more=""):
+        Path(self.repo, ".forge", "checks.md").write_text(f"Verdict: {word}\nSHA: {sha}\nBaseline: {self.base}\n{more}", encoding="utf-8")
+
+    def test_checks_are_needed_when_the_project_has_one_and_the_brief_is_v2(self):
+        self.with_check()
+        self.task()
+        head = self.change()
+        self.assertEqual(self.rules(), [])
+        self.v2()
+        self.verdict(head)
+        self.assertEqual(self.rules(), ["checks-missing"])
+        for word in ("FAIL", "PASSED", "pass", ""):
+            with self.subTest(word=word):
+                self.checks(head, word)
+                self.assertEqual(self.rules(), ["checks-failed"])
+        self.checks(head, more="````text\nVerdict: FAIL\nVerdict: PASS\n````\n")
+        self.assertEqual(self.rules(), [])
+
+    def test_checks_of_an_older_commit_are_stale_unless_only_docs_changed(self):
+        self.with_check()
+        self.v2()
+        Path(self.repo, ".forge/task.md").write_text(Path(self.repo, ".forge/task.md").read_text(encoding="utf-8").replace("`src/**`", "`**`"), encoding="utf-8")
+        old = self.change()
+        self.checks(old)
+        self.change("# tc\n", "docs/tc.md")
+        self.verdict(self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.rules(), [])
+        self.verdict(self.change("x = 9\n"))
+        self.assertEqual(self.rules(), ["checks-stale"])
+        self.checks("abc1234")
+        self.assertEqual(self.rules(), ["checks-stale"])
+
+    def test_no_checks_for_trivial_docs_only_pre_review_or_a_project_without_one(self):
+        self.v2()
+        self.verdict(self.change())
+        self.assertEqual(self.rules(), [])
+        self.git("reset", "-q", "--hard", self.base)
+        self.with_check()
+        self.v2(difficulty="trivial")
+        self.change()
+        self.assertEqual(self.rules(), [])
+        self.v2()
+        self.assertEqual(self.rules(pre_review=True), [])
+        self.git("reset", "-q", "--hard", self.base)
+        Path(self.repo, ".forge/task.md").write_text(Path(self.repo, ".forge/task.md").read_text(encoding="utf-8").replace("`src/**`", "`**`"), encoding="utf-8")
+        self.change("# a\n", "docs/a.md")
+        self.verdict(self.change("# b\n", "docs/b.md"))
+        self.assertEqual(self.rules(), [])
+
+    def test_accepted_delta_covers_the_checks_too_but_not_a_failure(self):
+        self.with_check()
+        old = self.change()
+        head = self.change("x = 3\n")
+        self.v2(waiver=f"- Delta accepted: anh Phúc 2026-11-25 {head} chỉ sửa comment\n")
+        self.verdict(old)
+        self.checks(old)
+        self.assertEqual(self.rules(), [])
+        self.checks(old, "FAIL")
+        self.assertEqual(self.rules(), ["checks-failed"])
+
+    def test_harness_owned_check_counts(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, "CHECKS_DIR", Path(tmp)):
+            self.v2()
+            self.verdict(self.change())
+            self.assertEqual(self.rules(), [])
+            Path(tmp, f"{Path(self.repo).name.lower()}.sh").write_text("true\n", encoding="utf-8")
+            self.assertEqual(self.rules(), ["checks-missing"])
+
     def test_arbiter_approve_at_head_passes(self):
         self.v2()
         self.verdict(self.change())

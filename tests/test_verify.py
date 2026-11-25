@@ -29,7 +29,7 @@ class VerifyTests(unittest.TestCase):
         self.checks.mkdir()
         lock = Path(self.tmp.name, "lock")
         lock.mkdir()
-        for target, value in ((mock.patch.object(verify, "CHECKS_DIR", self.checks), None),
+        for target, value in ((mock.patch.object(verify.gate, "CHECKS_DIR", self.checks), None),
                               (mock.patch.object(verify.tempfile, "gettempdir", lambda: str(lock)), None)):
             target.start()
             self.addCleanup(target.stop)
@@ -258,7 +258,7 @@ class VerifyTests(unittest.TestCase):
             "import importlib.util, pathlib, sys\n"
             f"spec = importlib.util.spec_from_file_location('verify', r'{ROOT / 'tools' / 'verify.py'}')\n"
             "v = importlib.util.module_from_spec(spec); spec.loader.exec_module(v)\n"
-            f"v.CHECKS_DIR = pathlib.Path(r'{self.checks}'); v.tempfile.gettempdir = lambda: r'{Path(self.tmp.name, 'lock')}'\n"
+            f"v.gate.CHECKS_DIR = pathlib.Path(r'{self.checks}'); v.tempfile.gettempdir = lambda: r'{Path(self.tmp.name, 'lock')}'\n"
             f"sys.exit(v.main(['--repo', r'{self.repo}', '{self.base}']))\n", encoding="utf-8")
         proc = subprocess.Popen([sys.executable, str(runner)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.wait_for(marker)

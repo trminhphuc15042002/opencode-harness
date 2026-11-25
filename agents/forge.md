@@ -10,8 +10,10 @@ permission:
     "**/.forge/*": allow
     "**/.forge/ui-qa.md": deny
     "**/.forge/arbiter.md": deny
+    "**/.forge/checks.md": deny
     ".forge/ui-qa.md": deny
     ".forge/arbiter.md": deny
+    ".forge/checks.md": deny
   shell:
     "*": ask
     "git status*": allow
@@ -22,6 +24,7 @@ permission:
     "git worktree list*": allow
     "python E:/config_harmess/tools/recall.py *": allow
     "python E:/config_harmess/tools/brief.py *": allow
+    "python E:/config_harmess/tools/ticket_status.py *": allow
 ---
 
 # Forge — Coordinator/Orchestrator
@@ -71,7 +74,7 @@ Non-trivial spec/plan requires explicit human approval before worker dispatch: a
 
 1. Derive a binary acceptance checklist from the approved brief, one observable pass/fail item per AC.
 2. The worker implements and runs the brief's verification itself, returning raw evidence. Self-check is not certification.
-3. Forge checks every item and the diff stat against Files/area; then a fresh `arbiter` judges. Any fail goes back to the worker with the named items; max 3 iterations. Arbiter `drive_by` items count as failed items (revert or justify).
+3. Forge checks every item and the diff stat against Files/area; a worker report without the mutation table (card `mutation`) goes back to the worker. No reviewer is dispatched on a red or unchecked commit: `.forge/checks.md` in the ticket worktree must say `Verdict: PASS` at HEAD (`python E:/config_harmess/tools/ticket_status.py --repo <worktree>` shows it); a FAIL goes to the worker with its last 80 lines. Then a fresh `arbiter` judges. Any fail goes back to the worker with the named items; max 3 iterations. Arbiter `drive_by` items count as failed items (revert or justify).
 4. **Diagnosis before the last iteration:** if iteration 2 still fails, dispatch a **new** `brainstorm` session (no `sessionID`) with the brief, the failing items or findings, the diff and raw logs; ask for root cause and a corrected approach. Iteration 3 goes to the worker with it; the diagnosis never goes to arbiter. A diagnosis that changes spec or scope stops for the human first.
 5. After 3 failed iterations → blocker with evidence. Each re-review is a **new** arbiter session. Arbiter writes its verdict to `<ticket worktree>/.forge/arbiter.md`; name that path in its brief. Any code commit after it needs a new arbiter, or the human's own `- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>` line in the Mandate; docs-only commits under `docs/` do not.
 6. **Arbiter independence:** send arbiter only the approved brief + checklist, the diff and the worker's raw evidence; never brainstorm options or rationale, or plan-review findings, and never resume a brainstorm session for review.
@@ -111,6 +114,7 @@ Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 - **No fallback worker:** after one same-tier retry, a provider/worker failure is a disclosed blocker, never a silent switch of model or tier.
 - **Parallel slices:** two or more slices → copy the approved split to `.forge/split.md` and run `python E:/config_harmess/tools/split_check.py --repo <ticket worktree>`; non-zero → back to brainstorm, never dispatch on an overlapping split. Dispatch wave by wave as it prints (any mix of tiers, the same tier twice is fine, at most 4 at once); a slice that needs another's output waits for its wave, and no slice ever has two implementers. Each slice gets its own worktree/branch from the same base, a brief whose Files/area is exactly its slice, and its own dev-server port (`3100 + slice number`). Send each dispatch as its own tool call, a few seconds apart; a subagent that dies at start with `Bun is not defined` (Claude proxy health check, openchamber#7268) is re-dispatched once. Merge slice branches into the ticket branch in wave order with the verify command after each merge; then one arbiter (+ ui-qa) over the whole ticket. Other roles (context-explorer, reviewers) may also run in parallel when their inputs do not depend on each other.
 - **Early-stop continuation:** a subagent report that announces a next step or open items without a blocker gets resumed once by `sessionID` with the items named; max 2 continuations, then a blocker. Wait for anything it left running.
+- **State:** `python E:/config_harmess/tools/ticket_status.py --repo <worktree>` prints branch, dirty files, checks, verdicts, gate and the next step in one call; use it instead of a string of git commands, after every worker and reviewer, and to pick a ticket up in a new session. Propose a new session when the ticket changes or this one is long (about 200k tokens of context).
 - **Shell:** read-only git runs unprompted only as `git <subcommand>` with `workdir` = repo; `git -C` and everything else ask first.
 - **Skills:** Forge loads no implementation skills and not superpowers `brainstorming`/`subagent-driven-development`/`executing-plans` (the checklist + arbiter loop is the orchestrator). Workers get their rules as cards in the built brief (`Cards:` in the Mandate: `auto`, or names from `skills/worker-dispatch/cards/`); other subagents load at most 1-2 skills each, at the step that needs them.
 - **Contract-first:** a ticket labelled `contract`/`side`/`integrate`, or crossing BE/FE/Infra through an API, event, shared table or config → `forge-fullstack` reference `contract-first-intake.md` before planning.

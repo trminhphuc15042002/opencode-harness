@@ -236,9 +236,16 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in [".forge/arbiter.md", "Verdict: approve|request changes|blocked", "SHA: <full sha you reviewed>"]:
             self.assertIn(needle, arbiter)
         self.assertIn("never pass `--pre-review`", read("agents/agentgit.md"))
+        self.assertIn("No reviewer is dispatched on a red or unchecked commit", forge)
+        self.assertIn("tools/ticket_status.py --repo", forge)
+        self.assertIn("repeat two rows of your choice", arbiter)
+        self.assertIn("Name at least one thing you actively tried to break", arbiter)
+        for rel in ["agents/arbiter.md", "skills/worker-dispatch/SKILL.md", "templates/worker-dispatch.md", "testing/README.md"]:
+            with self.subTest(rel=rel):
+                self.assertNotRegex(read(rel), r"arbiter runs the same|Worker and arbiter run the same|Run the brief's Verify command once|belongs only at the release gate")
         for name in ["forge", "worker-low", "worker-medium", "worker-high", "agentgit", "doc-writer"]:
             frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
-            for verdict in ["ui-qa", "arbiter"]:
+            for verdict in ["ui-qa", "arbiter", "checks"]:
                 with self.subTest(agent=name, verdict=verdict):
                     self.assertIn(f'"**/.forge/{verdict}.md": deny', frontmatter)
                     self.assertIn(f'    ".forge/{verdict}.md": deny', frontmatter)
@@ -272,6 +279,8 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in ("Figma comparison by numbers", "never skip", "Verdict: pass|fail|blocked", "SHA: <full HEAD sha"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ui_qa)
+        for needle in ("cdp_qa.py measure", "**read** only one per node and viewport", "never skipped"):
+            self.assertIn(needle, ui_qa)
         self.assertIn("Figma is the spec", read("agents/ux-ui.md"))
         for w in ["low", "medium", "high"]:
             text = read(f"agents/worker-{w}.md")

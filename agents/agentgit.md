@@ -8,8 +8,10 @@ permission:
     "*": allow
     "**/.forge/ui-qa.md": deny
     "**/.forge/arbiter.md": deny
+    "**/.forge/checks.md": deny
     ".forge/ui-qa.md": deny
     ".forge/arbiter.md": deny
+    ".forge/checks.md": deny
 ---
 
 # AgentGit — Git/Docs/PR Operations

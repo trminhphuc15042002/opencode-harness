@@ -30,7 +30,6 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKS_DIR = ROOT / "checks"
 TAIL = 80
 LOCK_WAIT = 3600
 MARKER = "FORGE_VERIFY_RUN"
@@ -51,8 +50,8 @@ def _load(name: str):
     return module
 
 
-recall = _load("recall")
 gate = _load("forge_gate")
+recall = gate.recall
 
 
 class VerifyError(Exception):
@@ -93,8 +92,7 @@ def dirty(repo: str) -> "list[str]":
 
 
 def find_check(repo: str, base_sha: str) -> "tuple[bytes, str] | None":
-    table = recall.json.loads(recall.TAGS_FILE.read_text(encoding="utf-8"))
-    own = CHECKS_DIR / f"{recall.canonical(recall.repo_name(repo), table)}.sh"
+    own = gate.own_check(repo)
     if own.is_file():
         return own.read_bytes(), own.as_posix()
     res = subprocess.run(["git", "-C", repo, "show", f"{base_sha}:scripts/check.sh"], capture_output=True)
