@@ -8,11 +8,17 @@ in `permission:`. These hooks enforce the same limits.
     claude_agent_guard.py path-allowlist  --allow ".forge/*"
     claude_agent_guard.py path-denylist   --deny ".forge/ui-qa.md"
     claude_agent_guard.py agent-allowlist --allow worker-low --allow arbiter
+    (every mode also takes --owner NAME: the agent whose frontmatter declares the hook)
 
 The tool call arrives as JSON on stdin. Exit 0 allows it, exit 2 blocks it (stderr goes
 back to the model). `--otherwise ask` makes a shell command that is not on the list
 prompt the user instead of blocking, like OpenCode's `"*": ask`; a listed command is
 then allowed without a prompt.
+
+Claude Code also runs a main-thread agent's frontmatter hooks for every subagent it spawns.
+Those calls carry `agent_id` and `agent_type`; when `agent_type` is not the hook's `--owner`
+the call belongs to a subagent with its own frontmatter hooks, so this hook lets it pass.
+A subagent's own hooks keep applying, because there `agent_type` is the owner.
 
 The shell check is stricter than OpenCode on purpose: a command line is split on shell
 control operators and EVERY part must match a pattern, and substitutions and
@@ -120,8 +126,11 @@ def _decision(kind: str, reason: str) -> str:
 
 
 def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
-             deny: list[str] = ()) -> tuple[int, str, str]:
+             deny: list[str] = (), owner: str = "") -> tuple[int, str, str]:
     """Return (exit code, stdout, stderr) for one hook call."""
+    agent_type = event.get("agent_type")
+    if owner and event.get("agent_id") and isinstance(agent_type, str) and agent_type and agent_type != owner:
+        return 0, "", ""  # another agent's call, guarded by that agent's own hooks
     tool_input = event.get("tool_input") or {}
     if mode == "bash-allowlist":
         command = tool_input.get("command")
@@ -161,6 +170,7 @@ def main(argv: list[str]) -> int:
         p.add_argument("--deny" if name == "path-denylist" else "--allow", action="append", default=[], metavar="PATTERN")
         if name == "bash-allowlist":
             p.add_argument("--otherwise", choices=("deny", "ask"), default="deny")
+        p.add_argument("--owner", default="", metavar="AGENT")
     args = ap.parse_args(argv)
 
     try:
@@ -169,7 +179,7 @@ def main(argv: list[str]) -> int:
         print("guard: unreadable hook input, refusing", file=sys.stderr)
         return 2
     code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
-                              getattr(args, "deny", []))
+                              getattr(args, "deny", []), args.owner)
     if out:
         print(out)
     if err:
