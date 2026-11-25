@@ -155,7 +155,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn(marker, forge)
         arbiter = read("agents/arbiter.md")
         for marker in [
-            "E:/config_harmess/hermes/plugins/forge-permissions/guard.py --repo",
+            "E:/config_harmess/tools/guard/guard.py --repo",
             "git show <baseline>:scripts/check.sh",
             "drive_by",
         ]:
@@ -236,6 +236,10 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in [".forge/arbiter.md", "Verdict: approve|request changes|blocked", "SHA: <full sha you reviewed>"]:
             self.assertIn(needle, arbiter)
         self.assertIn("never pass `--pre-review`", read("agents/agentgit.md"))
+        self.assertIn("tools/ticket_db.py create --worktree", read("skills/worker-dispatch/SKILL.md"))
+        self.assertIn("tools/ticket_db.py drop --worktree", read("skills/forge-fullstack/references/worktree-cleanup.md"))
+        for rel in ["tools/forge_gate.py", "tools/split_check.py", "agents/arbiter.md"]:
+            self.assertNotIn("forge-permissions", read(rel))
         self.assertIn("not mutated (limit)", read("skills/worker-dispatch/cards/mutation.md"))
         self.assertIn("not mutated (limit)", arbiter)
         self.assertNotIn("then `git checkout -- <file>`", read("skills/worker-dispatch/references/brief-patterns.md"))
@@ -245,7 +249,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertIn("repeat two rows of your choice", arbiter)
         self.assertIn("Name at least one thing you actively tried to break", arbiter)
         for rel in ["agents/arbiter.md", "skills/worker-dispatch/SKILL.md", "templates/worker-dispatch.md", "testing/README.md", "rules/working-principles.md",
-                    "OPENCODE-SETUP.md", "OPERATING-GUIDE.md", "REINSTALL-SETUP.md"]:
+                    "OPENCODE-SETUP.md", "OPERATING-GUIDE.md", "REINSTALL-SETUP.md", "README.md"]:
             with self.subTest(rel=rel):
                 self.assertNotRegex(read(rel), r"(?i)only once, pre-merge|Chỉ 1 lần|chỉ ở release gate|arbiter runs the same|Worker and arbiter run the same|Run the brief's Verify command once|belongs only at the release gate")
         for name in ["forge", "worker-low", "worker-medium", "worker-high", "agentgit", "doc-writer"]:
@@ -324,6 +328,32 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn(needle, preamble)
         self.assertIn("worker-preamble", read("hermes/adapter-forge.md"))
         self.assertIn("workdir", read("hermes/overrides/_worker.md"))
+
+    def test_setup_documents_link_to_files_that_exist(self):
+        import re
+
+        for rel in ["README.md", "OPENCODE-SETUP.md", "REINSTALL-SETUP.md", "OPERATING-GUIDE.md"]:
+            for link in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", read(rel)):
+                if not link.startswith("http"):
+                    with self.subTest(file=rel, link=link):
+                        self.assertTrue((ROOT / link).exists())
+        for rel in ["README.md", "OPENCODE-SETUP.md", "REINSTALL-SETUP.md", "OPERATING-GUIDE.md"]:
+            for link, anchor in re.findall(r"\]\(([^)#\s]+\.md)#([^)]+)\)", read(rel)):
+                heads = [re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", read(link), re.M)]
+                with self.subTest(file=rel, anchor=anchor):
+                    self.assertIn(anchor, heads)
+
+    def test_the_old_guard_path_behaves_like_the_new_one(self):
+        import importlib.util
+
+        found = []
+        for rel in ["tools/guard/guard.py", "hermes/plugins/forge-permissions/guard.py"]:
+            spec = importlib.util.spec_from_file_location("g", ROOT / rel)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            found.append({n for n in vars(module) if not n.startswith("__")} - {"Path", "_REAL"})
+        self.assertEqual(found[0], found[1])
+        self.assertGreater(len(found[0]), 100)
 
     def test_forge_fullstack_skill_byte_ceiling(self):
         skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"

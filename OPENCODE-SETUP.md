@@ -3,7 +3,7 @@
 > **Phạm vi:** tài liệu này chỉ nói về **OpenCode** (agent runtime, models, skills, rules, ràng buộc, testing).
 > Toàn bộ máy (OpenChamber, memory, reinstall) xem [`REINSTALL-SETUP.md`](REINSTALL-SETUP.md).
 > **Canonical source:** `E:\config_harmess` · **Live config:** `C:\Users\trmin\.config\opencode`
-> Cập nhật: 2026-10-20.
+> Cập nhật: 2026-11-26.
 
 ---
 
@@ -22,7 +22,7 @@ flowchart LR
     F -->|verdict| AR[arbiter<br/>claude-opus-5-5 medium]
     F -->|security| SN[sentinel<br/>claude-opus-5-5 medium]
     F -->|PR range| CR[cross-review<br/>claude-opus-5-5]
-    F -->|UI verify| UQ[ui-qa<br/>claude-opus-5-5 low]
+    F -->|UI verify| UQ[ui-qa<br/>claude-opus-5-5 medium]
 ```
 
 **Hai lớp agents:**
@@ -63,10 +63,12 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | `worker-high` | subagent | `claude-agent/sonnet` + `variant: high` | Hard/Critical |
 | `arbiter` | subagent | `claude-agent/opus` + `variant: medium` | Independent verdict + verify evidence (độc lập bằng quy trình, xem `agents/arbiter.md`) |
 | `sentinel` | subagent | `claude-agent/opus` + `variant: medium` | Security review khi có risk trigger |
-| `cross-review` | subagent | `claude-agent/opus` (effort mặc định) | Review PR/MR range pinned |
+| `cross-review` | subagent | `claude-agent/opus` + `variant: medium` | Review PR/MR range pinned |
 | `ux-ui` | subagent | `claude-agent/opus` + `variant: medium` | Design brief |
-| `ui-qa` | subagent | `claude-agent/opus` + `variant: low` | UI evidence qua `openchamber_web` |
+| `ui-qa` | subagent | `claude-agent/opus` + `variant: medium` | So app thật với Figma bằng số, trên Forge QA browser (`cdp_qa.py`) |
 | `agentgit` | subagent | `claude-agent/haiku` + `variant: low` | Mechanical Git/docs/PR/worktree |
+
+> Ngoài ra còn ~60 specialist agents trong `~/.opencode/agents/` (design-*, engineering-*, security-*, testing-*).
 
 > Đã xoá (2026-10-16): `testbench`, `reviewer` (arbiter + worker self-check thay thế), `explorer` (trùng `context-explorer`). `luna-ops` đổi tên thành `agentgit`.
 
@@ -94,7 +96,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 | Implement hard/critical (security, money, data loss) | **worker-high** | claude-sonnet-5-5 high | Không fallback |
 | FE/UI design → brief | **ux-ui** | claude-opus-5-5 medium | ui-ux-pro-max + impeccable |
 | UI implement (từ brief ux-ui) | **worker-\*** | theo độ khó | |
-| UI visual verify | **ui-qa** | claude-opus-5-5 low | openchamber_web browser |
+| UI visual verify | **ui-qa** | claude-opus-5-5 medium | Forge QA browser (`cdp_qa.py`), không dùng `openchamber_web` |
 | Verdict độc lập + verify evidence | **arbiter** | claude-opus-5-5 medium | Chỉ nhận brief + diff + evidence, không nhận lập luận của brainstorm |
 | Chạm auth/secrets/PII/migration/untrusted input | **sentinel** | claude-opus-5-5 medium | **Bắt buộc** |
 | Review PR/MR range (base→head pinned) | **cross-review** | claude-opus-5-5 | Read-only |
@@ -177,7 +179,7 @@ Worktree: `python E:/config_harmess/tools/new-ticket-worktree.py --repo <path> -
 flowchart LR
     M[ui-evidence-matrix: reference approved] --> U[ux-ui design brief]
     U --> W[worker-* implement]
-    W --> Q[ui-qa verify: openchamber_web browser]
+    W --> Q[ui-qa verify: Forge QA browser]
     Q --> V{matches reference?}
     V -->|yes| D[Done]
     V -->|no / no reference| B[proposal or blocked]
@@ -197,12 +199,12 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 
 | File/Dir | Vai trò |
 |---|---|
-| `opencode.json` | MCP servers, plugins, default model (agent Claude qua plugin claude-code; không khai báo provider riêng) |
+| `opencode.json` | MCP servers (codegraph, skillspector, hindsight, figwright, miro), plugins, default model (agent Claude qua plugin claude-code; không khai báo `provider` riêng, không khai báo `default_agent`: chọn `forge` trong OpenChamber; khối `agent` JSON đã xoá) |
 | `AGENTS.md` | Global instructions: Hindsight memory, forge routing, coding discipline, skill loading, GitHub routing |
-| `agent/*.md` (14) | Định nghĩa agent loadable (frontmatter model/mode) |
+| `agent/*.md` (15, junction) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | volt, ponytail và mọi skill harness (discover qua junction `~/.config/opencode/skills`) |
-| `plugins/` (4) | agentpet.js, claude-mem.js, gk-hooks.js |
+| `plugins/` (junction) | agentpet.js, gk-hooks.js, hindsight-memory.js |
 | `package.json` | `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` |
 | `~/.local/share/opencode/auth.json` | OAuth/API keys (secret, không push git) |
 
@@ -223,13 +225,10 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 `apple-design`, `boring-guardrail`, `context-handoff`, `cross-pr-review`, `emil-design-eng`, `forge-fullstack`, `huly`, `humanizer`, `impeccable`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `ponytail`, `pr-review-learning`, `sentinel-risk`, `ticket-worktree`, `ui-qa-browser-use`, `volt`, `worker-dispatch`, `writing-skills`.
 
 > **Quan trọng:** opencode **không đọc `skills.paths` trong config** — chỉ quét các thư mục cố định trên.
-> Skill trong `E:\config_harmess\skills` muốn discover → tạo **directory junction**:
-> `C:\Users\trmin\.opencode\skills\<name>` → `E:\config_harmess\skills\<name>`.
-> Khi thêm skill mới cần discover: tạo junction, đừng sửa `skills.paths`.
-
-```powershell
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Target "E:\config_harmess\skills\huly"
-```
+> `C:\Users\trmin\.config\opencode\skills` là **một junction** cho cả thư mục `E:\config_harmess\skills`: skill mới đặt vào `E:\config_harmess\skills\<name>` là được discover.
+> **Không** tạo thêm junction từng skill ở `~/.opencode/skills` (gây nạp trùng; 5 junction cũ đã gỡ 2026-10-23). Cài lại máy dùng `tools/install-opencode.ps1`.
+> `pick-ui-library` có `disable-model-invocation: true` nên bị ẩn khỏi danh sách skill của model; `ux-ui` đọc thẳng file `SKILL.md` của nó.
+> `design`, `brand`, `banner-design`, `ui-styling`, `design-system` (`~/.opencode/skills`) đặt `disable-model-invocation: true`; chỉ chạy khi gọi tay. Khi cập nhật bộ ui-ux-pro-max phải đặt lại dòng này.
 
 ### Skill loading policy (ràng buộc)
 1. Load skill **chỉ khi bước cần nó tới** — không load 2+ skills trước, không batch.
@@ -244,23 +243,23 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Targ
 
 | Plugin | File | Chức năng |
 |---|---|---|
-| AgentPet | `agentpet.js` | Pet/tracking |
-| Claude-Mem | `claude-mem.js` | Memo/continuity |
-| GK Hooks | `gk-hooks.js` | Hooks/gate |
+| AgentPet | `agentpet.js` | Pet/tracking (routing trigger) |
+| GK Hooks | `gk-hooks.js` | Chuyển sự kiện phiên sang GitKraken CLI |
+| Hindsight | `hindsight-memory.js` | Recall đầu phiên, retain theo lô |
 
-**Hindsight tools (MCP `hindsight`):** `recall`, `reflect`, `retain`, `sync_retain`, `list_memories`, `list_tags`, `create_mental_model`, ... (bank `pookchill`, `http://127.0.0.1:9177/mcp/pookchill/`).
-**Luật:** PM/review feedback → lưu lesson ngay (concepts 2-5 từ khóa, files, type=bug|pattern|preference; lesson tóm được **phòng tránh**).
+Plugin `claude-mem` đã tắt (2026-10-23): Hindsight là hệ nhớ duy nhất.
+
+**Hindsight:** daemon `http://127.0.0.1:9177`, bank `pookchill`, LLM trích xuất = `claude-code` (Claude CLI login). Recall bằng `python E:/config_harmess/tools/recall.py --repo <repo> [--rules] "<câu hỏi>"`; `retain`, `reflect`, `sync_retain`, `list_memories`, `list_tags`, `create_mental_model`, ... qua MCP `hindsight` (`http://127.0.0.1:9177/mcp/pookchill/`).
+**Routing:** tag `project:<tên chuẩn trong rules/project-tags.json>` cho project knowledge; không tag = global.
+**Luật:** PM/review feedback → lưu lesson ngay bằng `retain`: tags `lesson`, `project:<repo>`, `type:<bug|pattern|preference|workflow>`; lesson tóm được **phòng tránh**.
 
 ---
 
 ## 8. MCP
 
-| Server | State | Dùng |
-|---|---|---|
-| CodeGraph | local | Symbol/call graph, affected-test discovery (`codegraph init` sau owner approve) |
-| Huly | qua skill `huly` | Ticket retrieval, writes cần confirm |
-| Jira | DEFERRED | — |
-| Browser Use | RETIRED (2026-08-18) | thay bằng `openchamber_web` |
+Trạng thái và ranh giới từng server: [OPERATING-GUIDE mục 7](OPERATING-GUIDE.md#7-mcp-plugins-và-tooling); Huly dùng qua skill `huly` (local, runtime secrets, xác nhận trước ghi).
+
+Policy: MCP = capability infra, không phải install-all catalog. Mỗi server cần manifest, source reviewed, least privilege, `mcp test` sau cài. Disable sampling cho untrusted server.
 
 ---
 
@@ -271,7 +270,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.opencode\skills\huly" -Targ
 | `E:\Nexora_system\Nexora-Management-System` | `github-nexora` | `gh-nexora` | — |
 | `E:\NTL-repo` | `github-ntl` | `gh-ntl` | `DinhNguyenNhatTung` |
 
-- **Không** đổi user.name/user.email/SSH remote của 2 repo; **không** dùng `gh auth switch` (đổi global).
+- **Không** đổi `user.name`/`user.email`/SSH remote local của 2 repo này; **không** dùng `gh auth switch` (đổi global state) — dùng alias `gh-nexora`/`gh-ntl`.
 
 ---
 
@@ -290,13 +289,14 @@ python E:/config_harmess/tools/validate-harness.py
 cd E:/config_harmess && python -m unittest discover -s tests -v
 
 # Services
-Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
+Get-NetTCPConnection -State Listen | ? LocalPort -in 9177,57123
 ```
 
 ---
 
 ## 11. Lịch sử quyết định quan trọng
 
+- **2026-10-23:** `brainstorm`/`brainstorm-low` được research web, ghi nguồn trong `## Sources`; gỡ skill `codebase-memory` (3 bản), 5 junction trùng ở `~/.opencode/skills` và `ppt-master`; Figwright nối vào `ux-ui` (đọc Figma; vẽ chỉ khi human duyệt) và `ui-qa`; `doc-writer` dùng `humanizer` (EN), `grammar-checker-vi` + `humanizer-vi` (VI), `diagram-design`; `ux-ui` đọc DESIGN.md brand từ `E:\tools\awesome-design-md`; `~/.claude/settings.json` gỡ 5 hook `cbm-*`, tắt plugin `claude-mem` (backup `settings.json.bak-20261023`); `skills/ponytail` sparse-checkout loại `.openclaw/` để không nạp trùng 6 skill.
 - **2026-10-21 (plan review + 1M):** thêm agent `plan-review` (`claude-opus-5-5[1m]` high) review plan moderate+ với repo trước khi human duyệt; `revise` → brainstorm sửa 1 vòng → human duyệt. Forge, worker-low/medium/high và model mặc định lên `claude-sonnet-5-5[1m]`. `claude-haiku-5-5` bản thường đã là 1M nên context-explorer, doc-writer, agentgit giữ nguyên id.
 - **2026-10-20 (gỡ Hermes + 9router):** bỏ mọi tích hợp Hermes (ticket tool `--hermes-project`, verifier cross-review profile, integration agentpet-hermes, metadata `hermes:` trong skill, OPERATING-GUIDE viết lại theo OpenCode); bỏ 9router khỏi docs, tắt autostart và skill `harness` (oh-wrapper/orchestration.ps1); đồ gỡ ngoài repo đã xoá hẳn.
 - **2026-10-20 (permission v2):** OpenCode v2 đổi tên tool `bash`→`shell`, `task`→`subagent` và bỏ qua key cũ trong frontmatter, nên các rule chặn shell/subagent trước đó không có hiệu lực. Đã đổi key; worker thêm `subagent: deny`. Pattern shell chỉ khớp lệnh bắt đầu bằng `git <subcommand>` (chạy với `workdir` của repo); `git -C <path>` không khớp.
@@ -307,10 +307,10 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 3111,3113,20128,57123
 - **2026-08-18:** xóa grok-variant agents (brainstorm-low/medium/high, context-explorer-grok...); xóa `agent-browser` skill (dùng `openchamber_web`); **Browser Use retired**.
 - **2026-08-16:** testbench retired — worker self-check, arbiter verify.
 - **2026-08-09:** gộp planning vào `brainstorm`; Terra removed; reviewer disabled (trùng arbiter).
-- **2026-08-08:** bỏ numeric scoring → **binary checklist + arbiter loop**; xóa `brain-sol-high`.
+- **2026-08-08:** bỏ numeric scoring → **binary checklist + arbiter loop** (tối đa 3 vòng); xóa `brain-sol-high` (hard security/architecture escalate lên `sentinel` hoặc human); thêm `context-explorer`, `doc-writer`, `brainstorm`, `ux-ui`; `reviewer` disable 2026-08-09, xoá 2026-10-16.
 
 ---
 
 ## 12. Source-of-truth & phòng tránh sai lầm
 
-- **Agent:** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
+- **Agent và skill:** xem mục 1 (junction, một nguồn duy nhất).

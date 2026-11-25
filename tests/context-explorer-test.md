@@ -50,7 +50,7 @@ Luna high is prone to errors as a subagent. Run these tests to validate.
 
 ## Test 5: Deep nesting (token limit)
 
-**Prompt**: "Read E:\config_harmess\CONFIG-INVENTORY.md and summarize the key sections."
+**Prompt**: "Read E:\config_harmess\REINSTALL-SETUP.md and summarize the key sections."
 
 **Expected**: Summary, not truncated mid-sentence. Luna handles context well but verify it doesn't drop content.
 
