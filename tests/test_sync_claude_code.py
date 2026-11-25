@@ -197,6 +197,56 @@ class ClaudeDirTest(unittest.TestCase):
             self.assertTrue((claude / "skills" / "foreign").exists())
             self.assertTrue((claude / "skills" / "alpha").exists())
 
+class McpTest(unittest.TestCase):
+    CFG = {"mcp": {
+        "codegraph": {"type": "local", "command": ["C:\\n\\codegraph.cmd", "serve", "--mcp"], "enabled": True},
+        "miro": {"type": "remote", "url": "https://mcp.miro.com/"},
+        "off": {"type": "local", "command": ["x"], "enabled": False},
+        "servers": {
+            "figwright": {"type": "local", "command": ["node", "a.js"], "disabled": False},
+            "hindsight": {"type": "remote", "url": "http://127.0.0.1:9177/mcp/pookchill/", "disabled": False},
+            "muted": {"type": "remote", "url": "http://x", "disabled": True},
+        },
+    }}
+
+    def test_parse_flattens_groups_and_skips_disabled(self):
+        servers = sync.parse_mcp(self.CFG)
+        self.assertEqual(sorted(servers), ["codegraph", "figwright", "hindsight", "miro"])
+        self.assertEqual(servers["codegraph"], {"command": "cmd", "args": ["/c", "C:\\n\\codegraph.cmd", "serve", "--mcp"]})
+        self.assertEqual(servers["figwright"], {"command": "node", "args": ["a.js"]})
+        self.assertEqual(servers["miro"], {"url": "https://mcp.miro.com/"})
+
+    def test_add_args(self):
+        self.assertEqual(sync.mcp_add_args("miro", {"url": "https://m/"}),
+                         ["mcp", "add", "--scope", "user", "--transport", "http", "miro", "https://m/"])
+        self.assertEqual(sync.mcp_add_args("fig", {"command": "node", "args": ["a.js"]}),
+                         ["mcp", "add", "--scope", "user", "fig", "--", "node", "a.js"])
+
+    def test_adds_only_missing_servers(self):
+        with tempfile.TemporaryDirectory() as d:
+            cj = Path(d) / ".claude.json"
+            cj.write_text(json.dumps({"mcpServers": {"miro": {"type": "http"}, "mine": {}}}), encoding="utf-8")
+            calls = []
+
+            class R:
+                returncode = 0
+                stdout = stderr = ""
+
+            problems = sync.sync_mcp(sync.parse_mcp(self.CFG), cj, False, run=lambda a: calls.append(a) or R())
+            self.assertEqual(problems, [])
+            added = sorted(a[6] if a[4] == "--transport" else a[4] for a in calls)
+            self.assertEqual(added, ["codegraph", "figwright", "hindsight"])
+            self.assertTrue(all("remove" not in a for a in calls))
+
+    def test_check_reports_missing_without_running(self):
+        with tempfile.TemporaryDirectory() as d:
+            cj = Path(d) / ".claude.json"
+            cj.write_text("{}", encoding="utf-8")
+            problems = sync.sync_mcp(sync.parse_mcp(self.CFG), cj, True, run=lambda a: self.fail("must not run"))
+            self.assertEqual(len(problems), 4)
+
+
+
 class GuardModesTest(unittest.TestCase):
     def test_path_allowlist(self):
         pats = [".forge/*", "**/.forge/*"]

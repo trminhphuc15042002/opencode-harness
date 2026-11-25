@@ -10,8 +10,10 @@ Agents: the body of every OpenCode agent is copied verbatim; only the frontmatte
 translated and a short adapter note is added. Limits that frontmatter cannot express
 (edit only .forge/*, a shell allowlist, which subagents Forge may spawn) become
 PreToolUse hooks run by tools/claude_agent_guard.py.
-CLAUDE.md only imports the shared rules; skills are linked one by one. Generated files
-carry a GENERATED marker, and nothing without it (or any foreign link) is touched.
+CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
+opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
+Generated files carry a GENERATED marker, and nothing without it (or any foreign link) is
+touched.
 """
 from __future__ import annotations
 
@@ -251,6 +253,63 @@ def sync_skills(claude_dir: Path, source: Path, check: bool) -> list[str]:
     return problems
 
 
+def parse_mcp(config: dict) -> dict[str, dict]:
+    """Flatten the `mcp` block of opencode.json into {name: {"command", "args"} | {"url"}}.
+
+    OpenCode allows a group such as `mcp.servers.{name: ...}` next to plain entries, so an
+    entry without `type` whose values are all server objects is treated as a group.
+    Disabled servers are skipped.
+    """
+    def is_server(v: object) -> bool:
+        return isinstance(v, dict) and v.get("type") in ("local", "remote")
+
+    flat: dict[str, dict] = {}
+    for name, entry in (config.get("mcp") or {}).items():
+        group = {name: entry} if is_server(entry) else (entry if isinstance(entry, dict) else {})
+        for n, e in group.items():
+            if not is_server(e) or e.get("enabled") is False or e.get("disabled") is True:
+                continue
+            if e["type"] == "remote":
+                flat[n] = {"url": e["url"]}
+                continue
+            cmd = list(e["command"])
+            if cmd[0].lower().endswith((".cmd", ".bat")):  # Windows cannot spawn these directly
+                cmd = ["cmd", "/c", *cmd]
+            flat[n] = {"command": cmd[0], "args": cmd[1:]}
+    return flat
+
+
+def mcp_add_args(name: str, spec: dict) -> list[str]:
+    if "url" in spec:
+        return ["mcp", "add", "--scope", "user", "--transport", "http", name, spec["url"]]
+    return ["mcp", "add", "--scope", "user", name, "--", spec["command"], *spec["args"]]
+
+
+def sync_mcp(servers: dict[str, dict], claude_json: Path, check: bool, run=None) -> list[str]:
+    """Add the MCP servers Claude Code lacks (user scope). Never overwrites or removes any."""
+    import json
+    existing: set[str] = set()
+    if claude_json.is_file():
+        try:
+            existing = set((json.loads(claude_json.read_text(encoding="utf-8")).get("mcpServers") or {}))
+        except json.JSONDecodeError:
+            return [f"{claude_json} is not valid JSON; skipped MCP"]
+    run = run or (lambda args: subprocess.run(["claude", *args], capture_output=True, text=True, encoding="utf-8"))
+    problems: list[str] = []
+    for name, spec in servers.items():
+        if name in existing:
+            continue
+        if check:
+            problems.append(f"missing MCP server: {name}")
+            continue
+        r = run(mcp_add_args(name, spec))
+        if r.returncode != 0:
+            problems.append(f"claude mcp add {name} failed: {(r.stderr or r.stdout).strip()}")
+        else:
+            print(f"added MCP server {name}")
+    return problems
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", type=Path, default=REPO / "agents")
@@ -259,14 +318,26 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--skills-source", type=Path, default=REPO / "skills")
     ap.add_argument("--rules-file", type=Path, default=REPO / "rules" / "global-AGENTS.md",
                     help="shared global rules that CLAUDE.md imports")
-    ap.add_argument("--only", choices=("agents", "claude-md", "skills"), action="append")
+    ap.add_argument("--opencode-config", type=Path, default=None,
+                    help="opencode.json to read MCP servers from (default: the live file, else the repo mirror)")
+    ap.add_argument("--claude-json", type=Path, default=Path.home() / ".claude.json")
+    ap.add_argument("--only", choices=("agents", "claude-md", "skills", "mcp"), action="append")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
     args.out = args.out or args.claude_dir / "agents"
-    parts = set(args.only or ("agents", "claude-md", "skills"))
+    parts = set(args.only or ("agents", "claude-md", "skills", "mcp"))
 
     extra: list[str] = []
     try:
+        if "mcp" in parts:
+            import json
+            cfg = args.opencode_config or next(
+                (p for p in (Path.home() / ".config" / "opencode" / "opencode.json", REPO / "opencode" / "opencode.json") if p.is_file()),
+                None)
+            if cfg is None:
+                extra.append("no opencode.json found; skipped MCP")
+            else:
+                extra += sync_mcp(parse_mcp(json.loads(cfg.read_text(encoding="utf-8"))), args.claude_json, args.check)
         if "claude-md" in parts:
             extra += sync_claude_md(args.claude_dir, args.rules_file, args.check)
         if "skills" in parts:
