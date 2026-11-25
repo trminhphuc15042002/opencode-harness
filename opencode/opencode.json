@@ -10,26 +10,43 @@
       ],
       "enabled": true
     },
-    "skillspector": {
-      "type": "local",
-      "command": [
-        "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
-        "mcp"
-      ],
-      "enabled": true
-    },
     "miro": {
       "type": "remote",
       "url": "https://mcp.miro.com/"
+    },
+    "servers": {
+      "figwright": {
+        "type": "local",
+        "command": [
+          "E:\\opendesign\\node24\\node-v24.18.0-win-x64\\npx.cmd",
+          "-y",
+          "@figwright/mcp@latest"
+        ],
+        "disabled": false
+      },
+      "hindsight": {
+        "type": "remote",
+        "url": "http://127.0.0.1:9177/mcp/pookchill/",
+        "disabled": false
+      },
+      "skillspector": {
+        "type": "local",
+        "command": [
+          "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
+          "mcp"
+        ],
+        "disabled": false
+      }
     }
   },
   "model": "claude-agent/sonnet",
   "plugins": [
-    "@openchamber/opencode-claude@1.4.1",
     "C:/Users/trmin/.config/opencode/node_modules/superpowers"
   ],
   "disabled_providers": [
     "google",
+    "xai",
+    "github-copilot",
     "anthropic"
   ]
 }
