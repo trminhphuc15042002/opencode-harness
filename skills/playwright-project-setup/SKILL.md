@@ -10,7 +10,7 @@ Two separate things; never mix them.
 ## 1. Hermes/Forge QA browser (shared, auto-updated)
 - `E:/config_harmess/hermes/qa_browser.py` runs the newest Playwright Chromium from `%LOCALAPPDATA%\ms-playwright` on CDP 127.0.0.1:9333.
 - `qa_browser.py update` = `npx -y playwright@latest install chromium`, restart onto it only if no real page is open, then delete older chromium/headless-shell/ffmpeg revisions.
-- Windows Task Scheduler task **"Forge QA browser update"** runs it Mondays 09:30 (StartWhenAvailable), log `%LOCALAPPDATA%\hermes\forge-harness\qa-browser-update.log`. No resident process.
+- Windows Task Scheduler task **"Forge QA browser update"** runs it Mondays 09:30 (StartWhenAvailable), log `%LOCALAPPDATA%\forge-qa\qa-browser-update.log`. No resident process.
 - New machine: re-register the task (Register-ScheduledTask, py 3.14 python.exe, `cmd /c ... update > log 2>&1`).
 - Security fixes for Chromium ship to Playwright weeks after Chrome; updating Chrome/Edge does NOT update Playwright's Chromium.
 
