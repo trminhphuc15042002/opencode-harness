@@ -55,6 +55,10 @@ none | <question>
 - Do not propose a different architecture unless the plan's approach cannot meet the request; then say why in one finding.
 - No wording or style edits to the plan.
 
+## Memory
+
+No shell here, so call the MCP `recall` with `max_tokens: 1200` and `budget: low` (its defaults return about 35 000 characters): once with `tags: ["project:<repo>"]`, once with `tags: ["rule"]`. MCP unavailable → say so in the report.
+
 ## Skills (load on demand, max 2 per run)
 - `boring-guardrail` — only when the plan adds a dependency, abstraction, layer or feature flag.
 - `contract-first-workflow` - only when the plan splits work across 2+ sides or names a contract: check Phase 0 has all 5 conditions (section 3), every seam has one owner, and no step edits a contract in place.

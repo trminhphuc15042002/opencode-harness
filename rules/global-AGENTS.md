@@ -8,15 +8,15 @@ These come from repeated past mistakes and hold even if Hindsight recall is empt
 
 1. **No agent identity in anything other people can read.** MR/PR titles and descriptions, MR/PR comments, commit messages, ticket text, branch names and release notes must never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) and must never say work was done or approved by an AI/agent. Write only the result and the evidence (`đã chạy`, `test pass`, `đã đối chiếu`), as anh Phúc's own work. Before posting any of that text, scan it with `rg -i "arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b"` and rewrite every hit.
 2. **Briefs that lead to external text carry rule 1 verbatim.** Any prompt to a subagent that may write an MR, comment, commit or ticket must include rule 1.
-3. **Recall before acting.** The first tool call of a task (forge intake, subagent start) is a Hindsight `recall` tagged with the project, plus a second one for standing rules (`tags: ["rule"]`). If the `hindsight` MCP is unavailable, say so in the first report instead of silently skipping it.
+3. **Recall before acting.** The first tool call of a task (forge intake, subagent start) is `python E:/config_harmess/tools/recall.py --repo <repo or worktree> --rules "<question>"` (project memories under every name of the repo, plus standing rules). A role without a shell makes two calls instead, tag `project:<repo>` and `tags: ["rule"]`: call the MCP `recall` with `max_tokens: 1200` and `budget: low` (its defaults return about 35 000 characters). Exit 3 or an unavailable MCP means the lessons are unknown: say so in the first report instead of silently skipping it.
 4. **Scope is the ticket's ACs.** Code only what an acceptance criterion asks for; anything else (a better rule, a refactor, infra) is proposed as a follow-up ticket, not coded. UI with a Figma design matches Figma, read with Figwright `get_design_context`, never by eye or taste.
 
 # Hindsight memory
 
 - Local daemon `http://127.0.0.1:9177`, bank `pookchill`, MCP server `hindsight`. Config: `E:\config_harmess\hermes\hindsight\config.json`.
-- Auto-recall at session start comes only from the OpenCode plugin `hindsight-memory.js`. In other tools (Claude Code) there is no such plugin: call `recall` yourself first (hard rule 3).
+- Auto-recall at session start comes only from the OpenCode plugin `hindsight-memory.js`. In other tools (Claude Code) there is no such plugin: recall yourself first (hard rule 3).
 - Daemon down (ECONNREFUSED / MCP Failed): never start or kill it from an agent shell (it dies with the shell's process tree). Run `Start-ScheduledTask HindsightWatchdog`; the model loads in ~1-3 min, then the user re-enables the MCP.
-- Project knowledge: `retain`/`recall` with `tags: ["project:<repo-name>", ...]`. Cross-project rules and workflow: no project tag. Knowledge the user must review goes to OpenChamber Notes/Plans (`openchamber_knowledge`).
+- Project knowledge: `retain` (MCP) with `tags: ["project:<repo-name>", ...]`, using the canonical name in `E:\config_harmess\rules\project-tags.json` (lowercase). Cross-project rules and workflow: no project tag. Knowledge the user must review goes to OpenChamber Notes/Plans (`openchamber_knowledge`).
 - PM/PO feedback, review comments or a task's root-cause conclusion → `retain` at once one self-contained prevention lesson (what went wrong, the rule, how to prevent it) with `tags: ["lesson", "project:<repo-name>", "type:<bug|pattern|preference|workflow>"]`, then tell the user the tags.
 
 # Working rules
