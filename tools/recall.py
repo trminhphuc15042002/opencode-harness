@@ -75,7 +75,7 @@ def project_tags(name: str, table: dict) -> "list[str]":
 
 
 def ask(payload: dict) -> "list[dict]":
-    if not re.fullmatch(r"http://(127[.]0[.]0[.]1|localhost|[[]::1[]])(:[0-9]+)?", URL):
+    if not re.fullmatch(r"http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?", URL):
         raise Unavailable(f"HINDSIGHT_URL {URL} is not this machine")
     request = urllib.request.Request(f"{URL}/v1/default/banks/{BANK}/memories/recall", method="POST",
                                      data=json.dumps({"budget": "low", **payload}).encode("utf-8"),

@@ -434,6 +434,21 @@ class ForgeGateTests(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8") + "## Notes\n- Gate checks run in CI\nThe gate: see above\n", encoding="utf-8")
         self.assertEqual(self.rules(), [])
 
+    def test_a_gate_line_with_a_hint_is_a_gate_line(self):
+        self.change()
+        self.task(gate="- Gate (required): v2\n")
+        self.assertEqual(self.rules(), ["arbiter-missing"])
+        for line in ("- Gate (v2)", "- Gate - v2", "- Gate → v2", "- Gate (required) v2"):
+            with self.subTest(line=line):
+                self.task(gate=line + "\n")
+                self.assertIn("bad-gate", self.rules())
+
+    def test_many_blank_or_dashed_lines_are_read_quickly(self):
+        import time
+        start = time.monotonic()
+        gate.parse_task("# T\n" + "\n" * 20000 + "-" * 4000 + "\n## Mandate\n- UI: no\n")
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_the_ui_gate_line_is_not_a_gate_line(self):
         self.change()
         self.task(waiver="- UI gate waived: all — anh Phúc 2026-11-20 x\n")
@@ -491,7 +506,8 @@ class ForgeGateTests(unittest.TestCase):
                      f"Verdict: approve\nSHA: {head}\n1. Verdict: blocked\n", f"Verdict: approve\nSHA: {head}\n| Verdict: blocked |\n",
                      f"Verdict: approve\nSHA: {head}\n# Disposition: `request changes`\n",
                      f"Verdict: approve\nSHA: {head}\n## Verdict — request changes\n", f"Verdict: approve\nSHA: {head}\nVerdict: not approved\n",
-                     f"Verdict: approve\nSHA: {head}\n## Round 2 verdict: blocked\n", f"Verdict: approve\nSHA: {head}\nVerdict: approve with conditions\n"):
+                     f"Verdict: approve\nSHA: {head}\n## Round 2 verdict: blocked\n", f"Verdict: approve\nSHA: {head}\nVerdict: approve with conditions\n",
+                     f"Verdict: approve\nSHA: {head}\n## Verdict\nrequest changes: F1\n"):
             with self.subTest(text=text):
                 self.write(".forge/arbiter.md", text)
                 self.assertEqual(self.rules(), ["arbiter-conflict"])

@@ -52,10 +52,10 @@ PARTIAL = re.compile(r"\b(tru|ngoai tru|khong mien|khong bao gom|except|excludin
                      r"chi (?:man|cho|mien|ap dung|phan|muc|rieng|s?\d)|rieng man|only (?:the|for|on|items?))\b", re.I)
 WAIVE_ITEMS = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+\S", re.I)
 DELTA = re.compile(rf"{WHO}[ \t]+{DATE}[ \t]+([0-9a-f]{{7,40}})[ \t]+\S", re.I)
-MARKUP = r"[\s>*+\-•#_`|\d.)\[\]xX]*"
-GATE_LIKE = re.compile(rf"^{MARKUP}(?:<!--)?{MARKUP}['\"]?gates?['\"*_`\s]*(?:[:=|]|v\d|$)", re.I | re.M)
+MARKUP = r"[ \t>*+\-•#_`|\d.)\[\]xX]*"
+GATE_LIKE = re.compile(rf"^{MARKUP}(?:<!--)?{MARKUP}['\"]?gates?\b['\"*_` \t]*(?:\([^)\n]*\))?['\"*_` \t]*(?:[:=|→]|[-–—] *v\d|v\d|$)", re.I | re.M)
 VERDICT_LIKE = re.compile(rf"^{MARKUP}(?:[\w-]+[ \t]+){{0,3}}(?:verdict|disposition)(?:[ \t]*\([^)]*\))?[\s*_`]*(?P<sep>[:|=—–-]?)[\s*_`|]*(?P<value>.*)$", re.I)
-VERDICT_LINE = re.compile(r"[\W_]*(approved?|request[ _]changes|blocked|pass(?:ed)?|fail(?:ed)?|proposal|rejected?)[\W_]*", re.I)
+VERDICT_LINE = re.compile(r"[\W_]*(approved?|request[ _]changes(?=:)|request[ _]changes|blocked|pass(?:ed)?|fail(?:ed)?|proposal|rejected?)(?:[\W_]*|(?<=changes):.*)", re.I)
 TARGETS = ("origin/HEAD", "origin/main", "origin/master", "origin/dev", "origin/develop", "main", "master", "dev", "develop")
 # Changes after a review that need no new one. Narrow on purpose: Markdown elsewhere can be behaviour
 # (agent prompts, skills, AGENTS.md).
@@ -142,7 +142,7 @@ def parse_task(text: str) -> dict:
         "bad_waivers": bad,
         "deltas": [m.group(1).lower() for d in deltas if (m := DELTA.match(d))],
         "gate": [v.strip("`").lower() for v in _mandate_fields(mandate, "Gate")],
-        "gate_line": bool(GATE_LIKE.search(raw)),
+        "gate_line": bool(_mandate_fields(mandate, "Gate")) or bool(GATE_LIKE.search(raw)),
         "base": _mandate_field(parts[0], "Base") or "",
         "difficulty": (_mandate_field(mandate, "Difficulty") or "").strip("`").lower(),
     }
