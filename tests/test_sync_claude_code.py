@@ -337,6 +337,25 @@ class GuardModesTest(unittest.TestCase):
         self.assertEqual(guard.evaluate("agent-allowlist", {"tool_input": {"subagent_type": "arbiter"}}, ["arbiter"])[0], 0)
         self.assertEqual(guard.evaluate("agent-allowlist", {"tool_input": {}}, ["arbiter"])[0], 2)
 
+    def test_owner_hook_skips_other_agents_subagent_calls(self):
+        cwd = str(Path(tempfile.gettempdir()) / "t")
+        edit = {"cwd": cwd, "tool_input": {"file_path": "src/a.ts"}}
+        shell = {"tool_input": {"command": "git commit -m x"}}
+        sub = {"agent_id": "a1", "agent_type": "worker-high"}
+        # forge's hooks also fire for the worker it spawned: they must not apply to it
+        self.assertEqual(guard.evaluate("path-allowlist", {**edit, **sub}, [".forge/*"], owner="forge")[0], 0)
+        self.assertEqual(guard.evaluate("bash-allowlist", {**shell, **sub}, ["git status*"], owner="forge")[0], 0)
+        # the subagent's own hook, forge itself, and events without agent fields stay guarded
+        self.assertEqual(guard.evaluate("path-allowlist", {**edit, **sub}, [".forge/*"], owner="worker-high")[0], 2)
+        self.assertEqual(guard.evaluate("path-allowlist", {**edit, "agent_type": "forge"}, [".forge/*"], owner="forge")[0], 2)
+        self.assertEqual(guard.evaluate("path-allowlist", {**edit, "agent_id": "a1"}, [".forge/*"], owner="forge")[0], 2)
+        self.assertEqual(guard.evaluate("path-allowlist", {**edit, **sub}, [".forge/*"])[0], 2)
+
+    def test_every_generated_hook_names_its_owner(self):
+        for name, text in sync.build(REPO / "agents").items():
+            for entry in (parse_out(text)[0].get("hooks") or {}).get("PreToolUse", []):
+                self.assertTrue(entry["hooks"][0]["command"].endswith(f'--owner "{name[:-3]}"'), name)
+
 
 class GuardTest(unittest.TestCase):
     ALLOW = ["git show*", "git diff*", "git log*"]

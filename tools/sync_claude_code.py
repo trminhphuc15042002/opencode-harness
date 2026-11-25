@@ -87,12 +87,13 @@ def _rule_map(rule: dict, kind: str, defaults: tuple[str, ...], deny_ok: bool = 
     return default, [k for k, v in rest if v == "allow"], [k for k, v in rest if v == "deny"]
 
 
-def _hook(repo: Path, matcher: str, mode: str, allow: list[str], otherwise: str | None = None) -> dict:
+def _hook(repo: Path, owner: str, matcher: str, mode: str, allow: list[str], otherwise: str | None = None) -> dict:
     script = (repo / "tools" / "claude_agent_guard.py").as_posix()
     flag = "--deny" if mode == "path-denylist" else "--allow"
     command = f'python "{script}" {mode} ' + " ".join(f'{flag} "{p}"' for p in allow)
     if otherwise:
         command += f" --otherwise {otherwise}"
+    command += f' --owner "{owner}"'
     return {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
 
 
@@ -121,9 +122,9 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     elif isinstance(edit, dict):
         default, patterns, denied = _rule_map(edit, "edit", ("deny", "allow"), deny_ok=True)
         if default == "deny":
-            entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-allowlist", patterns))
+            entries.append(_hook(repo, name, "Edit|Write|NotebookEdit", "path-allowlist", patterns))
         if denied:
-            entries.append(_hook(repo, "Edit|Write|NotebookEdit", "path-denylist", denied))
+            entries.append(_hook(repo, name, "Edit|Write|NotebookEdit", "path-denylist", denied))
     elif edit != "allow":
         raise SyncError(f"edit rule {edit!r} not supported")
 
@@ -132,14 +133,14 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
         disallowed += SHELL_TOOLS
     elif isinstance(shell, dict):
         default, patterns, _ = _rule_map(shell, "shell", ("deny", "ask"))
-        entries.append(_hook(repo, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None))
+        entries.append(_hook(repo, name, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None))
     elif shell != "allow":
         raise SyncError(f"shell rule {shell!r} not supported")
 
     if fm.get("mode") == "primary" and subagents:
         # Only a main-thread agent can pin which subagents it spawns (`Agent(a, b)` in tools),
         # and that would also drop MCP tools from an allowlist, so a hook does it instead.
-        entries.append(_hook(repo, "Agent|Task", "agent-allowlist", subagents))
+        entries.append(_hook(repo, name, "Agent|Task", "agent-allowlist", subagents))
     hooks = {"PreToolUse": entries} if entries else None
 
     if perm.get("subagent") == "deny":
