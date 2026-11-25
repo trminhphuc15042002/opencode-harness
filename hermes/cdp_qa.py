@@ -62,18 +62,31 @@ def evaluate(js):
 
 
 def sized(size):
-    """Calls that set the viewport and wait until the page has laid itself out in it; the last one returns its width."""
+    """Calls that set the viewport and wait until the page has laid itself out in it; the last one returns its width.
+
+    Scrollbars are hidden, because a design frame has none. `clientWidth` is the layout width: `innerWidth` grows
+    when a mobile page overflows sideways, and that page must be measured, not refused.
+    """
     if not size:
         return []
     w, h = map(int, size.lower().split("x"))
-    return [("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 768}),
-            evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(innerWidth))))")]
+    return [("Emulation.setScrollbarsHidden", {"hidden": True}),
+            ("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 768}),
+            evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => "
+                     "r([document.documentElement.clientWidth, document.documentElement.scrollWidth]))))")]
+
+
+def page_width(results):
+    """[layout width, content width] from the last call of `sized`."""
+    value = results[-1].get("result", {}).get("value")
+    return value if isinstance(value, list) and len(value) == 2 else [None, None]
 
 
 def wrong_size(size, results):
     """'' when the page really has the wanted width, else what it has."""
-    got = results[-1].get("result", {}).get("value") if size else None
-    return "" if not size or got == int(size.lower().split("x")[0]) else f"the page is {got} wide, not {size.split('x')[0]} (a missing viewport meta tag?)"
+    if not size or page_width(results)[0] == int(size.lower().split("x")[0]):
+        return ""
+    return f"the page is {page_width(results)[0]} wide, not {size.lower().split('x')[0]} (a missing viewport meta tag?)"
 
 
 def ev(tab, js):
@@ -142,6 +155,8 @@ def _canonical(prop, value):
     text = re.sub(r"\s*,\s*", ",", re.sub(r"[\"']", "", text)).lower()
     if prop == "letter-spacing" and text == "normal":
         text = "0px"
+    if prop == "box-shadow":  # computed style puts the colour first, a design usually last
+        text = ",".join(" ".join(sorted(layer.split(" "), key=lambda t: not t.startswith("#"))) for layer in text.split(","))
     if prop in FOUR and "/" not in text:
         parts = text.split(" ")
         if 1 <= len(parts) <= 4:
@@ -248,6 +263,9 @@ def measure(a):
     if not isinstance(raw, str):
         print("BLOCKED: the page did not answer"); return 2
     rows = compare(spec, json.loads(raw))
+    if size:
+        wide, content = page_width(results[:-1])
+        rows.append(("page", "no sideways overflow", wide, content, "pass" if content <= wide else "FAIL"))
     text = table(rows)
     if out:
         with open(out, "w", encoding="utf-8", newline="\n") as fh:

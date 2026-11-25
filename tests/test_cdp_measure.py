@@ -42,6 +42,8 @@ class CompareTests(unittest.TestCase):
                 ("border", "1px solid #E5E7EB", "1px solid rgb(229, 231, 235)", True), ("border", "1px solid rgb(229, 231, 235)", "0px solid rgb(228, 230, 236)", False),
                 ("box-shadow", "rgba(0, 0, 0, 0.9) 0px 1px 2px 0px", "rgba(0, 0, 0, 0.05) 0px 1px 2px 0px", False),
                 ("box-shadow", "#0000000d 0px 1px 2px 0px", "rgba(0, 0, 0, 0.05) 0px 1px 2px 0px", True),
+                ("box-shadow", "0px 1px 2px 0px rgba(0, 0, 0, 0.05)", "rgba(0, 0, 0, 0.05) 0px 1px 2px 0px", True),
+                ("box-shadow", "0px 1px 2px 0px rgba(0, 0, 0, 0.05)", "rgba(0, 0, 0, 0.05) 0px 1px 3px 0px", False),
                 ("padding", "16px 20px", "16px 20px 16px 20px", True), ("padding", "16px", "16px 16px 17px 16px", True), ("padding-left", "16px", "18px", False),
                 ("margin", "0px", "0px 4px", False), ("line-height", "20px", "19px", False), ("font-weight", "600", "500", False), ("opacity", "1", "0.5", False)):
             with self.subTest(prop=prop, want=want, got=got):
@@ -104,7 +106,7 @@ class MeasureCommandTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.file = Path(self.tmp.name, "spec.json")
-        self.width = 1440
+        self.width = [1440, 1440]
 
     def run_measure(self, s, answer, *args):
         self.file.write_text(s if isinstance(s, str) else json.dumps(s), encoding="utf-8")
@@ -129,8 +131,13 @@ class MeasureCommandTests(unittest.TestCase):
 
     def test_size_and_measurement_share_one_connection_and_a_wrong_width_is_blocked(self):
         self.assertEqual(self.run_measure(spec(width=10), json.dumps(page(width=10)), "1440x900")[0], 0)
-        self.assertEqual([m for m, _ in self.calls], ["Page.bringToFront", "Emulation.setDeviceMetricsOverride", "Runtime.evaluate", "Runtime.evaluate"])
-        self.width = 978
+        self.assertEqual([m for m, _ in self.calls], ["Page.bringToFront", "Emulation.setScrollbarsHidden", "Emulation.setDeviceMetricsOverride",
+                                                          "Runtime.evaluate", "Runtime.evaluate"])
+        self.width = [1440, 1460]
+        code, out = self.run_measure(spec(width=10), json.dumps(page(width=10)), "1440x900")
+        self.assertEqual(code, 1)
+        self.assertIn("| page | no sideways overflow | 1440 | 1460 | FAIL |", out)
+        self.width = [978, 978]
         code, out = self.run_measure(spec(width=10), json.dumps(page(width=10)), "390x844")
         self.assertEqual(code, 2)
         self.assertIn("978", out)
@@ -232,6 +239,45 @@ class LiveMeasureTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     qa.main(["shot", self.tab, str(png), size])
                 self.assertEqual(int.from_bytes(png.read_bytes()[16:20], "big"), width)
+
+    def load(self, body, head='<meta name=viewport content="width=device-width, initial-scale=1">'):
+        path = Path(self.tmp.name, "other.html")
+        path.write_text(f"<!doctype html><meta charset=utf-8>{head}<style>body{{margin:0}}.w{{width:100%}}</style>{body}", encoding="utf-8")
+        import time
+        old = qa.ev(self.tab, "location.href")
+        self.addCleanup(self.go, old)
+        self.go(path.as_uri() + f"?{time.monotonic()}")
+
+    def go(self, url):
+        import asyncio
+        import time
+        asyncio.run(qa.cdp(self.tab, "Page.navigate", url=url))
+        for _ in range(50):
+            if qa.ev(self.tab, "location.href") == url and qa.ev(self.tab, "document.readyState") == "complete":
+                return
+            time.sleep(0.1)
+        self.fail("the page did not load")
+
+    def test_a_tall_page_has_no_scrollbar_in_the_way(self):
+        self.load("<div class=w style='height:4000px'>x</div>")
+        self.assertEqual(self.one(".w", "1440x900", width=1440)[0], 0)
+
+    def test_an_overflowing_page_is_measured_captured_and_failed(self):
+        self.load("<div class=w>x</div><span style='position:absolute;left:1000px;width:1px'>x</span>")
+        code, out = self.one(".w", "390x844", width=390)
+        self.assertEqual(code, 1)
+        self.assertIn("| .w | width | 390 | 390 | pass |", out)
+        self.assertRegex(out, r"\| page \| no sideways overflow \| 390 \| 1\d{3} \| FAIL \|")
+        png = Path(self.tmp.name, "o.png")
+        with contextlib.redirect_stdout(io.StringIO()):
+            qa.main(["shot", self.tab, str(png), "390x844"])
+        self.assertTrue(png.is_file())
+
+    def test_a_page_without_a_viewport_meta_tag_is_blocked_on_mobile(self):
+        self.load("<div class=w>x</div>", head="")
+        code, out = self.one(".w", "390x844", width=390)
+        self.assertEqual(code, 2)
+        self.assertIn("viewport meta", out)
 
     def test_order_and_absent(self):
         self.assertEqual(self.measure({"elements": [{"selector": "form", "order": ["label", ".t", "select"]}], "absent": [".hid"]})[0], 0)
