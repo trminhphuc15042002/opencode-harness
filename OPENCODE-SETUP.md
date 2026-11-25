@@ -132,7 +132,7 @@ Nguồn: `E:\config_harmess\testing\README.md` — **Verification ladder** (shor
 | 1. Lint / typecheck | **Luôn** (rẻ nhất) | Không lint-clean → không chạy test |
 | 2. Diff-scoped test | **Luôn khi change có behavior** — test nhỏ nhất liên quan change | Không behavior đổi → ghi `not-applicable`, **không bịa test** |
 | 3. Integration | **Chỉ khi** change vượt module/boundary (DB, API, cross-service, shared contract) | Không vượt boundary → dừng |
-| 4. Full suite | **Chỉ 1 lần**, tại release gate (pre-merge) | Không chạy mỗi commit/task |
+| 4. Full suite | **Một lần mỗi vòng review**, do `tools/verify.py` chạy và ghi `.forge/checks.md` | Không chạy khi còn đang sửa; người review đọc bản ghi |
 | E2E / race / load / stress | Opt-in, có lý do cụ thể | Không default |
 
 - Chạy tuần tự mặc định. Đạt rung nào → dừng, **không leo lên "cho đủ bộ"**.

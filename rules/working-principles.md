@@ -35,7 +35,7 @@ safety and truthfulness
 - Read relevant rules, trusted project instructions and code before editing.
 - Use the smallest relevant skill/tool set; parallelize independent read-only work.
 - maker ≠ evaluator: a worker cannot certify or approve its own implementation.
-- Verify with the **verification ladder** (short-circuit, not a pipeline): lint/typecheck (always) → smallest diff-scoped test (always, or record `not-applicable`) → integration (only when a module/boundary is crossed) → full suite (only once, pre-merge release gate). E2E/race/load/stress are opt-in with a stated reason. Full policy: `testing/README.md`. Independent review required by risk; a cross-PR reviewer is non-executing by default and does not run reviewed code/tooling.
+- Verify with the **verification ladder** (short-circuit, not a pipeline): lint/typecheck (always) → smallest diff-scoped test (always, or record `not-applicable`) → integration (only when a module/boundary is crossed) → full suite (once per review round, recorded by `tools/verify.py`). E2E/race/load/stress are opt-in with a stated reason. Full policy: `testing/README.md`. Independent review required by risk; a cross-PR reviewer is non-executing by default and does not run reviewed code/tooling.
 - Never retry failures blindly or re-run without reading the log; fix the root cause first. Quota is a finite resource.
 - Sensitive external/destructive actions, merge/deploy, tracker mutation and durable/global knowledge promotion require an explicit human gate.
 

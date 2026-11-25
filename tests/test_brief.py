@@ -222,7 +222,7 @@ class BuildTests(unittest.TestCase):
 
     def test_cards_follow_the_work(self):
         cards = lambda text, role="worker-low", extra=(): brief.card_names(text, role, list(extra))  # noqa: E731
-        self.assertEqual(cards(GOOD), ["tdd", "mutation", "ui-figma"])
+        self.assertEqual(cards(GOOD), ["tdd", "mutation", "ui-figma", "form-posting"])
         backend = GOOD.replace("- UI: yes — Figma: Nexora nodes 470:85255", "- UI: no")
         self.assertEqual(cards(backend), ["tdd", "mutation"])
         self.assertEqual(cards(backend.replace("apps/web/src/**, docs/test-cases.md", "docs/*.md")), [])
@@ -232,7 +232,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(cards(backend.replace("- Cards: auto\n", "")), ["tdd", "mutation"])
         self.assertEqual(cards(backend, extra=["debug", "tdd"]), ["tdd", "mutation", "debug"])
         for role in ("arbiter", "ui-qa"):
-            self.assertEqual(cards(GOOD, role), [])
+            self.assertEqual(cards(GOOD, role), ["form-posting"])
+            self.assertEqual(cards(backend, role), [])
 
     def test_form_card_goes_to_everyone_who_touches_or_reviews_the_form(self):
         for words in ("Form thêm đối tác", "ghi sổ hóa đơn mua", "Combobox tài khoản", "bấm Lưu"):
@@ -242,7 +243,15 @@ class BuildTests(unittest.TestCase):
                 for role in ("arbiter", "ui-qa"):
                     self.assertEqual(brief.card_names(form, role, []), ["form-posting"])
                 self.assertNotIn("form-posting", brief.card_names(form.replace("- UI: yes — Figma: Nexora nodes 470:85255", "- UI: no"), "worker-low", []))
-        self.assertNotIn("form-posting", brief.card_names(GOOD.replace("Thêm ô", "Định dạng chung, performance, platform: thêm ô"), "worker-low", []))
+        plain = "# T\n## Intent\n- AC1: Bảng hiện tổng.\n## Mandate\n- UI: yes — Figma 1:2\n- Files/area: src/**\n- Cards: {}\n## Goal\nperformance, platform\n"
+        self.assertNotIn("form-posting", brief.card_names(plain.format("auto"), "worker-low", []))
+        for words in ("Drawer tạo đối tác: ô Tên, MST; nút Tạo gửi dữ liệu", "Nhấn Lưu ghi đối tác", "The save button posts the input", "hoá đơn",
+                      "ghi so\u0302\u0309"):
+            with self.subTest(words=words):
+                self.assertIn("form-posting", brief.card_names(plain.format("auto").replace("Bảng hiện tổng", words), "arbiter", []))
+        for role in ("worker-low", "arbiter", "ui-qa"):
+            self.assertIn("form-posting", brief.card_names(plain.format("tdd, form-posting"), role, []))
+            self.assertNotIn("form-posting", brief.card_names(GOOD.replace("Cards: auto", "Cards: tdd"), role, []))
 
     def test_the_form_card_names_the_ticket_behind_each_rule(self):
         text = (ROOT / "skills/worker-dispatch/cards/form-posting.md").read_text(encoding="utf-8")
@@ -255,7 +264,8 @@ class BuildTests(unittest.TestCase):
         card = (ROOT / "skills/worker-dispatch/cards/tdd.md").read_text(encoding="utf-8").strip("\n")
         self.assertIn(card, self.build())
         text = self.build(role="arbiter")
-        self.assertNotIn("# Cards", text)
+        self.assertNotIn(card, text)
+        self.assertIn("### Card: a form that posts data", text)
         self.assertIn(f"- Verdict file: {self.top}/.forge/arbiter.md", text)
         self.assertIn(f"- Verdict file: {self.top}/.forge/ui-qa.md", self.build(role="ui-qa"))
 

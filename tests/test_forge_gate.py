@@ -343,6 +343,14 @@ class ForgeGateTests(unittest.TestCase):
         self.checks("abc1234")
         self.assertEqual(self.rules(), ["checks-stale"])
 
+    def test_checks_run_with_head_as_their_own_baseline_do_not_count(self):
+        self.with_check()
+        self.v2()
+        head = self.change()
+        self.verdict(head)
+        Path(self.repo, ".forge", "checks.md").write_text(f"Verdict: PASS\nSHA: {head}\nBaseline: {head}\n", encoding="utf-8")
+        self.assertEqual(self.rules(), ["checks-failed"])
+
     def test_no_checks_for_trivial_docs_only_pre_review_or_a_project_without_one(self):
         self.v2()
         self.verdict(self.change())
@@ -561,6 +569,18 @@ class ForgeGateTests(unittest.TestCase):
         path = Path(self.repo, ".forge/task.md")
         path.write_text(path.read_text(encoding="utf-8").replace("# T-1 — demo\n", f"# T-1 — demo\n- Base: feature/x {inside[:9]}\n"), encoding="utf-8")
         self.assertEqual(gate.run(self.repo, inside, "HEAD"), [])
+
+    def test_a_branch_below_a_target_name_is_not_the_target(self):
+        for ref in ("refs/heads/dev/T1", "refs/remotes/origin/develop/T1", "refs/heads/master/x"):
+            with self.subTest(ref=ref):
+                self.git("branch", "-M", "main")
+                self.git("checkout", "-q", "--detach", self.base)
+                self.task()
+                inside = self.change()
+                self.change("x = 3\n")
+                self.git("update-ref", ref, "HEAD")
+                self.assertEqual(sorted({f[0] for f in gate.run(self.repo, inside, "HEAD")}), ["bad-baseline"])
+                self.git("update-ref", "-d", ref)
 
     def test_a_dev_branch_is_a_target_too(self):
         self.git("branch", "-M", "dev")

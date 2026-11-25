@@ -262,6 +262,8 @@ def check_checks(repo: str, head_sha: str, deltas: "list[str]") -> "list[tuple[s
         return []
     sha = re.fullmatch(r"SHA: ([0-9a-f]{40})", lines[1].strip())
     ok, why = _covers(repo, sha.group(1), head_sha, tests_ok=False) if sha else (False, "is missing")
+    if sha and f"Baseline: {sha.group(1)}" in (ln.strip() for ln in lines[2:4]):
+        return [("checks-failed", CHECKS_FILE, 0, "the check ran with HEAD as its own baseline; run it with the target branch")]
     return [] if ok else [("checks-stale", CHECKS_FILE, 0, f"the checked SHA {why}; HEAD is {head_sha[:12]}: run tools/verify.py again")]
 
 
@@ -269,9 +271,9 @@ def _known_baseline(repo: str, base_sha: str, base_line: str) -> bool:
     if any(base_sha.startswith(s.lower()) for s in re.findall(r"\b[0-9a-f]{7,40}\b", base_line, re.I)):
         return True
     full = [f"refs/remotes/{r}" if r.startswith("origin/") else f"refs/heads/{r}" for r in TARGETS]
-    if guard._git(repo, "for-each-ref", "--format=x", "--contains", base_sha, *full).strip():
-        return True
-    return not guard._git(repo, "for-each-ref", "--format=x", *full).strip()  # no target branch at all: a scratch repo
+    # A pattern also matches as a path prefix ("dev" matches "dev/T1"), so keep exact names only.
+    names = lambda *args: set(guard._git(repo, "for-each-ref", "--format=%(refname)", *args, *full).decode("utf-8", "replace").split()) & set(full)
+    return bool(names("--contains", base_sha)) or not names()  # no target branch at all: a scratch repo
 
 
 def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[tuple[str, str, int, str]]":

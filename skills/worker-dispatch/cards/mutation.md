@@ -12,4 +12,4 @@ Report this table, one row per AC:
 | AC | file:line broken, and how | test that went red | restored |
 |---|---|---|---|
 
-`n/a` with a reason is allowed only for an AC that changes text, style or documents. A reviewer repeats rows at random.
+`n/a` with a reason is allowed only for an AC that changes text, style or documents. An AC beyond the six riskiest gets a row `not mutated (limit)` with the test that covers it. A reviewer repeats rows at random.

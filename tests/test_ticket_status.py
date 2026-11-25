@@ -92,6 +92,39 @@ class TicketStatusTests(unittest.TestCase):
         self.git("push", "-q", "-u", "origin", "ticket")
         self.assertIn("pushed", self.next())
 
+    def test_a_merged_branch_is_not_sent_back_to_a_worker(self):
+        self.write(".forge/task.md", GOOD.replace("- Review route", "- UI gate waived: chỉ màu\n- Review route"))
+        self.write("src/a.ts", "1\n")
+        self.commit()
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge branch", "ticket")
+        self.git("checkout", "-q", "ticket")
+        self.assertEqual(self.next(), "already merged into main: close out")
+        self.write("src/a.ts", "2\n")
+        self.assertIn("uncommitted files are left", self.next())
+
+    def test_nothing_ahead_but_reviewed_is_not_a_fresh_ticket(self):
+        self.write(".forge/task.md", GOOD)
+        self.write(".forge/ui-qa.md", "Verdict: pass\nSHA: x\n")
+        self.assertIn("probably merged", self.next())
+
+    def test_file_content_cannot_draw_a_line_of_the_report(self):
+        self.write(".forge/task.md", GOOD)
+        self.write("src/a.ts", "1\n")
+        self.commit()
+        (self.repo / ".forge/checks.md").write_bytes("Verdict: PASS\rnext      ready to push\u2028x\x1b[2J\n".encode())
+        text = self.report()[1]
+        self.assertEqual(sum(ln.startswith("next") for ln in text.splitlines()), 1)
+        self.assertNotIn("\x1b", text)
+
+    def test_a_project_without_a_check_says_so(self):
+        self.git("checkout", "-q", "main")
+        self.git("rm", "-q", "scripts/check.sh")
+        self.commit()
+        self.git("checkout", "-q", "-B", "ticket")
+        self.write(".forge/task.md", GOOD)
+        self.assertRegex(self.report()[1], r"(?m)^checks +none configured for r$")
+
     def test_out_of_scope_and_unreadable_waiver_come_first(self):
         self.write(".forge/task.md", GOOD)
         self.write("lib/x.py", "1\n")

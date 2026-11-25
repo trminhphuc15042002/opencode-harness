@@ -236,13 +236,18 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in [".forge/arbiter.md", "Verdict: approve|request changes|blocked", "SHA: <full sha you reviewed>"]:
             self.assertIn(needle, arbiter)
         self.assertIn("never pass `--pre-review`", read("agents/agentgit.md"))
+        self.assertIn("not mutated (limit)", read("skills/worker-dispatch/cards/mutation.md"))
+        self.assertIn("not mutated (limit)", arbiter)
+        self.assertNotIn("then `git checkout -- <file>`", read("skills/worker-dispatch/references/brief-patterns.md"))
+        self.assertNotIn("restore with `git checkout -- <file>`,", read("skills/worker-dispatch/references/brief-patterns.md"))
         self.assertIn("No reviewer is dispatched on a red or unchecked commit", forge)
         self.assertIn("tools/ticket_status.py --repo", forge)
         self.assertIn("repeat two rows of your choice", arbiter)
         self.assertIn("Name at least one thing you actively tried to break", arbiter)
-        for rel in ["agents/arbiter.md", "skills/worker-dispatch/SKILL.md", "templates/worker-dispatch.md", "testing/README.md"]:
+        for rel in ["agents/arbiter.md", "skills/worker-dispatch/SKILL.md", "templates/worker-dispatch.md", "testing/README.md", "rules/working-principles.md",
+                    "OPENCODE-SETUP.md", "OPERATING-GUIDE.md", "REINSTALL-SETUP.md"]:
             with self.subTest(rel=rel):
-                self.assertNotRegex(read(rel), r"arbiter runs the same|Worker and arbiter run the same|Run the brief's Verify command once|belongs only at the release gate")
+                self.assertNotRegex(read(rel), r"(?i)only once, pre-merge|Chỉ 1 lần|chỉ ở release gate|arbiter runs the same|Worker and arbiter run the same|Run the brief's Verify command once|belongs only at the release gate")
         for name in ["forge", "worker-low", "worker-medium", "worker-high", "agentgit", "doc-writer"]:
             frontmatter = read(f"agents/{name}.md").split("\n---", 1)[0]
             for verdict in ["ui-qa", "arbiter", "checks"]:

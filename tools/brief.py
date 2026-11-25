@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,23 +134,24 @@ def _lint_mandate(text: str, mandate: str) -> "list[tuple[str, str]]":
     return found
 
 
-FORM = re.compile(r"\b(form|biểu mẫu|ghi sổ|hóa đơn|phiếu|submit|combobox|nhập liệu|nút lưu|bấm lưu)\b", re.I)
+FORM = re.compile(r"\b(forms?|biểu mẫu|ghi sổ|h[oó][aá] đơn|phiếu|submits?|combobox|drawer|dialog|nhập|lưu|gửi|ô|inputs?|fields?|saves?|posts?|chọn)\b", re.I)
 
 
 def has_form(task_text: str) -> bool:
     """UI work that sends what a person typed. Wide on purpose: an extra card costs 2 KB, a missing one a round."""
     secs = sections(no_comments(task_text))
     text = "\n".join(secs.get(n, "") for n in ("Intent", "Goal", "Acceptance checklist"))
-    return gate.parse_task(task_text).get("ui_declared", False) and bool(FORM.search(text))
+    return gate.parse_task(task_text).get("ui_declared", False) and bool(FORM.search(unicodedata.normalize("NFC", text)))
 
 
 def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
-    if role not in WORKERS:  # reviewers get the one card that is a list of faults to look for
-        return ["form-posting"] if has_form(task_text) or "form-posting" in extra else []
     secs = sections(no_comments(task_text))
     mandate = secs.get("Mandate", "")
     task = gate.parse_task(task_text)
     wanted = [c.lower() for c in gate._split_list(gate._mandate_field(mandate, "Cards") or "auto")]
+    if role not in WORKERS:  # reviewers get the one card that is a list of faults to look for
+        named = "form-posting" in [*wanted, *(c.lower() for c in extra)]
+        return ["form-posting"] if named or ("auto" in wanted and has_form(task_text)) else []
     names: "list[str]" = []
     if "auto" in wanted:
         if not all(g.lower().endswith(".md") for g in task["scope"]):

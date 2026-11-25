@@ -44,7 +44,7 @@ Do NOT use `openchamber_web` / `browser.type`: in the in-app panel, keystrokes s
 
 Drive the page with `python E:/config_harmess/hermes/cdp_qa.py`, capturing evidence as you go:
 
-1. Viewport: `cdp_qa.py shot <tab> <out.png> 390x844|820x1180|1440x900` sets the size and captures. Walk the required flows with `click <tab> "<selector>"` and `eval`, checking each state with `eval`.
+1. Viewport: `cdp_qa.py shot <tab> <out.png> 390x844|820x1180|1440x900` captures at that size (`shot` and `measure` set the size for that one call and print `BLOCKED` when the page does not take it; clicks run at the window's own size). Walk the required flows with `click <tab> "<selector>"` and `eval`, checking each state with `eval`.
 2. Typing is only through `cdp_qa.py fill <tab> "<selector>" "<text>"`: it checks the selector exists, focuses it, confirms `document.activeElement`, types, and reads the value back (exit 0 = match, 1 = mismatch, 2 = blocked and nothing typed). Never type any other way, and never type a password or credential (use test data only). Any non-zero exit → stop that step and report it.
 3. `cdp_qa.py shot` every required state with a descriptive file name under the ticket's QA scratch dir; the printed path is the evidence artifact to record in the handoff.
 4. Check keyboard/focus, loading/empty/error states with `eval` (e.g. `document.activeElement`, console errors you hooked via `eval`).

@@ -28,10 +28,22 @@ class CompareTests(unittest.TestCase):
         return rows[0][-1]
 
     def test_sizes_within_one_pixel(self):
-        for prop, want, got, ok in (("font-size", "20px", "20px", True), ("font-size", "20px", "21px", True), ("font-size", "20px", "21.5px", False),
+        for prop, want, got, ok in (("font-size", "20px", "20px", True), ("font-size", "20px", "20.02px", True), ("font-size", "14px", "13px", False),
                                     ("width", 344, 344.6, True), ("width", 344, 346, False), ("padding", "16px 20px", "16px 20.5px", True),
                                     ("padding", "16px 20px", "16px", False), ("padding", "16px 20px", "20px 16px", False), ("x", -4, 4, False),
                                     ("width", "344", "344%", False), ("gap", "12px", "normal", False), ("line-height", "28px", "normal", False)):
+            with self.subTest(prop=prop, want=want, got=got):
+                self.assertEqual(self.result(prop, want, got), "pass" if ok else "FAIL")
+
+    def test_one_pixel_is_for_layout_only(self):
+        for prop, want, got, ok in (
+                ("border-top-width", "1px", "0px", False), ("outline-width", "1px", "0px", False), ("letter-spacing", "0.8px", "0px", False),
+                ("letter-spacing", "0px", "normal", True), ("border-radius", "8px", "8px 8px 8px 8px", True), ("border-radius", "8px", "7px", False),
+                ("border", "1px solid #E5E7EB", "1px solid rgb(229, 231, 235)", True), ("border", "1px solid rgb(229, 231, 235)", "0px solid rgb(228, 230, 236)", False),
+                ("box-shadow", "rgba(0, 0, 0, 0.9) 0px 1px 2px 0px", "rgba(0, 0, 0, 0.05) 0px 1px 2px 0px", False),
+                ("box-shadow", "#0000000d 0px 1px 2px 0px", "rgba(0, 0, 0, 0.05) 0px 1px 2px 0px", True),
+                ("padding", "16px 20px", "16px 20px 16px 20px", True), ("padding", "16px", "16px 16px 17px 16px", True), ("padding-left", "16px", "18px", False),
+                ("margin", "0px", "0px 4px", False), ("line-height", "20px", "19px", False), ("font-weight", "600", "500", False), ("opacity", "1", "0.5", False)):
             with self.subTest(prop=prop, want=want, got=got):
                 self.assertEqual(self.result(prop, want, got), "pass" if ok else "FAIL")
 
@@ -84,6 +96,7 @@ class CompareTests(unittest.TestCase):
         text = qa.table([("a|b", "text", "x\ny", "z", "FAIL"), ("c", "width", 1, 1, "pass")])
         self.assertIn("Rows: 2, failed: 1", text)
         self.assertIn("| a\\|b | text | x y | z | FAIL |", text)
+        self.assertIn("| a\\\\\\| b \\<!-- |", qa.table([("a\\| b <!--", "text", "", "", "FAIL")]))
 
 
 class MeasureCommandTests(unittest.TestCase):
@@ -91,15 +104,17 @@ class MeasureCommandTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.file = Path(self.tmp.name, "spec.json")
+        self.width = 1440
 
     def run_measure(self, s, answer, *args):
         self.file.write_text(s if isinstance(s, str) else json.dumps(s), encoding="utf-8")
         out = io.StringIO()
 
-        async def fake(*a, **k):
-            return {}
+        async def fake(tab, calls):
+            self.calls = calls
+            return [{"result": {"value": self.width}} for _ in calls[:-1]] + [{"result": {"value": answer}}]
 
-        with mock.patch.object(qa, "cdp", fake), mock.patch.object(qa, "ev", lambda tab, js: answer), contextlib.redirect_stdout(out):
+        with mock.patch.object(qa, "session", fake), contextlib.redirect_stdout(out):
             return qa.measure(["measure", "T", str(self.file), *args]), out.getvalue()
 
     def test_exit_codes(self):
@@ -112,6 +127,14 @@ class MeasureCommandTests(unittest.TestCase):
         self.assertEqual(self.run_measure(spec(width=10), "{}", "1440")[0], 2)
         self.assertEqual(self.run_measure(spec(width=10), "{}", "--out")[0], 2)
 
+    def test_size_and_measurement_share_one_connection_and_a_wrong_width_is_blocked(self):
+        self.assertEqual(self.run_measure(spec(width=10), json.dumps(page(width=10)), "1440x900")[0], 0)
+        self.assertEqual([m for m, _ in self.calls], ["Page.bringToFront", "Emulation.setDeviceMetricsOverride", "Runtime.evaluate", "Runtime.evaluate"])
+        self.width = 978
+        code, out = self.run_measure(spec(width=10), json.dumps(page(width=10)), "390x844")
+        self.assertEqual(code, 2)
+        self.assertIn("978", out)
+
     def test_the_table_is_also_written_to_the_file(self):
         target = Path(self.tmp.name, "t.md")
         code, out = self.run_measure(spec(text="Đối tác"), json.dumps(page(text="Đối tác")), "1440x900", "--out", str(target))
@@ -122,6 +145,98 @@ class MeasureCommandTests(unittest.TestCase):
     def test_the_spec_cannot_break_out_of_the_script(self):
         js = qa.MEASURE_JS % json.dumps({"elements": [{"selector": "a')]);alert(1)//"}]})
         self.assertIn('"a\')]);alert(1)//"', js)
+
+
+def find_browser():
+    import glob
+    import os
+    places = [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+              *glob.glob(os.path.expanduser("~/AppData/Local/ms-playwright/chromium-*/chrome-win*/chrome.exe")), "/usr/bin/chromium", "/usr/bin/google-chrome"]
+    return next((p for p in places if os.path.exists(p)), None)
+
+
+@unittest.skipUnless(find_browser() and importlib.util.find_spec("websockets"), "needs a Chromium browser and websockets")
+class LiveMeasureTests(unittest.TestCase):
+    PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{margin:0}
+    h1{font:600 20px/28px Arial;color:#1f2937;width:344px;padding:16px 20px;box-sizing:border-box;margin:0;border:0}.w{width:100%}
+    .hid{display:none}.ghost{opacity:0}</style><h1>Thêm  đối tác</h1><div class=w>x</div><form><label>TK</label><input class=t value="6429">
+    <select><option value=1>Một<option value=2 selected>Hai</select><input type=password value=secret></form>
+    <p class=hid>x</p><p class=ghost>x</p><button>Lưu</button><button>Hủy</button>"""
+
+    @classmethod
+    def setUpClass(cls):
+        import socket
+        import subprocess
+        import time
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        html = Path(cls.tmp.name, "p.html")
+        html.write_text(cls.PAGE, encoding="utf-8")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        cls.proc = subprocess.Popen([find_browser(), "--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={cls.tmp.name}/u", "--no-first-run",
+                                     "--window-size=1000,700", "--remote-allow-origins=*", html.as_uri()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.base, qa.BASE = qa.BASE, f"http://127.0.0.1:{port}"
+        for _ in range(60):
+            with contextlib.suppress(Exception):
+                cls.tab = next(t["id"] for t in qa.http("/json/list") if t["type"] == "page" and t["url"].startswith("file"))
+                if qa.ev(cls.tab, "document.readyState") == "complete":
+                    return
+            time.sleep(0.5)
+        cls.tearDownClass()
+        raise unittest.SkipTest("the browser did not start")
+
+    @classmethod
+    def tearDownClass(cls):
+        qa.BASE = cls.base
+        cls.proc.kill()
+        cls.proc.wait(10)
+        cls.tmp.cleanup()
+
+    def measure(self, s, *args):
+        path = Path(self.tmp.name, "s.json")
+        path.write_text(json.dumps(s), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = qa.measure(["measure", self.tab, str(path), *args])
+        return code, out.getvalue()
+
+    def one(self, selector, *args, **props):
+        return self.measure({"elements": [{"selector": selector, "props": props}]}, *args)
+
+    def test_a_matching_page_passes(self):
+        code, out = self.one("h1", **{"text": "Thêm đối tác", "font-size": "20px", "font-weight": "Semibold", "line-height": "28px", "color": "#1F2937",
+                                      "width": 344, "padding": "16px 20px", "font-family": "Arial", "border-top-width": "0px"})
+        self.assertEqual(code, 0, out)
+
+    def test_wrong_hidden_ambiguous_or_unknown_elements_fail(self):
+        for selector in ("button", "p.hid", "p.ghost", "h1[[", "nav"):
+            with self.subTest(selector=selector):
+                self.assertEqual(self.one(selector, tag="button")[0], 1)
+        self.assertEqual(self.one("h1", **{"border-top-width": "1px"})[0], 1)
+        self.assertEqual(self.one("h1", color="#1F2938")[0], 1)
+
+    def test_texts_of_controls(self):
+        self.assertEqual(self.one("input.t", text="6429")[0], 0)
+        self.assertEqual(self.one("select", text="Hai")[0], 0)
+        code, out = self.one("input[type=password]", text="secret")
+        self.assertEqual(code, 1)
+        self.assertNotIn("secret |", out.split("| text |")[1].split("|", 1)[1])
+
+    def test_the_viewport_is_the_one_asked_for(self):
+        for size, width in (("390x844", 390), ("820x1180", 820), ("1440x900", 1440)):
+            with self.subTest(size=size):
+                code, out = self.one(".w", size, width=width)
+                self.assertEqual(code, 0, out)
+                png = Path(self.tmp.name, "s.png")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    qa.main(["shot", self.tab, str(png), size])
+                self.assertEqual(int.from_bytes(png.read_bytes()[16:20], "big"), width)
+
+    def test_order_and_absent(self):
+        self.assertEqual(self.measure({"elements": [{"selector": "form", "order": ["label", ".t", "select"]}], "absent": [".hid"]})[0], 0)
+        self.assertEqual(self.measure({"elements": [{"selector": "form", "order": [".t", "label"]}]})[0], 1)
+        self.assertEqual(self.measure({"elements": [{"selector": "form", "order": ["label"]}], "absent": ["h1"]})[0], 1)
 
 
 if __name__ == "__main__":

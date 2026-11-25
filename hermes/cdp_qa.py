@@ -10,7 +10,7 @@ browser first: python E:/config_harmess/hermes/qa_browser.py ensure
     python cdp_qa.py eval <tab> "<js expression>"
     python cdp_qa.py fill <tab> "<css selector>" "<text>"   (focus + type + READ BACK; exit 1 if mismatch)
     python cdp_qa.py click <tab> "<css selector>"
-    python cdp_qa.py shot <tab> <out.png> [WIDTHxHEIGHT]
+    python cdp_qa.py shot <tab> <out.png> [WIDTHxHEIGHT]      (the size holds for that one call)
     python cdp_qa.py measure <tab> <spec.json> [WIDTHxHEIGHT] [--out table.md]
         compares the page with design values in one call and prints a Markdown table; exit 0 = every row passes, 1 = a row
         fails, 2 = the spec is unusable. Spec: {"elements": [{"name": "Title", "selector": "h1", "props": {"text": "Đối tác",
@@ -36,17 +36,44 @@ def http(path, method="GET"):
         return json.load(r)
 
 
-async def cdp(tab, method, **params):
+async def session(tab, calls):
+    """Several CDP calls on one connection: a viewport override ends with the connection that set it."""
     import websockets  # here, so the comparison below can be used and tested without it
-    ws_url = f"ws://127.0.0.1:9333/devtools/page/{tab}"
-    async with websockets.connect(ws_url, max_size=64 * 1024 * 1024) as ws:
-        await ws.send(json.dumps({"id": 1, "method": method, "params": params}))
-        while True:
-            msg = json.loads(await ws.recv())
-            if msg.get("id") == 1:
-                if "error" in msg:
-                    raise RuntimeError(msg["error"])
-                return msg["result"]
+    out = []
+    async with websockets.connect(f"ws://{urllib.parse.urlsplit(BASE).netloc}/devtools/page/{tab}", max_size=64 * 1024 * 1024) as ws:
+        for n, (method, params) in enumerate(calls, 1):
+            await ws.send(json.dumps({"id": n, "method": method, "params": params}))
+            while True:
+                msg = json.loads(await ws.recv())
+                if msg.get("id") == n:
+                    if "error" in msg:
+                        raise RuntimeError(msg["error"])
+                    out.append(msg["result"])
+                    break
+    return out
+
+
+async def cdp(tab, method, **params):
+    return (await session(tab, [(method, params)]))[0]
+
+
+def evaluate(js):
+    return "Runtime.evaluate", {"expression": js, "returnByValue": True, "awaitPromise": True}
+
+
+def sized(size):
+    """Calls that set the viewport and wait until the page has laid itself out in it; the last one returns its width."""
+    if not size:
+        return []
+    w, h = map(int, size.lower().split("x"))
+    return [("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 768}),
+            evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(innerWidth))))")]
+
+
+def wrong_size(size, results):
+    """'' when the page really has the wanted width, else what it has."""
+    got = results[-1].get("result", {}).get("value") if size else None
+    return "" if not size or got == int(size.lower().split("x")[0]) else f"the page is {got} wide, not {size.split('x')[0]} (a missing viewport meta tag?)"
 
 
 def ev(tab, js):
@@ -59,11 +86,13 @@ MEASURE_JS = """(spec => JSON.stringify({
   elements: spec.elements.map(e => {
     let found;
     try { found = [...document.querySelectorAll(e.selector)]; } catch (err) { return {error: 'bad selector'}; }
-    const visible = found.filter(n => n.getClientRects().length);
+    const seen = n => n.getClientRects().length && (!n.checkVisibility || n.checkVisibility({opacityProperty: true, visibilityProperty: true}));
+    const visible = found.filter(seen);
     if (visible.length !== 1) return {error: visible.length + ' visible matches', hidden: found.length - visible.length};
     const n = visible[0], box = n.getBoundingClientRect(), css = getComputedStyle(n), values = {};
     for (const p of Object.keys(e.props || {})) {
-      values[p] = p === 'text' ? ('value' in n && n.tagName !== 'BUTTON' && n.tagName !== 'LI' ? n.value : n.innerText)
+      values[p] = p === 'text' ? (n.type === 'password' ? '(password)' : n.tagName === 'SELECT' ? [...n.selectedOptions].map(o => o.label).join(', ')
+          : 'value' in n && n.tagName !== 'BUTTON' && n.tagName !== 'LI' ? n.value : n.innerText)
         : ['width', 'height', 'x', 'y'].includes(p) ? box[p] : p === 'tag' ? n.tagName.toLowerCase()
         : p === 'src' ? (n.currentSrc || n.src || '') : css.getPropertyValue(p);
     }
@@ -96,27 +125,51 @@ def _colour(text):
         return None
     if len(h) == 8 and h.endswith("ff"):
         h = h[:6]
-    return "#000000 00" if h.endswith("00") and len(h) == 8 else "#" + h  # fully transparent: the colour does not matter
+    return "#00000000" if h.endswith("00") and len(h) == 8 else "#" + h  # fully transparent: the hue does not matter
+
+
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+COLOURS = re.compile(r"transparent|#[0-9a-f]{3,8}\b|rgba?\([^)]*\)", re.I)
+# The only properties where a pixel either way is rounding. A border, a font size or letter spacing is never "about right".
+LAYOUT = re.compile(r"(width|height|x|y|top|right|bottom|left|inset.*|(min|max)-(width|height)|padding.*|margin.*|(row-|column-)?gap)")
+FOUR = ("padding", "margin", "border-radius", "border-width", "inset")
+
+
+def _canonical(prop, value):
+    """Comparable form: colours as hex, zero spelled one way, four-value shorthands written out."""
+    text = re.sub(r"\s+", " ", str(value).strip())
+    text = COLOURS.sub(lambda m: _colour(m.group()) or m.group(), text)
+    text = re.sub(r"\s*,\s*", ",", re.sub(r"[\"']", "", text)).lower()
+    if prop == "letter-spacing" and text == "normal":
+        text = "0px"
+    if prop in FOUR and "/" not in text:
+        parts = text.split(" ")
+        if 1 <= len(parts) <= 4:
+            parts += [parts[0]] * (2 - len(parts)) if len(parts) < 2 else []
+            parts += [parts[0]] if len(parts) == 2 else []
+            parts += [parts[1]] if len(parts) == 3 else []
+            text = " ".join(parts)
+    return text
 
 
 def _same(prop, want, got, tolerance):
-    want, got = str(want).strip(), str(got).strip()
     if prop == "text":
-        return re.sub(r"\s+", " ", want) == re.sub(r"\s+", " ", got)
-    if _colour(want) or _colour(got):
-        return _colour(want) is not None and _colour(want) == _colour(got)
-    number = r"-?\d+(?:\.\d+)?"
-    unit_w, unit_g = re.sub(number, "#", want.replace("px", "")), re.sub(number, "#", got.replace("px", ""))
-    nums_w, nums_g = ([float(x) for x in re.findall(number, v)] for v in (want, got))
-    if nums_w and (prop in BOX or "px" in want + got):
-        return re.sub(r"\s+", " ", unit_w) == re.sub(r"\s+", " ", unit_g) and all(abs(a - b) <= tolerance for a, b in zip(nums_w, nums_g))
-    clean = lambda v: re.sub(r"\s*,\s*", ",", re.sub(r"[\"']", "", v)).lower()
+        return re.sub(r"\s+", " ", str(want).strip()) == re.sub(r"\s+", " ", str(got).strip())
+    want, got = _canonical(prop, want), _canonical(prop, got)
     if prop == "font-family":  # the design names one family, the page a fallback list
-        return clean(got).split(",")[0] == clean(want).split(",")[0]
+        return got.split(",")[0] == want.split(",")[0]
     if prop == "font-weight":
         names = {"normal": "400", "regular": "400", "medium": "500", "semibold": "600", "bold": "700"}
-        return names.get(clean(want), clean(want)) == names.get(clean(got), clean(got))
-    return clean(want) == clean(got)
+        return names.get(want, want) == names.get(got, got)
+    if want == got:
+        return True
+    if COLOURS.search(want) or COLOURS.search(got):  # exact, except that a transparent colour has no hue
+        return False
+    strip = lambda v: NUMBER.sub("#", v.replace("px", ""))
+    if strip(want) != strip(got):
+        return False
+    allowed = tolerance if LAYOUT.fullmatch(prop) else 0.05
+    return all(abs(float(a) - float(b)) <= allowed for a, b in zip(NUMBER.findall(want), NUMBER.findall(got)))
 
 
 def check_spec(spec):
@@ -165,15 +218,10 @@ def compare(spec, page):
 
 
 def table(rows):
-    cell = lambda v: re.sub(r"\s+", " ", str(v)).replace("|", "\\|")[:120]
+    cell = lambda v: re.sub(r"([\\\\|<`])", r"\\\1", re.sub(r"[\s\x00-\x1f]+", " ", str(v))[:120])
     failed = sum(r[-1] != "pass" for r in rows)
     return "\n".join([f"Rows: {len(rows)}, failed: {failed}", "", "| Element | Property | Figma | App | Result |", "|---|---|---|---|---|",
                       *("| " + " | ".join(map(cell, r)) + " |" for r in rows)]) + "\n"
-
-
-def viewport(tab, size):
-    w, h = size.lower().split("x")
-    asyncio.run(cdp(tab, "Emulation.setDeviceMetricsOverride", width=int(w), height=int(h), deviceScaleFactor=1, mobile=int(w) < 768))
 
 
 def measure(a):
@@ -191,10 +239,12 @@ def measure(a):
     wrong = check_spec(spec)
     if wrong:
         print(f"BLOCKED: {wrong}"); return 2
-    asyncio.run(cdp(a[1], "Page.bringToFront"))
-    if len(a) == 4:
-        viewport(a[1], a[3])
-    raw = ev(a[1], MEASURE_JS % json.dumps(spec))
+    size = a[3] if len(a) == 4 else ""
+    results = asyncio.run(session(a[1], [("Page.bringToFront", {}), *sized(size), evaluate(MEASURE_JS % json.dumps(spec))]))
+    wrong = wrong_size(size, results[:-1])
+    if wrong:
+        print(f"BLOCKED: {wrong}"); return 2
+    raw = results[-1].get("result", {}).get("value")
     if not isinstance(raw, str):
         print("BLOCKED: the page did not answer"); return 2
     rows = compare(spec, json.loads(raw))
@@ -243,11 +293,13 @@ def main(a):
     elif cmd == "measure":
         sys.exit(measure(a))
     elif cmd == "shot":
-        asyncio.run(cdp(a[1], "Page.bringToFront"))
-        if len(a) > 3:
-            viewport(a[1], a[3])
-        r = asyncio.run(cdp(a[1], "Page.captureScreenshot", format="png"))
-        open(a[2], "wb").write(base64.b64decode(r["data"]))
+        size = a[3] if len(a) > 3 else ""
+        results = asyncio.run(session(a[1], [("Page.bringToFront", {}), *sized(size), ("Page.captureScreenshot", {"format": "png"})]))
+        wrong = wrong_size(size, results[:-1])
+        if wrong:
+            print(f"BLOCKED: {wrong}"); sys.exit(2)
+        with open(a[2], "wb") as fh:
+            fh.write(base64.b64decode(results[-1]["data"]))
         print(a[2])
     else:
         print(__doc__); sys.exit(2)
