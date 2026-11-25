@@ -274,18 +274,24 @@ class VerifyTests(unittest.TestCase):
         self.assertFalse(self.alive(marker))
 
     @unittest.skipUnless(os.name == "nt", "Windows only")
-    def test_a_reused_pid_is_never_ended(self):
-        proc = subprocess.Popen(["cmd", "/c", "ping -n 30 127.0.0.1 >nul"])
+    def test_only_processes_with_this_marker_are_ended(self):
+        start = lambda marker: subprocess.Popen(["ping", "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL,  # noqa: E731
+                                                env={**os.environ, verify.MARKER: marker})
+        mine, other = start("a" * 32), start("a" * 31 + "b")
         try:
             record = Path(self.tmp.name, "pids")
-            record.write_text(f"{proc.pid} 12345\ngarbage\n", encoding="ascii")
+            record.write_text("not a marker", encoding="ascii")
             verify.reap(record)
-            time.sleep(0.5)
-            self.assertIsNone(proc.poll())
+            self.assertIsNone(mine.poll())
+            record.write_text("a" * 32, encoding="ascii")
+            verify.reap(record)
+            self.assertIsNotNone(mine.wait(5))
+            self.assertIsNone(other.poll())
             self.assertFalse(record.exists())
         finally:
-            proc.kill()
-            proc.wait(10)
+            for proc in (mine, other):
+                proc.kill()
+                proc.wait(10)
 
     def test_edit_hidden_from_status_fails(self):
         self.check("true\n")

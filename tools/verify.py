@@ -12,7 +12,6 @@ Exit 0 = PASS, 1 = FAIL, 2 = usage or git error (no verdict is left standing).
 from __future__ import annotations
 
 import argparse
-import collections
 import contextlib
 import ctypes
 import datetime as dt
@@ -25,14 +24,15 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS_DIR = ROOT / "checks"
 TAIL = 80
 LOCK_WAIT = 3600
+MARKER = "FORGE_VERIFY_RUN"
 # Untracked scratch the harness itself writes; anything else uncommitted means the commit is not what ran.
 SCRATCH = (".forge/", ".qa/")
 # Files that decide what the checks do. A change is legitimate often enough not to fail, but a reviewer must see it.
@@ -116,6 +116,11 @@ class _Limits(ctypes.Structure):
                 ("job_memory", ctypes.c_size_t), ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
 
 
+class _Basic(ctypes.Structure):
+    _fields_ = [("exit", ctypes.c_void_p), ("peb", ctypes.c_void_p), ("affinity", ctypes.c_void_p), ("priority", ctypes.c_void_p),
+                ("pid", ctypes.c_void_p), ("parent", ctypes.c_void_p)]
+
+
 def _k32():
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     for name in ("CreateJobObjectW", "OpenProcess", "CreateToolhelp32Snapshot"):
@@ -123,111 +128,103 @@ def _k32():
     return k32
 
 
-def _born(k32, pid: int, kill: "int | None" = None) -> int:
-    """Creation time of a live process (0 = gone). With `kill`, end it only when it is that same process."""
-    handle = k32.OpenProcess(0x1000 | (0x0001 if kill else 0), False, pid)  # QUERY_LIMITED_INFORMATION | TERMINATE
-    if not handle:
-        return 0
-    try:
-        times = [ctypes.c_ulonglong() for _ in range(4)]
-        code = ctypes.c_ulong()
-        ok = k32.GetProcessTimes(ctypes.c_void_p(handle), *[ctypes.byref(t) for t in times])
-        k32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
-        if not ok or code.value != 259:  # STILL_ACTIVE
-            return 0
-        if kill and times[0].value == kill:
-            k32.TerminateProcess(ctypes.c_void_p(handle), 1)
-        return times[0].value
-    finally:
-        k32.CloseHandle(ctypes.c_void_p(handle))
-
-
-def _parents(k32) -> "dict[int, int]":
-    snap = k32.CreateToolhelp32Snapshot(0x2, 0)
-    out: "dict[int, int]" = {}
-    entry = _Entry()
+def _pids(k32) -> "list[int]":
+    snap = ctypes.c_void_p(k32.CreateToolhelp32Snapshot(0x2, 0))
+    out, entry = [], _Entry()
     entry.size = ctypes.sizeof(_Entry)
-    more = k32.Process32FirstW(ctypes.c_void_p(snap), ctypes.byref(entry))
+    more = k32.Process32FirstW(snap, ctypes.byref(entry))
     while more:
-        out[entry.pid] = entry.parent
-        more = k32.Process32NextW(ctypes.c_void_p(snap), ctypes.byref(entry))
-    k32.CloseHandle(ctypes.c_void_p(snap))
+        out.append(entry.pid)
+        more = k32.Process32NextW(snap, ctypes.byref(entry))
+    k32.CloseHandle(snap)
     return out
+
+
+def _environment(k32, handle) -> bytes:
+    """The raw environment block of another 64-bit Windows process, b"" when it cannot be read."""
+    ntdll = ctypes.WinDLL("ntdll")
+
+    def read(address: int, size: int) -> bytes:
+        buf, got = ctypes.create_string_buffer(size), ctypes.c_size_t()
+        ok = k32.ReadProcessMemory(handle, ctypes.c_void_p(address), buf, ctypes.c_size_t(size), ctypes.byref(got))
+        return buf.raw[:got.value] if ok else b""
+
+    info = _Basic()
+    if ntdll.NtQueryInformationProcess(handle, 0, ctypes.byref(info), ctypes.sizeof(info), None) != 0 or not info.peb:
+        return b""
+    params = int.from_bytes(read(info.peb + 0x20, 8), "little")
+    if not params:
+        return b""
+    address, size = int.from_bytes(read(params + 0x80, 8), "little"), int.from_bytes(read(params + 0x3F0, 8), "little")
+    return read(address, size) if address and 0 < size < 1 << 22 else b""
+
+
+def end_marked(marker: str) -> int:
+    """End every process whose environment carries this run's marker; returns how many."""
+    k32, needle, ended = _k32(), f"{MARKER}={marker}\0".encode("utf-16-le"), 0
+    for pid in _pids(k32):
+        if pid in (0, 4, os.getpid()):
+            continue
+        handle = k32.OpenProcess(0x0400 | 0x0010 | 0x0001, False, pid)  # QUERY_INFORMATION | VM_READ | TERMINATE
+        if not handle:
+            continue
+        handle = ctypes.c_void_p(handle)
+        try:
+            if needle in _environment(k32, handle):
+                ended += bool(k32.TerminateProcess(handle, 1))
+        finally:
+            k32.CloseHandle(handle)
+    return ended
 
 
 class _Tree:
     """Everything a check starts, so nothing outlives it.
 
-    Windows: a job object that dies with this process, plus a watched list of descendants, because a Microsoft
-    Store program (this machine's `python`) starts outside the job. The list is also kept in `record`, so the next
-    run can end what a killed run left behind. Elsewhere: the process group.
+    Windows: a job object that dies with this process, plus a marker in the environment, because a Microsoft Store
+    program (this machine's `python`) starts outside the job. The marker is kept in `record`, so the next run can end
+    what a killed run left behind. Elsewhere: the process group.
     """
 
     def __init__(self, record: Path) -> None:
-        self.record, self.seen, self.done = record, {}, threading.Event()
+        self.record, self.marker = record, uuid.uuid4().hex
+        self.env = {**os.environ, MARKER: self.marker}
         if os.name != "nt":
             return
         self.k32 = _k32()
-        self.job = self.k32.CreateJobObjectW(None, None)
+        self.job = ctypes.c_void_p(self.k32.CreateJobObjectW(None, None))
         limits = _Limits()
         limits.basic.flags = 0x2000  # KILL_ON_JOB_CLOSE
-        if not self.job or not self.k32.SetInformationJobObject(ctypes.c_void_p(self.job), 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        if not self.job or not self.k32.SetInformationJobObject(self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             raise VerifyError("cannot create a process group")
+        record.write_text(self.marker, encoding="ascii")
 
     def start(self, proc: subprocess.Popen) -> None:
         self.proc = proc
-        if os.name != "nt":
-            return
-        if not self.k32.AssignProcessToJobObject(ctypes.c_void_p(self.job), ctypes.c_void_p(int(proc._handle))):
+        if os.name == "nt" and not self.k32.AssignProcessToJobObject(self.job, ctypes.c_void_p(int(proc._handle))):
             proc.kill()
             raise VerifyError("cannot put the check in its process group")
-        self.seen[proc.pid] = _born(self.k32, proc.pid)
-        self.thread = threading.Thread(target=self._watch, daemon=True)
-        self.thread.start()
-
-    def scan(self) -> None:
-        children = collections.defaultdict(list)
-        for pid, parent in _parents(self.k32).items():
-            children[parent].append(pid)
-        todo, grew = list(self.seen), False
-        while todo:
-            parent = todo.pop()
-            for pid in children.get(parent, ()):
-                born = 0 if pid in self.seen else _born(self.k32, pid)
-                if born and born >= self.seen[parent]:  # a reused parent id is older than its "child"
-                    self.seen[pid] = born
-                    todo.append(pid)
-                    grew = True
-        if grew:
-            self.record.write_text("".join(f"{p} {b}\n" for p, b in self.seen.items()), encoding="ascii")
-
-    def _watch(self) -> None:
-        while not self.done.wait(0.2):
-            with contextlib.suppress(OSError):
-                self.scan()
 
     def stop(self) -> None:
         if os.name != "nt":
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(self.proc.pid, signal.SIGKILL)
             return
-        self.done.set()
-        self.thread.join()
-        self.scan()
-        self.k32.TerminateJobObject(ctypes.c_void_p(self.job), 1)
-        for pid, born in self.seen.items():
-            _born(self.k32, pid, kill=born)
-        self.k32.CloseHandle(ctypes.c_void_p(self.job))
-        self.record.unlink(missing_ok=True)
+        self.k32.TerminateJobObject(self.job, 1)
+        reap(self.record)
+        self.k32.CloseHandle(self.job)
 
 
 def reap(record: Path) -> None:
-    """End what a killed earlier run left behind (same pid and same creation time only)."""
+    """End what the run in `record` left behind: this one, or an earlier one that was killed."""
     if os.name == "nt" and record.is_file():
-        for line in record.read_text(encoding="ascii", errors="replace").splitlines():
-            with contextlib.suppress(ValueError):
-                pid, born = map(int, line.split())
-                _born(_k32(), pid, kill=born)
+        marker = record.read_text(encoding="ascii", errors="replace").strip()
+        if re.fullmatch(r"[0-9a-f]{32}", marker):
+            quiet = 0
+            for _ in range(50):  # a process may be starting another one right now: stop after three empty rounds
+                quiet = 0 if end_marked(marker) else quiet + 1
+                if quiet == 3:
+                    break
+                time.sleep(0.1)
         record.unlink(missing_ok=True)
 
 
@@ -236,8 +233,8 @@ def run_check(command: "list[str]", repo: str, log: Path, timeout: float, record
     start = time.monotonic()
     tree = _Tree(record)
     with log.open("wb") as out:
-        # The launcher waits for a line, so it is watched before it can start anything.
-        proc = subprocess.Popen([command[0], "-c", LAUNCHER, *command], cwd=repo, stdin=subprocess.PIPE, stdout=out,
+        # The launcher waits for a line, so it is in the job before it can start anything.
+        proc = subprocess.Popen([command[0], "-c", LAUNCHER, *command], cwd=repo, env=tree.env, stdin=subprocess.PIPE, stdout=out,
                                 stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
         tree.start(proc)
         try:
