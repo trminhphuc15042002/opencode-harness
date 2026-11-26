@@ -82,19 +82,23 @@ def command_allowed(command: str, patterns: list[str], powershell: bool = False)
 def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
     """True when `path`, relative to the session directory, matches a pattern.
 
-    Anything that resolves outside the session directory (`..`, another drive) is refused,
-    so `.forge/../src/x` cannot slip through.
+    Outside the session directory (`..`, another drive, a ticket worktree) only a `**/` pattern
+    can match, against the absolute path with `..` and links resolved, so `.forge/../src/x` or a
+    link named `.forge` cannot slip through.
     """
     if not path:
         return False, "no file path"
     base = cwd or os.getcwd()
     full = os.path.normpath(os.path.join(base, path))
     try:
-        rel = os.path.relpath(full, base)
+        rel = os.path.relpath(full, base).replace("\\", "/")
     except ValueError:
-        return False, f"'{path}' is on another drive"
-    rel = rel.replace("\\", "/")
+        rel = ".."
     if rel == ".." or rel.startswith("../"):
+        forms = ["/" + f.replace("\\", "/") for f in (full, os.path.realpath(full))]
+        anywhere = ["*/" + pat[3:] for pat in patterns if pat.startswith("**/")]
+        if any(all(fnmatch.fnmatchcase(f, pat) for f in forms) for pat in anywhere):
+            return True, ""
         return False, f"'{path}' is outside the session directory"
     if not any(fnmatch.fnmatchcase(rel, pat) for pat in patterns):
         return False, f"'{rel}' does not match an allowed path"
