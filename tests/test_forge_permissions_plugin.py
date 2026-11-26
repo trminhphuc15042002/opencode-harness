@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGIN_DIR = ROOT / "hermes" / "plugins" / "forge-permissions"
+GUARD_DIR = ROOT / "tools" / "guard"
 
 
 def _load(name: str, path: Path):
@@ -31,289 +31,12 @@ def _make_repo(base: Path, name: str, worktree_style: bool = False) -> str:
     return str(repo)
 
 
-class PluginCase(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.base = Path(self._tmp.name)
-        self.home = self.base / "profile-home"
-        self.home.mkdir()
-        self.plugin = _load("forge_permissions_under_test", PLUGIN_DIR / "__init__.py")
-        patcher = mock.patch.object(self.plugin, "_home", return_value=self.home)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def write_policy(self, data=None, raw=None):
-        text = raw if raw is not None else json.dumps(data)
-        (self.home / "forge-permissions.json").write_text(text, encoding="utf-8")
-        self.plugin._cache.clear()
-
-    def call(self, tool, args=None, task_id=""):
-        return self.plugin._pre_tool_call(tool_name=tool, args=args or {}, task_id=task_id,
-                                          session_id="s")
-
-    def assertBlocked(self, result, *needles):
-        self.assertIsNotNone(result)
-        self.assertEqual(result["action"], "block")
-        for needle in needles:
-            self.assertIn(needle, result["message"])
-
-
-class MissingPolicyTests(PluginCase):
-    def test_missing_policy_allows_everything(self):
-        self.assertIsNone(self.call("write_file", {"path": "x"}))
-        self.assertIsNone(self.call("terminal", {"command": "rm -rf /"}))
-
-
-class ExistingBehaviourTests(PluginCase):
-    def test_edit_allow_deny_ask(self):
-        self.write_policy({"agent": "a", "edit": "deny"})
-        self.assertBlocked(self.call("write_file", {"path": "x"}), "edit via write_file", "denied")
-        self.assertBlocked(self.call("patch", {"path": "x"}), "denied")
-        self.assertIsNone(self.call("read_file", {"path": "x"}))
-        self.write_policy({"agent": "a", "edit": "allow"})
-        self.assertIsNone(self.call("write_file", {"path": "x"}))
-        self.write_policy({"agent": "a", "edit": "ask"})
-        ask = self.call("write_file", {"path": "x"})
-        self.assertEqual(ask["action"], "approve")
-        self.assertTrue(ask["rule_key"].startswith("forge-permissions:a:"))
-
-    def test_shell_glob_last_match_wins(self):
-        self.write_policy({"agent": "a", "edit": "deny",
-                           "shell": {"*": "deny", "git *": "allow", "git push*": "deny", "ls": "ask"}})
-        self.assertBlocked(self.call("terminal", {"command": "rm x"}), "denied")
-        self.assertIsNone(self.call("terminal", {"command": "git status"}))
-        self.assertBlocked(self.call("terminal", {"command": "git  push   origin"}), "denied")
-        self.assertEqual(self.call("terminal", {"command": "ls"})["action"], "approve")
-
-    def test_shell_string_and_fallback_for_process_and_execute_code(self):
-        self.write_policy({"agent": "a", "shell": "deny"})
-        for tool in ("terminal", "process", "execute_code"):
-            self.assertBlocked(self.call(tool, {"command": "x"}), "denied")
-        self.write_policy({"agent": "a", "shell": {"*": "deny", "git *": "allow"}})
-        self.assertBlocked(self.call("process"), "denied")
-        self.assertBlocked(self.call("execute_code"), "denied")
-        self.write_policy({"agent": "a", "shell": {"git *": "deny"}})
-        self.assertIsNone(self.call("process"))
-
-    def test_mcp_allowlist(self):
-        self.write_policy({"agent": "a", "mcp": ["codegraph"], "mcp_known": ["codegraph", "miro", "figwright"]})
-        self.assertIsNone(self.call("mcp_codegraph_codegraph_explore"))
-        self.assertBlocked(self.call("mcp_miro_board_list"), "MCP server 'miro'", "codegraph")
-        self.assertIsNone(self.call("mcp_unknown_server_tool"))
-
-    def test_empty_mcp_allowlist_blocks_known_servers(self):
-        self.write_policy({"agent": "a", "mcp": [], "mcp_known": ["miro"]})
-        self.assertBlocked(self.call("mcp_miro_x"), "none")
-
-    def test_policy_without_guard_never_loads_guard(self):
-        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
-        with mock.patch.object(self.plugin, "_load_guard", side_effect=AssertionError("loaded")):
-            self.assertIsNone(self.call("write_file", {"path": "x"}))
-            self.assertIsNone(self.call("terminal", {"command": "ls"}))
-
-
-class DenyToolsTests(PluginCase):
-    def test_execute_code_disabled(self):
-        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
-        self.assertBlocked(self.call("execute_code", {"code": "open('.env','w')"}), "disabled")
-
-    def test_browser_exec_disabled(self):
-        self.write_policy({"agent": "a", "deny_tools": ["execute_code", "browser_exec"]})
-        self.assertBlocked(self.call("browser_exec", {"code": "open('.env','w')"}), "disabled")
-
-    def test_browser_exec_blocked_when_policy_invalid(self):
-        self.write_policy(raw='{"agent": ')
-        self.assertBlocked(self.call("browser_exec", {"code": "1"}), "forge-permissions.json unreadable")
-
-    def test_tool_names_exist_in_hermes_registry(self):
-        import glob
-        tools = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "hermes-agent" / "tools"
-        if not tools.is_dir():
-            self.skipTest("hermes-agent tools dir not found")
-        text = " ".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in glob.glob(str(tools / "*.py")))
-        for name in ("execute_code", "browser_exec"):
-            self.assertTrue(re.search(r"(?<![\w.])name\s*=\s*[\"']%s[\"']" % re.escape(name), text), f"{name} not registered in {tools}")
-
-    def test_other_tools_unaffected(self):
-        self.write_policy({"agent": "a", "deny_tools": ["execute_code"]})
-        self.assertIsNone(self.call("terminal", {"command": "git status"}))
-        self.assertIsNone(self.call("write_file", {"path": "src/a.py"}))
-
-    def test_without_deny_tools_execute_code_runs(self):
-        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
-        self.assertIsNone(self.call("execute_code", {"code": "1"}))
-
-
-class FailClosedPolicyTests(PluginCase):
-    BAD = {
-        "bad_json": '{"agent": ',
-        "non_object": '["edit", "allow"]',
-        "scalar": '"allow"',
-        "duplicate_keys": '{"agent": "a", "edit": "deny", "edit": "allow"}',
-        "nested_duplicate_keys": '{"agent": "a", "shell": {"git *": "deny", "git *": "allow"}}',
-        "guard_string": '{"agent": "a", "guard": "yes"}',
-        "guard_int": '{"agent": "a", "guard": 1}',
-        "deny_tools_string": '{"agent": "a", "deny_tools": "execute_code"}',
-        "deny_tools_number": '{"agent": "a", "deny_tools": ["execute_code", 1]}',
-        "deny_tools_null": '{"agent": "a", "deny_tools": null}',
-        "deny_tools_dict": '{"agent": "a", "deny_tools": {}}',
-        "empty_file": "",
-    }
-
-    def test_invalid_policy_blocks_edit_and_shell_but_not_reads(self):
-        for label, raw in self.BAD.items():
-            with self.subTest(label):
-                self.write_policy(raw=raw)
-                for tool in ("write_file", "patch", "terminal", "process", "execute_code"):
-                    self.assertBlocked(self.call(tool, {"command": "ls", "path": "x"}),
-                                       "forge-permissions.json unreadable",
-                                       "recover: python E:/config_harmess/hermes/sync_to_hermes.py")
-                self.assertIsNone(self.call("read_file", {"path": "x"}))
-                self.assertIsNone(self.call("mcp_codegraph_x"))
-
-    def test_invalid_marker_is_cached(self):
-        self.write_policy(raw="{not json")
-        self.call("write_file")
-        key = str(self.home / "forge-permissions.json")
-        self.assertIs(self.plugin._cache[key][1], self.plugin.INVALID)
-        with mock.patch.object(self.plugin.json, "loads", side_effect=AssertionError("re-read")):
-            self.assertBlocked(self.call("terminal", {"command": "ls"}), "sync_to_hermes.py")
-
-    def test_fixed_policy_recovers(self):
-        self.write_policy(raw="{not json")
-        self.assertBlocked(self.call("write_file"), "sync_to_hermes.py")
-        path = self.home / "forge-permissions.json"
-        path.write_text('{"agent": "a", "edit": "allow"}', encoding="utf-8")
-        os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 5))
-        self.assertIsNone(self.call("write_file"))
-
-    def test_stat_error_other_than_missing_fails_closed(self):
-        self.write_policy({"agent": "a"})
-        real = Path.stat
-
-        def boom(self_, *a, **k):
-            if self_.name == "forge-permissions.json":
-                raise PermissionError("denied")
-            return real(self_, *a, **k)
-
-        with mock.patch.object(Path, "stat", boom):
-            self.assertBlocked(self.call("write_file"), "sync_to_hermes.py")
-            self.assertIsNone(self.call("read_file"))
-
-    def test_valid_guard_bool_accepted(self):
-        self.write_policy({"agent": "a", "guard": False, "edit": "allow"})
-        self.assertIsNone(self.call("write_file", {"path": "x"}))
-
-
-class HookExceptionTests(PluginCase):
-    def test_policy_exception_blocks_edit_and_shell(self):
-        with mock.patch.object(self.plugin, "_policy", side_effect=RuntimeError("boom")):
-            for tool in ("write_file", "patch", "terminal", "process", "execute_code"):
-                self.assertBlocked(self.call(tool), "RuntimeError", "edit/shell blocked")
-            self.assertIsNone(self.call("read_file"))
-
-    def test_evaluate_exception_blocks(self):
-        self.write_policy({"agent": "a", "edit": "allow"})
-        with mock.patch.object(self.plugin, "_evaluate", side_effect=KeyError("k")):
-            self.assertBlocked(self.call("write_file"), "KeyError")
-            self.assertIsNone(self.call("read_file"))
-
-    def test_guard_import_failure_blocks_edit_and_shell(self):
-        self.write_policy({"agent": "a", "guard": True})
-        self.plugin._guard_module = None
-        with mock.patch.object(self.plugin.importlib.util, "spec_from_file_location",
-                               side_effect=OSError("no guard.py")):
-            self.assertBlocked(self.call("write_file", {"path": "x"}), "OSError")
-            self.assertBlocked(self.call("terminal", {"command": "ls"}), "OSError")
-            self.assertIsNone(self.call("read_file", {"path": "x"}))
-
-    def test_guard_check_exception_blocks(self):
-        self.write_policy({"agent": "a", "guard": True})
-        guard = self.plugin._load_guard()
-        with mock.patch.object(guard, "check", side_effect=ZeroDivisionError("x")):
-            self.assertBlocked(self.call("write_file", {"path": "x"}), "ZeroDivisionError")
-
-    def test_non_string_tool_name_does_not_raise(self):
-        self.write_policy({"agent": "a", "guard": True})
-        self.assertIsNone(self.plugin._pre_tool_call(tool_name=None, args=None))
-
-
-class GuardWiringTests(PluginCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = _make_repo(self.base, "repo")
-        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
-        self.guard = self.plugin._load_guard()
-
-    def test_inside_repo_allowed_with_absolute_paths(self):
-        self.assertIsNone(self.call("write_file", {"path": os.path.join(self.repo, "a.txt")}))
-        self.assertIsNone(self.call("terminal", {"command": "ls", "workdir": self.repo}))
-
-    def test_outside_repo_blocked_with_message_format(self):
-        outside = self.base / "plain"
-        outside.mkdir()
-        res = self.call("write_file", {"path": str(outside / "a.txt")})
-        self.assertBlocked(res, "[forge-permissions] worker-x: unresolved blocked", "a.txt",
-                           "If the brief requires this, return a blocker to Forge.")
-        self.assertBlocked(self.call("terminal", {"command": "ls", "workdir": str(outside)}), "unresolved")
-
-    def test_relative_path_uses_task_resolver_not_process_cwd(self):
-        repo_b = _make_repo(self.base, "repo_b")
-        calls = []
-
-        def resolver(path, task_id):
-            calls.append((path, task_id))
-            return Path(repo_b) / path
-
-        old = os.getcwd()
-        os.chdir(self.repo)
-        try:
-            with mock.patch.object(self.guard, "_default_resolver", resolver):
-                self.assertIsNone(self.call("write_file", {"path": "src/a.txt"}, task_id="t1"))
-        finally:
-            os.chdir(old)
-        self.assertEqual(calls, [("src/a.txt", "t1")])
-
-    def test_unresolvable_relative_path_blocks(self):
-        with mock.patch.object(self.guard, "_default_resolver", lambda p, t: None):
-            self.assertBlocked(self.call("write_file", {"path": "a.txt"}), "unresolved", "a.txt")
-
-    def test_resolver_exception_blocks_without_escaping(self):
-        def boom(p, t):
-            raise RuntimeError("resolver down")
-
-        with mock.patch.object(self.guard, "_default_resolver", boom):
-            self.assertBlocked(self.call("write_file", {"path": "a.txt"}), "unresolved")
-            self.assertBlocked(self.call("terminal", {"command": "ls", "workdir": "sub"}), "unresolved")
-
-    def test_hermes_unavailable_blocks_relative_paths(self):
-        # default resolver lazily imports Hermes' tools package, which is absent under unittest
-        with mock.patch.dict(sys.modules, {"tools": None, "tools.file_tools_paths": None}):
-            self.assertBlocked(self.call("write_file", {"path": "a.txt"}), "unresolved")
-            self.assertBlocked(self.call("terminal", {"command": "ls"}), "unresolved")
-
-    def test_existing_deny_wins_and_ask_still_guarded(self):
-        outside = self.base / "plain2"
-        outside.mkdir()
-        self.write_policy({"agent": "w", "edit": "deny", "guard": True})
-        self.assertBlocked(self.call("write_file", {"path": os.path.join(self.repo, "a")}), "denied")
-        self.write_policy({"agent": "w", "edit": "ask", "guard": True})
-        ok = self.call("write_file", {"path": os.path.join(self.repo, "a")})
-        self.assertEqual(ok["action"], "approve")
-        self.assertBlocked(self.call("write_file", {"path": str(outside / "a")}), "unresolved")
-
-    def test_non_edit_tools_not_guarded(self):
-        self.assertIsNone(self.call("read_file", {"path": "whatever"}))
-        self.assertIsNone(self.call("mcp_codegraph_x"))
-
-
 class GuardUnitTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
-        self.guard = _load("forge_guard_under_test", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_under_test", GUARD_DIR / "guard.py")
 
     def test_find_repo_root_dir_and_file_git(self):
         a = _make_repo(self.base, "a")
@@ -459,7 +182,7 @@ class FileRuleBase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
-        self.guard = _load("forge_guard_file_rules", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_file_rules", GUARD_DIR / "guard.py")
         self.repo = _make_repo(self.base, "repo")
 
     def p(self, rel: str) -> str:
@@ -934,56 +657,13 @@ class SymlinkTests(FileRuleBase):
         self.assertEqual(self.write("alias.txt", "pass\n")[0], "test-weakening")
 
 
-class FileRulePluginTests(PluginCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = _make_repo(self.base, "repo")
-        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
-
-    def test_block_message_format(self):
-        res = self.call("write_file", {"path": os.path.join(self.repo, ".env"), "content": "A=1"})
-        self.assertBlocked(res, "[forge-permissions] worker-x: protected-path blocked", ".env",
-                           "If the brief requires this, return a blocker to Forge.")
-        res = self.call("write_file", {"path": os.path.join(self.repo, "a.py"), "content": SECRET_FIXTURES["aws"]})
-        self.assertBlocked(res, "worker-x: secrets blocked")
-
-    def test_guard_never_asks_or_approves(self):
-        guard = self.plugin._load_guard()
-        calls = [
-            ("write_file", {"path": os.path.join(self.repo, ".env"), "content": "A=1"}),
-            ("write_file", {"path": os.path.join(self.repo, "a.py"), "content": SECRET_FIXTURES["github_ghp"]}),
-            ("write_file", {"path": os.path.join(self.repo, "tests", "test_a.py"), "content": "it.only('a', f)"}),
-            ("patch", {"mode": "replace", "path": os.path.join(self.repo, "forge-guard.json"),
-                       "old_string": "a", "new_string": "b"}),
-            ("patch", {"mode": "patch", "patch": f"*** Delete File: {os.path.join(self.repo, 'tests', 'x_test.py')}"}),
-        ]
-        for policy_edit in ("allow", "ask"):
-            self.write_policy({"agent": "worker-x", "edit": policy_edit, "guard": True})
-            for tool, args in calls:
-                with self.subTest(policy_edit=policy_edit, tool=tool):
-                    hit = guard.check(tool, args, "t")
-                    self.assertIsInstance(hit, tuple)
-                    self.assertIn(hit[0], {"protected-path", "secrets", "test-weakening", "forge-guard-config"})
-                    res = self.call(tool, args)
-                    self.assertEqual(res["action"], "block")
-                    self.assertNotIn("rule_key", res)
-
-    def test_clean_edit_with_ask_policy_still_asks(self):
-        self.write_policy({"agent": "w", "edit": "ask", "guard": True})
-        res = self.call("write_file", {"path": os.path.join(self.repo, "a.py"), "content": "x = 1"})
-        self.assertEqual(res["action"], "approve")
-
-    def test_terminal_not_affected_by_file_rules(self):
-        self.assertIsNone(self.call("terminal", {"command": "cat .env", "workdir": self.repo}))
-
-
 class TerminalRuleTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.repo = _make_repo(Path(self._tmp.name), "repo")
         os.makedirs(os.path.join(self.repo, "sub"))
-        self.guard = _load("forge_guard_terminal_rules", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_terminal_rules", GUARD_DIR / "guard.py")
 
     def run_cmd(self, command, workdir=None):
         return self.guard.check("terminal", {"command": command}, "t", root_fn=lambda t: workdir or self.repo)
@@ -1082,7 +762,7 @@ class GitStagingTests(unittest.TestCase):
         self.repo = str(Path(self._tmp.name) / "repo")
         os.makedirs(self.repo)
         _git(self.repo, "init", "-q")
-        self.guard = _load("forge_guard_staging", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_staging", GUARD_DIR / "guard.py")
         for rel, text in ((".env", "A=1\n"), ("config/.env.prod", "A=1\n"), ("config/app.json", "{}\n"),
                           ("src/a.py", "x = 1\n"), ("docs/readme.md", "hi\n")):
             path = os.path.join(self.repo, *rel.split("/"))
@@ -1246,7 +926,7 @@ class RedirectHeredocTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.repo = _make_repo(Path(self._tmp.name), "repo")
         os.makedirs(os.path.join(self.repo, "sub"))
-        self.guard = _load("forge_guard_redirect_heredoc", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_redirect_heredoc", GUARD_DIR / "guard.py")
 
     def run_cmd(self, command, workdir=None):
         return self.guard.check("terminal", {"command": command}, "t", root_fn=lambda t: workdir or self.repo)
@@ -1469,7 +1149,7 @@ class ProcessInputTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.repo = _make_repo(Path(self._tmp.name), "repo")
         os.makedirs(os.path.join(self.repo, "sub"))
-        self.guard = _load("forge_guard_process", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_process", GUARD_DIR / "guard.py")
 
     def run_proc(self, args, tool="process_manage", root=None):
         return self.guard.check(tool, args, "t", root_fn=lambda t: root or self.repo)
@@ -1513,59 +1193,6 @@ class ProcessInputTests(unittest.TestCase):
                                            root_fn=lambda t: None))
 
 
-class ProcessPluginWiringTests(PluginCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = _make_repo(self.base, "repo")
-        self.guard = self.plugin._load_guard()
-        patcher = mock.patch.object(self.guard, "_default_root_fn", lambda t: self.repo)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_process_manage_input_is_guarded_for_workers(self):
-        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
-        for tool in ("process_manage", "process"):
-            res = self.call(tool, {"action": "submit", "session_id": "p", "data": "git add -A"})
-            self.assertBlocked(res, "worker-x: git-add-all blocked")
-            self.assertIsNone(self.call(tool, {"action": "poll", "session_id": "p"}))
-            self.assertIsNone(self.call(tool, {"action": "submit", "session_id": "p", "data": "y"}))
-
-    def test_process_manage_input_fails_closed_when_policy_invalid(self):
-        for label, raw in FailClosedPolicyTests.BAD.items():
-            self.write_policy(raw=raw)
-            for tool in ("process_manage", "process"):
-                with self.subTest(label, tool=tool):
-                    for action in ("write", "submit", "send"):
-                        self.assertBlocked(self.call(tool, {"action": action, "session_id": "p", "data": "git add -A"}),
-                                           "forge-permissions.json unreadable")
-                    self.assertBlocked(self.call(tool, {"data": "y"}), "unreadable")
-                    for action in ("list", "poll", "log", "wait", "kill", "close", "handoff"):
-                        if tool == "process_manage":
-                            self.assertIsNone(self.call(tool, {"action": action, "session_id": "p", "data": "x"}), action)
-                            self.assertIsNone(self.call(tool, {"action": action, "session_id": "p"}), action)
-            self.assertIsNone(self.call("process_manage", {"action": "write", "session_id": "p"}))
-
-    def test_process_manage_input_fails_closed_when_hook_raises(self):
-        self.write_policy({"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True})
-        with mock.patch.object(self.plugin, "_policy", side_effect=RuntimeError("boom")):
-            for action in ("write", "submit"):
-                self.assertBlocked(self.call("process_manage", {"action": action, "session_id": "p", "data": "git add -A"}),
-                                   "RuntimeError", "edit/shell blocked")
-            self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
-            self.assertIsNone(self.call("process_manage", {"action": "kill", "session_id": "p", "data": "x"}))
-        guard = self.plugin._load_guard()
-        with mock.patch.object(guard, "check", side_effect=ZeroDivisionError("x")):
-            self.assertBlocked(self.call("process_manage", {"action": "submit", "session_id": "p", "data": "ls"}),
-                               "ZeroDivisionError")
-            self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
-
-    def test_process_manage_not_guarded_without_guard_flag_or_shell_policy_change(self):
-        self.write_policy({"agent": "a", "edit": "allow", "shell": "allow"})
-        self.assertIsNone(self.call("process_manage", {"action": "submit", "session_id": "p", "data": "git add -A"}))
-        self.write_policy({"agent": "a", "shell": "deny", "guard": False})
-        self.assertIsNone(self.call("process_manage", {"action": "poll", "session_id": "p"}))
-
-
 def _git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -1584,7 +1211,7 @@ class DiffScanCliTests(unittest.TestCase):
         self.put("a.test.js", "it('a', () => { expect(1).toBe(1); });\n")
         self.put("scripts/check.sh", "echo ok\n")
         self.base = self.commit("base")
-        self.guard_module = _load("forge_guard_cli_attr", PLUGIN_DIR / "guard.py")
+        self.guard_module = _load("forge_guard_cli_attr", GUARD_DIR / "guard.py")
 
     def put(self, rel, text):
         path = os.path.join(self.repo, *rel.split("/"))
@@ -1599,7 +1226,7 @@ class DiffScanCliTests(unittest.TestCase):
 
     def scan(self, *extra, repo=None, cwd=None, base=None, head="HEAD"):
         return subprocess.run(
-            [sys.executable, str(PLUGIN_DIR / "guard.py"), "--repo", repo or self.repo, *extra, base or self.base, head],
+            [sys.executable, str(GUARD_DIR / "guard.py"), "--repo", repo or self.repo, *extra, base or self.base, head],
             cwd=cwd or self._tmp.name, capture_output=True, text=True)
 
     def test_clean_change_passes_from_other_cwd(self):
@@ -1636,7 +1263,7 @@ class DiffScanCliTests(unittest.TestCase):
         self.commit("c")
         res = self.scan("--scope", "*.md")
         self.assertEqual((res.returncode, res.stdout.strip()), (0, "GUARD_PASS"), res.stderr)
-        helped = subprocess.run([sys.executable, str(PLUGIN_DIR / "guard.py"), "--help"], capture_output=True, text=True)
+        helped = subprocess.run([sys.executable, str(GUARD_DIR / "guard.py"), "--help"], capture_output=True, text=True)
         self.assertIn("basename", helped.stdout)
 
     def test_two_scope_globs_both_honoured(self):
@@ -1730,7 +1357,7 @@ class DiffScanCliTests(unittest.TestCase):
             self.assertEqual(res.stdout, "")
 
     def test_usage_error_exit_2(self):
-        res = subprocess.run([sys.executable, str(PLUGIN_DIR / "guard.py"), "x"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(GUARD_DIR / "guard.py"), "x"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
 
 
@@ -2045,7 +1672,7 @@ class BaseFenceTests(unittest.TestCase):
             os.makedirs(path)
 
     def setUp(self):
-        self.guard = _load("forge_guard_fence_under_test", PLUGIN_DIR / "guard.py")
+        self.guard = _load("forge_guard_fence_under_test", GUARD_DIR / "guard.py")
         self.where = {"B": self.B, "W": self.W, "BSUB": self.BSUB, "WSUB": self.WSUB, "OUT": self.OUT,
                       "LOST": self.LOST, "REL": "."}
 
@@ -2462,243 +2089,6 @@ class BaseFenceTests(unittest.TestCase):
         self.assertEqual(self.verdict("git reset --hard", link), "allow")
         self.assertEqual(self.verdict("git -C src reset --hard", link), "allow")
         self.assertEqual(self.verdict("git -C . merge x", link), "allow")
-
-
-class BaseFenceWiringTests(PluginCase):
-    WRITE_TOOLS = ("write_file", "patch", "terminal", "process", "execute_code")
-
-    def setUp(self):
-        super().setUp()
-        self.B = _make_repo(self.base, "basecheckout").replace(chr(92), "/")
-        self.W = _make_repo(self.base, "wt", worktree_style=True).replace(chr(92), "/")
-        self.plain = str(self.base / "plain").replace(chr(92), "/")
-        os.makedirs(self.plain)
-        self.guard = self.plugin._load_guard()
-        self.session = None
-        patcher = mock.patch.object(self.guard, "_default_root_fn", lambda t: self.session)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def policy(self, **extra):
-        data = {"agent": "worker-x", "edit": "allow", "shell": "allow", "guard": True, "base_fence": True}
-        data.update(extra)
-        self.write_policy(data)
-
-    def term(self, command, workdir=None):
-        args = {"command": command}
-        if workdir:
-            args["workdir"] = workdir
-        return self.call("terminal", args)
-
-    def test_base_checkout_blocked_with_location_message(self):
-        self.policy()
-        res = self.term("git merge --ff-only feature/x", self.B)
-        self.assertBlocked(res, "[forge-permissions] worker-x: base-checkout fence:",
-                           "Không thử cách vòng; trả blocker bắt đầu bằng guard: cho Forge")
-        self.assertNotIn("chạy lại đúng lệnh", res["message"])
-
-    def test_secondary_worktree_commands_pass_the_guard_too(self):
-        self.policy()
-        for command in ("git merge --ff-only feature/x", "git reset --hard HEAD", "git commit -m ok",
-                        "git add src/a.py", "git checkout -b feature/y", "git status"):
-            with self.subTest(command=command):
-                self.assertIsNone(self.term(command, self.W))
-
-    def test_rerun_message_differs_from_the_other_two(self):
-        self.policy()
-        self.session = self.W
-        rerun = self.term("cd " + self.B + " && git merge x", self.W)
-        self.assertBlocked(rerun, "[forge-permissions] worker-x: base-checkout fence: chạy lại với workdir=",
-                           "chạy git đứng riêng")
-        self.assertNotIn("guard:", rerun["message"])
-        self.assertNotIn("chạy lại đúng lệnh", rerun["message"])
-        missing = self.term("git merge x")
-        located = self.term("git merge x", self.B)
-        self.assertEqual(len({rerun["message"], missing["message"], located["message"]}), 3)
-        for command in ("env -C " + self.B + " git reset --hard", "GIT_DIR=" + self.B + "/.git git reset --hard",
-                        "git -C $X merge x", "git status # " + "x" * 70000):
-            with self.subTest(command=command):
-                self.assertBlocked(self.term(command, self.W), "chạy lại với workdir=")
-
-    def test_blocked_kind_uses_the_blocked_message(self):
-        self.policy()
-        for command, where in (("git merge x", self.B), ("git reflog drop", self.W), ("git grep -O x", self.W)):
-            with self.subTest(command=command):
-                res = self.term(command, where)
-                self.assertBlocked(res, "base-checkout fence:", "trả blocker bắt đầu bằng guard: cho Forge")
-                self.assertNotIn("chạy lại với workdir=", res["message"])
-
-    def test_worktree_regressions_pass_the_hook(self):
-        self.policy(guard=False)
-        for command in ("GIT_SEQUENCE_EDITOR=\"sed -i s/pick/squash/\" git rebase -i HEAD~3", "PAGER=less git log",
-                        "git -c core.sshCommand=\"ssh -i k\" push origin w", "git -c core.pager=cat log",
-                        "git -c credential.helper= push origin w", "git -c core.editor=true rebase --continue"):
-            with self.subTest(command=command):
-                self.assertIsNone(self.term(command, self.W))
-
-    def test_missing_workdir_message_differs_from_location_message(self):
-        self.policy()
-        self.session = self.W
-        missing = self.term("git merge x")
-        located = self.term("git merge x", self.B)
-        self.assertBlocked(missing, "[forge-permissions] worker-x: base-checkout fence: chạy lại đúng lệnh với workdir=")
-        self.assertNotIn("guard:", missing["message"])
-        self.assertNotEqual(missing["message"], located["message"])
-        self.assertIsNone(self.term("git status"))
-
-    def test_invalid_base_fence_type_blocks_every_edit_and_shell_call(self):
-        for label, value in (("string", "yes"), ("true_string", "true"), ("int", 1), ("zero", 0), ("null", None),
-                             ("list", []), ("dict", {})):
-            with self.subTest(label):
-                self.write_policy({"agent": "a", "base_fence": value})
-                for tool in self.WRITE_TOOLS:
-                    self.assertBlocked(self.call(tool, {"command": "ls", "path": "x"}),
-                                       "forge-permissions.json unreadable")
-                self.assertBlocked(self.call("process_manage", {"action": "submit", "data": "ls"}), "unreadable")
-                self.assertIsNone(self.call("read_file", {"path": "x"}))
-        self.write_policy({"agent": "a", "base_fence": False})
-        self.assertIsNone(self.term("git merge x", self.B))
-
-    def test_fence_exception_blocks_the_hook(self):
-        self.policy(guard=False)
-        with mock.patch.object(self.guard, "check_base_fence", side_effect=RuntimeError("boom")):
-            self.assertBlocked(self.term("git status", self.B), "RuntimeError", "edit/shell blocked")
-            self.assertBlocked(self.call("process_manage", {"action": "submit", "data": "git status"}), "RuntimeError")
-            self.assertIsNone(self.call("process_manage", {"action": "poll"}))
-            self.assertIsNone(self.call("read_file", {"path": "x"}))
-
-    def test_fence_import_failure_blocks_the_hook(self):
-        self.policy(guard=False)
-        self.plugin._guard_module = None
-        with mock.patch.object(self.plugin.importlib.util, "spec_from_file_location", side_effect=OSError("no guard.py")):
-            self.assertBlocked(self.term("ls", self.B), "OSError")
-
-    def test_unknown_cwd_still_runs_ordinary_commands(self):
-        self.policy(guard=False)
-        self.session = None
-        self.assertIsNone(self.term("ls"))
-        self.assertIsNone(self.term("npm test"))
-        self.assertIsNone(self.term("git status"))
-        self.assertBlocked(self.term("git reset --hard"), "base-checkout fence: chạy lại đúng lệnh với workdir=")
-
-    def test_ui_qa_profile_runs_ls_outside_a_repo(self):
-        self.write_policy({"agent": "ui-qa", "edit": "deny", "shell": "allow", "mcp": ["figwright"],
-                           "mcp_known": ["figwright"], "base_fence": True})
-        self.assertIsNone(self.term("ls", self.plain))
-        self.assertIsNone(self.term("git status", self.plain))
-        self.assertIsNone(self.term("git merge x", self.plain))
-        self.assertIsNone(self.term("git commit -m x", self.W))
-        self.assertBlocked(self.term("git merge x", self.B), "base-checkout fence")
-
-    def test_profiles_without_the_key_are_not_fenced(self):
-        self.write_policy({"agent": "forge", "edit": "allow", "shell": "allow"})
-        self.assertIsNone(self.term("git merge x", self.B))
-        self.assertIsNone(self.call("process_manage", {"action": "submit", "data": "git reset --hard"}))
-        self.write_policy({"agent": "agentgit", "edit": "allow", "shell": "allow", "base_fence": False})
-        self.assertIsNone(self.term("git branch -D x", self.B))
-
-    def test_fence_runs_before_the_ask_directive(self):
-        self.policy(guard=False, shell="ask")
-        self.assertBlocked(self.term("git merge x", self.B), "base-checkout fence")
-        self.assertEqual(self.term("ls", self.B)["action"], "approve")
-        self.assertEqual(self.term("git commit -m x", self.W)["action"], "approve")
-
-    def test_directive_deny_is_reported_first(self):
-        self.policy(shell="deny")
-        self.assertBlocked(self.term("git merge x", self.B), "denied")
-
-    def test_cross_review_shell_dict(self):
-        self.write_policy({"agent": "cross-review", "edit": "deny",
-                           "shell": {"*": "deny", "git show*": "allow", "git status*": "allow", "git log*": "allow",
-                                     "git diff*": "allow"},
-                           "base_fence": True})
-        self.assertIsNone(self.term("git status", self.B))
-        self.assertIsNone(self.term("git log -1", self.B))
-        self.assertIsNone(self.term("git show HEAD", self.W))
-        self.assertBlocked(self.term("git merge x", self.B), "denied")
-        self.assertBlocked(self.term("git status; git reset --hard", self.B), "base-checkout fence")
-        self.assertBlocked(self.term("git log -1 && git branch -D x", self.W), "base-checkout fence")
-        self.assertIsNone(self.term("git status && git reset --hard", self.W))
-        self.assertBlocked(self.term("ls", self.B), "denied")
-
-    def test_process_stdin_is_fenced(self):
-        self.policy()
-        self.session = self.W
-        for tool in ("process_manage", "process"):
-            with self.subTest(tool):
-                self.assertBlocked(self.call(tool, {"action": "submit", "session_id": "p", "data": "git reset --hard"}),
-                                   "base-checkout fence")
-                self.assertIsNone(self.call(tool, {"action": "poll", "session_id": "p"}))
-                self.assertIsNone(self.call(tool, {"action": "submit", "session_id": "p", "data": "git status"}))
-
-    def test_fence_runs_before_the_guard(self):
-        self.policy()
-        res = self.term("git add -A", self.B)
-        self.assertBlocked(res, "base-checkout fence")
-        self.assertNotIn("git-add-all", res["message"])
-        self.assertBlocked(self.term("git add -A", self.W), "worker-x: git-add-all blocked")
-
-    def test_guard_behaviour_for_workers_is_unchanged(self):
-        self.policy()
-        self.assertIsNone(self.call("write_file", {"path": self.W + "/a.txt"}))
-        self.assertBlocked(self.call("write_file", {"path": self.plain + "/a.txt"}), "unresolved")
-        self.assertBlocked(self.term("ls", self.plain), "unresolved")
-        self.assertIsNone(self.term("ls", self.W))
-
-    def test_edit_tools_are_not_fenced(self):
-        self.policy(guard=False)
-        self.assertIsNone(self.call("write_file", {"path": self.B + "/a.txt"}))
-        self.assertIsNone(self.call("patch", {"path": self.B + "/a.txt"}))
-
-
-class SyncPolicyTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.sync = _load("sync_to_hermes_under_test", ROOT / "hermes" / "sync_to_hermes.py")
-
-    def policy(self, name, perm=None):
-        return self.sync.permission_policy(name, perm or {"edit": "deny"}, ["codegraph", "miro"])
-
-    def test_workers_have_guard_true(self):
-        for name in ("worker-low", "worker-medium", "worker-high"):
-            self.assertIs(self.policy(name)["guard"], True, name)
-
-    def test_non_workers_have_no_guard_key(self):
-        for name in ("arbiter", "agentgit", "forge", "sentinel", "doc-writer"):
-            self.assertNotIn("guard", self.policy(name), name)
-
-    def test_deny_tools_only_for_workers_and_agentgit(self):
-        for name in ("worker-low", "worker-medium", "worker-high", "agentgit"):
-            self.assertEqual(self.policy(name)["deny_tools"], ["execute_code", "browser_exec"], name)
-        for name in ("forge", "arbiter", "sentinel", "doc-writer"):
-            self.assertNotIn("deny_tools", self.policy(name), name)
-        self.assertNotIn("guard", self.policy("agentgit"))
-
-    def test_fence_profiles_have_base_fence_true(self):
-        expected = {"worker-low", "worker-medium", "worker-high", "ui-qa", "arbiter", "sentinel", "cross-review"}
-        self.assertEqual(set(self.sync.FENCE_PROFILES), expected)
-        for name in sorted(expected):
-            self.assertIs(self.policy(name)["base_fence"], True, name)
-
-    def test_coordinator_and_agentgit_have_no_base_fence_key(self):
-        for name in ("forge", "agentgit", "doc-writer", "brainstorm", "plan-review", "context-explorer", "ux-ui"):
-            self.assertNotIn("base_fence", self.policy(name), name)
-        self.assertNotIn("forge", self.sync.FENCE_PROFILES)
-        self.assertNotIn("agentgit", self.sync.FENCE_PROFILES)
-
-    def test_existing_keys_unchanged(self):
-        pol = self.policy("worker-medium", {"edit": "allow", "shell": {"*": "deny"}})
-        self.assertEqual(pol["agent"], "worker-medium")
-        self.assertEqual(pol["edit"], "allow")
-        self.assertEqual(pol["shell"], {"*": "deny"})
-        self.assertEqual(pol["mcp_known"], ["codegraph", "miro"])
-        self.assertEqual(pol["_source"], "agents/worker-medium.md")
-        json.dumps(pol)
-
-    def test_policy_function_does_not_write(self):
-        with mock.patch.object(Path, "write_text", side_effect=AssertionError("write")), \
-                mock.patch.object(self.sync, "write", side_effect=AssertionError("write")):
-            self.policy("worker-high")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Thư mục `hermes/`: cái gì còn dùng (26/11/2026)
 
-> Chỉ là danh sách. **Chưa xóa gì**; cần anh Phúc duyệt từng dòng.
+> **Đã duyệt (anh Phúc, 26/11/2026):** giữ `sync_backup.py`, xóa các dòng "Xóa được" và `restore.py`.
 
 Hermes đã gỡ khỏi máy: không còn `~/.hermes`, không có tác vụ định kỳ nào tên Hermes, lệnh `hermes` không có trên PATH.
 
