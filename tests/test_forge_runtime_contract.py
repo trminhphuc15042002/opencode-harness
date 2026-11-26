@@ -164,11 +164,6 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertIsNone(
             re.search(r"(^|[^:/])hermes/plugins/forge-permissions/guard.py", arbiter, re.M)
         )
-        adapter = read("hermes/adapter-forge.md")
-        match = re.search(r"- `arbiter`: `(\{.*\})`", adapter)
-        self.assertIsNotNone(match)
-        schema = json.loads(match.group(1))
-        self.assertIn("drive_by", schema["properties"])
         for worker in ["worker-low", "worker-medium", "worker-high"]:
             with self.subTest(worker=worker):
                 self.assertIn("drive_by", read(f"agents/{worker}.md"))
@@ -183,8 +178,6 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 self.assertIn("Assumptions", read(path))
         self.assertTrue((ROOT / "templates/check.sh").is_file())
         self.assertTrue((ROOT / "scripts/check.sh").is_file())
-        self.assertNotIn("git add -A`)", read("hermes/overrides/_worker.md").split("blocked")[0])
-        self.assertNotIn("(`git add -A &&", read("hermes/overrides/_worker.md"))
 
     def test_mandate_and_talking_contract(self):
         forge = read("agents/forge.md")
@@ -266,10 +259,6 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         plan_review = read("agents/plan-review.md")
         self.assertIn("**Mandate (moderate+):**", plan_review)
         self.assertIn("do not read `.forge/`", plan_review)
-
-        adapter = read("hermes/adapter-forge.md")
-        for needle in ["execute_code", "`read_file` read-back", "Kanban card body", "one question per call"]:
-            self.assertIn(needle, adapter)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
     def test_ui_gate_and_figma_as_spec(self):
@@ -326,8 +315,6 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in ("show-toplevel", "workdir", "guard:"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, preamble)
-        self.assertIn("worker-preamble", read("hermes/adapter-forge.md"))
-        self.assertIn("workdir", read("hermes/overrides/_worker.md"))
 
     def test_setup_documents_link_to_files_that_exist(self):
         import re
@@ -343,17 +330,14 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 with self.subTest(file=rel, anchor=anchor):
                     self.assertIn(anchor, heads)
 
-    def test_the_old_guard_path_behaves_like_the_new_one(self):
-        import importlib.util
-
-        found = []
-        for rel in ["tools/guard/guard.py", "hermes/plugins/forge-permissions/guard.py"]:
-            spec = importlib.util.spec_from_file_location("g", ROOT / rel)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            found.append({n for n in vars(module) if not n.startswith("__")} - {"Path", "_REAL"})
-        self.assertEqual(found[0], found[1])
-        self.assertGreater(len(found[0]), 100)
+    def test_the_retired_hermes_files_stay_gone(self):
+        for rel in ["hermes/plugins", "hermes/sync_to_hermes.py", "hermes/restore.py", "hermes/adapter-forge.md",
+                    "hermes/adapter-subagent.md", "hermes/overrides", "hermes/mcp-servers.json"]:
+            with self.subTest(path=rel):
+                self.assertFalse((ROOT / rel).exists())
+        for rel in ["hermes/sync_backup.py", "hermes/hindsight_setup.py", "hermes/qa_browser.py", "hermes/cdp_qa.py"]:
+            with self.subTest(path=rel):
+                self.assertTrue((ROOT / rel).is_file())
 
     def test_forge_fullstack_skill_byte_ceiling(self):
         skill = ROOT / "skills" / "forge-fullstack" / "SKILL.md"
