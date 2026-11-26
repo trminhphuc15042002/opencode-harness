@@ -283,9 +283,23 @@ class GuardModesTest(unittest.TestCase):
         self.assertTrue(ok(".forge/task.md"))
         self.assertTrue(ok(str(Path(cwd) / ".forge" / "ui-qa.md")))
         self.assertTrue(ok("sub/.forge/x.md"))
-        for bad in ("src/app.ts", ".forge/../src/app.ts", "../other/.forge/x", "", ".forgery/x",
-                    str(Path(tempfile.gettempdir()) / "elsewhere" / ".forge" / "x")):
+        # a ticket worktree outside the session directory: only its .forge notes
+        elsewhere = Path(tempfile.gettempdir()) / "elsewhere"
+        self.assertTrue(ok("../other/.forge/x"))
+        self.assertTrue(ok(str(elsewhere / ".forge" / "x")))
+        for bad in ("src/app.ts", ".forge/../src/app.ts", "", ".forgery/x", "../other/src/x",
+                    str(elsewhere / ".forge" / ".." / "src" / "x"), str(elsewhere / "src" / "x")):
             self.assertFalse(ok(bad), bad)
+        self.assertFalse(guard.path_allowed("../other/.forge/x", cwd, [".forge/*"])[0])  # only **/ reaches outside
+
+    def test_path_allowlist_refuses_a_link_named_forge_outside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "src").mkdir()
+            Path(tmp, "session").mkdir()
+            Path(tmp, "wt").mkdir()
+            sync._make_link(Path(tmp, "wt", ".forge"), Path(tmp, "src"))
+            ok, _ = guard.path_allowed(str(Path(tmp, "wt", ".forge", "a.ts")), str(Path(tmp, "session")), ["**/.forge/*"])
+            self.assertFalse(ok)
 
     def test_path_denylist(self):
         pats = ["**/.forge/ui-qa.md", ".forge/arbiter.md"]
