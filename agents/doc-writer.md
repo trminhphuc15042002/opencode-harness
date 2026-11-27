@@ -12,6 +12,9 @@ permission:
     ".forge/ui-qa.md": deny
     ".forge/arbiter.md": deny
     ".forge/checks.md": deny
+    "skills/**": deny
+    "**/skills/**": deny
+    "E:/config_harmess/skills/**": deny
   shell: deny
   subagent: deny
 ---
