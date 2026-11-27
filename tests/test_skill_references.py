@@ -150,14 +150,9 @@ class SkillReferenceTests(unittest.TestCase):
             root = Path(tmp)
             (root / "agents").mkdir()
             (root / "skills" / "synced").mkdir(parents=True)
-            (root / "skills" / "synced" / "SKILL.md").write_text("---
-name: synced
----
-", encoding="utf-8")
+            (root / "skills" / "synced" / "SKILL.md").write_text("---\nname: synced\n---\n", encoding="utf-8")
             prompt = root / "agents" / "x.md"
-            prompt.write_text("## Skills
-- `synced`
-", encoding="utf-8")
+            prompt.write_text("## Skills\n- `synced`\n", encoding="utf-8")
             self.assertEqual(["agents/x.md:2 synced"], dangling(root, [prompt]))
 
     def test_external_entry_resolves_only_with_provider_and_runtimes(self):
