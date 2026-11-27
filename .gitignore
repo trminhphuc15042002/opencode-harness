@@ -20,6 +20,4 @@ Thumbs.db
 # Local ticket/session harness metadata — never PR content by default
 .forge/
 
-# Third-party git clone, kept on disk but not tracked
-skills/ponytail/
 .worktrees/
