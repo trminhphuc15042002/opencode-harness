@@ -65,6 +65,15 @@ def external_names(root):
     return names
 
 
+def external_collisions(root):
+    path = root / "skills" / "external-skills.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    listed = {name for entry in data.values() for name in entry.get("skills", [])}
+    return sorted(name for name in listed if (root / "skills" / name).is_dir())
+
+
 def skill_tokens(text):
     found = []
     in_skills = False
@@ -105,6 +114,30 @@ class SkillReferenceTests(unittest.TestCase):
     def test_every_skill_named_in_agent_prompts_resolves(self):
         prompts = sorted((ROOT / "agents").glob("*.md"))
         self.assertEqual([], dangling(ROOT, prompts, tracked_skill_files(ROOT)))
+
+    def test_external_names_do_not_collide_with_skill_folders(self):
+        self.assertEqual([], external_collisions(ROOT))
+
+    def test_external_name_that_is_also_a_folder_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "skills" / "dup").mkdir(parents=True)
+            (root / "skills" / "external-skills.json").write_text(
+                json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed"}, "skills": ["dup", "only-external"]}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(["dup"], external_collisions(root))
+
+    def test_untracked_skill_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "agents").mkdir()
+            (root / "skills" / "real").mkdir(parents=True)
+            (root / "skills" / "real" / "SKILL.md").write_text("---\nname: real\n---\n", encoding="utf-8")
+            prompt = root / "agents" / "x.md"
+            prompt.write_text("## Skills\n- `real`\n", encoding="utf-8")
+            self.assertEqual(["agents/x.md:2 real"], dangling(root, [prompt], tracked=set()))
+            self.assertEqual([], dangling(root, [prompt], tracked={"skills/real/SKILL.md"}))
 
     def test_missing_name_is_reported_with_file_and_line(self):
         with tempfile.TemporaryDirectory() as tmp:
