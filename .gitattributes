@@ -1,0 +1,3 @@
+# Vendored upstream copies, kept byte-identical to upstream
+skills/diagram-design/** -whitespace
+skills/ui-ux-pro-max/** -whitespace
