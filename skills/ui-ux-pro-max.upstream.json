@@ -3,9 +3,17 @@
   "revision": "56ea9cf174ed86786187daa9de0e6247cb0747e4",
   "baseRelease": "v2.15.0",
   "channel": "pinned post-release commit, not a new stable release",
+  "date": "2026-11-28",
   "source": "src/ui-ux-pro-max",
-  "installedDirectory": "~/.opencode/skills/ui-ux-pro-max",
+  "installedDirectory": "E:/config_harmess/skills/ui-ux-pro-max",
   "payload": ["data/", "scripts/*.py"],
-  "localGuidance": "Preserved existing generated OpenCode SKILL.md and references; added revision and integration safeguards.",
-  "excluded": ["templates/", "scripts/tests/", "other bundled skills", "installer", "hooks"]
+  "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM), 71 issues, all classified false positive",
+  "securityReview": "approved with conditions 2026-11-28",
+  "localGuidance": "Preserved existing generated OpenCode SKILL.md (with its local frontmatter key upstream-revision) and references; added revision and integration safeguards. data/ and scripts/*.py are byte-identical to the pinned upstream payload.",
+  "localChanges": [
+    "SKILL.md: every command prefix ${CLAUDE_PLUGIN_ROOT}/.claude/skills/ui-ux-pro-max/ became <skill-base-dir>/ and each python command runs as python -B (11 commands)",
+    "SKILL.md: Step 2b (persist) gains the line \"Not for the design role; persisting needs the human's approval.\"",
+    "SKILL.md and references/: OpenCode-specific guidance and frontmatter key upstream-revision, not present upstream"
+  ],
+  "excluded": ["__pycache__/ (bytecode)", "UPSTREAM.json (duplicate of this file in the installed copy)", "templates/", "scripts/tests/", "other bundled skills", "installer", "hooks"]
 }
