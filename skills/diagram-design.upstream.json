@@ -7,6 +7,6 @@
   "installedDirectory": "E:/config_harmess/skills/diagram-design",
   "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM), 86 issues, all classified false positive",
   "securityReview": "approved with conditions 2026-11-28",
-  "localChanges": ["references/style-guide.md: Font source value changed from `web` to `system` (the only edit to upstream content)", "added upstream root LICENSE"],
-  "excluded": ["assets/index.html", "everything outside skills/diagram-design/ in the upstream repository (root LICENSE, docs, commands, prompts, scripts, packaging)"]
+  "localChanges": ["references/style-guide.md: Font source value changed from `web` to `system` (the only edit to file content)", "added upstream root LICENSE", "line endings: these 7 files are CRLF upstream and are stored with LF here (git core.autocrlf normalised them at commit); content is otherwise unchanged: assets/example-bar-dark.html, assets/example-datalake-dark.html, assets/example-datalake-full.html, assets/example-datalake.html, assets/example-gantt-dark.html, assets/example-line-dark.html, assets/example-scatter-dark.html"],
+  "excluded": ["assets/index.html", "everything outside skills/diagram-design/ in the upstream repository except the root LICENSE (docs, commands, prompts, scripts, packaging)"]
 }

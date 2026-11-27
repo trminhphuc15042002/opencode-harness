@@ -1,3 +1,3 @@
-# Vendored upstream copies, kept byte-identical to upstream
+# Vendored upstream copies: content unchanged (line endings normalised by git); no whitespace check
 skills/diagram-design/** -whitespace
 skills/ui-ux-pro-max/** -whitespace
