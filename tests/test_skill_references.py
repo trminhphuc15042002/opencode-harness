@@ -14,6 +14,7 @@ SKILLS_MARK = re.compile(r"Skills\s?[:(]")
 
 STOP_WORDS = {
     "mermaid": "diagram format, not a skill",
+    "import-mermaid": "a `diagram-design` command",
     "tdd": "card name",
     "debug": "card name",
     "contract": "card name",
