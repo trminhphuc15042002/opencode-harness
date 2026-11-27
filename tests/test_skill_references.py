@@ -145,6 +145,21 @@ class SkillReferenceTests(unittest.TestCase):
             prompt.write_text("## Skills\n- `a`\n", encoding="utf-8")
             self.assertEqual(["agents/x.md:2 a"], dangling(root, [prompt]))
 
+    def test_reserved_skill_name_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "agents").mkdir()
+            (root / "skills" / "synced").mkdir(parents=True)
+            (root / "skills" / "synced" / "SKILL.md").write_text("---
+name: synced
+---
+", encoding="utf-8")
+            prompt = root / "agents" / "x.md"
+            prompt.write_text("## Skills
+- `synced`
+", encoding="utf-8")
+            self.assertEqual(["agents/x.md:2 synced"], dangling(root, [prompt]))
+
     def test_external_entry_resolves_only_with_provider_and_runtimes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
