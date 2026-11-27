@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/cathrynlavery/diagram-design",
+  "revision": "795eec47fd376e5dda0b9e056a49520060cd2f13",
+  "date": "2026-11-28",
+  "upstreamCommitDate": "2026-11-26",
+  "source": "skills/diagram-design",
+  "installedDirectory": "E:/config_harmess/skills/diagram-design",
+  "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM), 86 issues, all classified false positive",
+  "securityReview": "approved with conditions 2026-11-28",
+  "localChanges": ["references/style-guide.md: Font source value changed from `web` to `system` (the only edit)"],
+  "excluded": ["assets/index.html", "everything outside skills/diagram-design/ in the upstream repository (root LICENSE, docs, commands, prompts, scripts, packaging)"]
+}
