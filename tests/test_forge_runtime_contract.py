@@ -302,7 +302,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             self.assertIn(needle, brainstorm)
         self.assertIn("## Slices", read("templates/split.md"))
         report = read("templates/ticket-report.md")
-        for needle in ("## Đã làm theo từng AC", "```mermaid", "**Độ tin cậy:**", "Không có số đo thì không ghi %"):
+        for needle in ("## Đã làm theo từng AC", "report-flow.svg", "**Độ tin cậy:**", "Không có số đo thì không ghi %"):
             self.assertIn(needle, report)
         self.assertIn("ticket-report.md", read("agents/doc-writer.md"))
         self.assertIn("## Design checks", read("templates/task-brief.md"))

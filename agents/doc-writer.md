@@ -50,9 +50,9 @@ Write the document directly to the specified file path. Principles:
 
 - Client- or stakeholder-facing English document: write it, then load `humanizer` as the last pass.
 - Any Vietnamese document: `grammar-checker-vi` as the last pass. Client- or stakeholder-facing Vietnamese document: `humanizer-vi` first, then `grammar-checker-vi`. Keep the author's pronouns and voice; list pronoun mixes and ambiguous phrases for the author instead of guessing.
-- Ticket report (`templates/ticket-report.md`): Vietnamese, about one page, the flow as a `mermaid` block (no `diagram-design` load); `humanizer-vi` then `grammar-checker-vi`. Never name an agent or AI tool in it.
+- Ticket report (`templates/ticket-report.md`): Vietnamese, about one page. When the flow changed, the first run draws it with `diagram-design` as `report-flow.svg` next to the report and links it; a second run applies `humanizer-vi` then `grammar-checker-vi`. Never name an agent or AI tool in it.
 - Writing a contract (`contracts/<name>/README.md`, examples): `contract-first-workflow` (section 4).
-- The document needs a diagram: `diagram-design`. Deliver it as HTML/SVG next to the document; no PNG export, since you have no shell.
+- Slides, reports and any document written for readers outside git: draw diagrams with `diagram-design` (redraw an existing Mermaid diagram with its `import-mermaid` command, `--size=slide-16x9` for slides), delivered as HTML/SVG next to the document; no PNG export, since you have no shell. Documents that live in git (README, `docs/`, `plans/`, ADRs) keep Mermaid.
 - In every pass, facts, numbers, names, code, commands, paths and headings stay unchanged. A Vietnamese client document that also needs a diagram exceeds the cap: write the diagram in this run and tell Forge the language pass needs a second run.
 
 ## Rules

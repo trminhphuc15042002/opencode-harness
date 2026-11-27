@@ -1,0 +1,21 @@
+{
+  "superpowers": {
+    "provider": "opencode/package.json dependency superpowers",
+    "runtimes": {
+      "opencode": "installed",
+      "claude-code": "not installed"
+    },
+    "skills": [
+      "brainstorming",
+      "writing-plans",
+      "using-git-worktrees",
+      "finishing-a-development-branch",
+      "verification-before-completion",
+      "requesting-code-review",
+      "test-driven-development",
+      "systematic-debugging",
+      "subagent-driven-development",
+      "executing-plans"
+    ]
+  }
+}

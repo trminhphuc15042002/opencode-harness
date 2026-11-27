@@ -13,12 +13,7 @@
 | AC1: <nguyên văn rút gọn> | Đạt / Chưa đạt / Đổi theo quyết định của PO | `<lệnh>` → `<kết quả>`, ảnh so Figma, SHA |
 
 ## Luồng chạy
-Một sơ đồ ngắn cho luồng người dùng hoặc dữ liệu đã thay đổi (GitLab/GitHub hiển thị được mermaid). Bỏ mục này khi ticket không đổi luồng.
-
-```mermaid
-flowchart LR
-  A[Người dùng bấm Lưu] --> B[Kiểm dữ liệu] --> C[(Ghi DB)] --> D[Hiện thông báo]
-```
+Sơ đồ ngắn cho luồng người dùng hoặc dữ liệu đã thay đổi: [report-flow.svg](report-flow.svg). Bỏ mục này khi ticket không đổi luồng.
 
 ## Thay đổi chính
 3-6 dòng: file hoặc khu vực nào đổi, vì sao. Không liệt kê từng dòng code.
