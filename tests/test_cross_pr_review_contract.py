@@ -105,5 +105,14 @@ class CrossPrReviewContractTests(unittest.TestCase):
             self.assertIn(phrase, content)
 
 
+    def test_shortcut_comment_never_excuses_security(self):
+        sentence = (
+            "A `shortcut:` comment never excuses a security, data-loss or "
+            "trust-boundary finding: report it at its own severity."
+        )
+        for path in ("agents/arbiter.md", "agents/cross-review.md"):
+            self.assertIn(sentence, read(path), path)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,10 +10,10 @@
   "installedDirectory": "E:/config_harmess/skills/{apple-design,emil-design-eng}",
   "skillspectorVerdict": "SAFE for both (static, no LLM): apple-design risk 0; emil-design-eng risk 8 with 2 MEDIUM Memory Poisoning (MP2) findings at SKILL.md lines 70 and 672 of upstream",
   "localChanges": [
-    "SKILL.md of both skills: harness frontmatter keys version, author, license, metadata (source, tags), related_skills inserted after description; not present upstream"
+    "SKILL.md of both skills: harness frontmatter keys version, author, license, metadata (source, tags), related_skills inserted after description; not present upstream",
+    "added upstream root LICENSE (MIT) to each skill folder, byte copy at the pinned revision"
   ],
   "excluded": [
-    "repo-root LICENSE (MIT; recorded in SKILL.md frontmatter)",
     "README.md",
     "other bundled skills",
     "cheatsheets",
