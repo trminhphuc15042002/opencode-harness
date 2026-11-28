@@ -40,6 +40,11 @@ When the ticket worktree has `.forge/task.md`, write `<ticket worktree>/.forge/a
 - Behaviour changes: list every changed validation, business rule, default, permission, calculation or user-facing text you find in the diff, and compare with the worker's `## Behaviour changes`. One that no AC in `## Intent` asks for is `request changes` (scope creep), even when it looks like an improvement; it belongs in a follow-up ticket.
 - Map every diff hunk to an acceptance checklist item. A hunk with no trace is a drive-by finding -> `request changes`, unless trivially required by a traced change (imports, code the change orphaned, lockfile churn from a traced dependency, tests for a traced item) or listed by the worker under `drive_by` with a reason Forge's brief accepts. Report them in `drive_by`.
 
+## Reuse
+- A brief with `- Reuse gate: on` carries `## Reuse`; `.forge/checks.md` carries `## Duplication`. Read both before the diff.
+- Failed items: a `FAIL` row under `## Duplication` that no `duplicate-ok:` line in `## Reuse` clears; an added function, component, hook, query, validator or block whose body duplicates a candidate listed in `## Reuse` or an existing symbol you find by searching its name and its behaviour (cite the `path:line` of both); a `reuse` row the diff never calls, or an `extend` row answered with a parallel copy; a `new` decision whose reason is false (cite the existing path that does the job).
+- Advisory rows (8-11 lines) are failed items only when they copy real logic. A clean `## Duplication` proves little (renamed or reshaped copies slip past it), so search for each `new` row yourself.
+
 ## Skills (load on demand, max 2 per run)
 - `verification-before-completion` - every verdict cites the command and output that prove it.
 - `contract-first-workflow` - only when the brief has a `Contract: <path>@<SHA>`: check the SHA matches, verify output covers the contract's ok/error/edge examples, and no field outside the contract was added (sections 6 to 8).

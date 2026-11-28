@@ -59,6 +59,16 @@ SPLIT = """# split
 """
 
 
+TABLE = "| need | candidate path:symbol | decision | reason |\n|---|---|---|---|\n"
+ROW = "| kiểm tra MST | src/tax.ts:isValidTaxId | reuse | cùng quy tắc |\n"
+
+
+def with_reuse(section="## Reuse\n" + TABLE + ROW, gate_line="- Reuse gate: on\n"):
+    """GOOD with the Reuse gate line in the Mandate and `section` before the Verify command."""
+    text = GOOD.replace("- Cards: auto\n", "- Cards: auto\n" + gate_line)
+    return text.replace("## Verify command", section + "\n## Verify command") if section else text
+
+
 def rules(text):
     return sorted({r for r, _ in brief.lint(text)})
 
@@ -120,6 +130,53 @@ class LintTests(unittest.TestCase):
 
     def test_placeholder_inside_inline_code_or_filled_by_build_is_fine(self):
         self.assertEqual(brief.lint(GOOD.replace("Thêm ô TK chi phí.", "Route `/partners/<id>`, /x/<id>, `<baseline>`.")), [])
+
+    def test_a_brief_without_the_reuse_gate_line_lints_as_before(self):
+        self.assertEqual(brief.lint(GOOD), [])
+        self.assertEqual(brief.lint(with_reuse(section="", gate_line="")), [])
+        self.assertEqual(brief.lint(with_reuse(section="", gate_line="<!-- - Reuse gate: on -->\n")), [])
+        self.assertEqual(brief.lint(with_reuse(gate_line="")), [])
+
+    def test_reuse_gate_on_needs_a_filled_reuse_section(self):
+        self.assertEqual(brief.lint(with_reuse()), [])
+        for name, section in (("missing", ""), ("heading only", "## Reuse\n"), ("header only", "## Reuse\n" + TABLE),
+                              ("comment only", "## Reuse\n<!-- | a | b | c | d | -->\n"), ("prose only", "## Reuse\nchưa có\n")):
+            with self.subTest(case=name):
+                found = dict(brief.lint(with_reuse(section=section)))
+                self.assertIn("no-reuse", found)
+                self.assertIn("## Reuse", found["no-reuse"])
+                self.assertIn("n/a", found["no-reuse"])
+        self.assertEqual(brief.lint(with_reuse(section="## Reuse\nn/a — no new code\n")), [])
+        self.assertEqual(brief.lint(with_reuse(section="## Reuse (from context-explorer)\n" + TABLE + ROW)), [])
+
+    def test_a_new_decision_needs_a_reason_and_every_decision_must_be_known(self):
+        row = lambda decision, reason: f"## Reuse\n{TABLE}| hook | none found — searched: use*, src/hooks | {decision} | {reason} |\n"  # noqa: E731
+        self.assertEqual(brief.lint(with_reuse(row("new", "tìm theo tên và hành vi, không có hook nào"))), [])
+        for reason in ("", " ", "-", "."):
+            with self.subTest(reason=reason):
+                self.assertEqual(rules(with_reuse(row("new", reason))), ["reuse-new-reason"])
+        self.assertEqual(brief.lint(with_reuse(row("`NEW`", "lý do"))), [])
+        for decision in ("copy", "", "reuse/extend/new", "maybe"):
+            with self.subTest(decision=decision):
+                self.assertIn(rules(with_reuse(row(decision, "lý do")))[0], ("reuse-decision", "reuse-row"))
+        self.assertEqual(rules(with_reuse(f"## Reuse\n{TABLE}| chỉ hai ô | x |\n")), ["reuse-row"])
+        self.assertEqual(rules(with_reuse(f"## Reuse\n{TABLE}| a | | reuse | r |\n")), ["reuse-row"])
+        self.assertEqual(brief.lint(with_reuse(row("extend", ""))), [])
+
+    def test_only_an_exact_reuse_gate_on_line_turns_the_gate_on_and_anything_else_is_refused(self):
+        for line in ("- Reuse gate: off\n", "- Reuse gate: yes\n", "- Reuse gate: on (tạm)\n", "- Reuse gate:\n", "- Reuse gate on\n",
+                     "- **Reuse gate:** on\n", "- Reuse gate: on\n- Reuse gate: off\n"):
+            with self.subTest(line=line):
+                self.assertEqual(rules(with_reuse(gate_line=line)), ["bad-reuse-gate"])
+        self.assertEqual(brief.lint(with_reuse(gate_line="- Reuse gate: `on`\n")), [])
+
+    def test_the_template_holds_the_reuse_gate_line_and_section(self):
+        template = (ROOT / "templates" / "task-brief.md").read_text(encoding="utf-8")
+        self.assertIn("\n- Reuse gate: on\n", template)
+        self.assertIn("\n## Reuse\n", template)
+        self.assertIs(brief.reuse_gate(brief.sections(brief.no_comments(template))["Mandate"]), True)
+        self.assertIn("placeholder", rules(template))
+        self.assertNotIn("no-reuse", rules(template))
 
     def test_headings_inside_a_code_fence_do_not_count(self):
         self.assertIn("missing-section", rules(GOOD.replace("## Goal\nThêm ô TK chi phí.", "```\n## Goal\nx\n```")))
@@ -231,6 +288,11 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(cards(backend.replace("Cards: auto", "Cards: none")), [])
         self.assertEqual(cards(backend.replace("- Cards: auto\n", "")), ["tdd", "mutation"])
         self.assertEqual(cards(backend, extra=["debug", "tdd"]), ["tdd", "mutation", "debug"])
+        gated = backend.replace("- Cards: auto\n", "- Cards: auto\n- Reuse gate: on\n")
+        self.assertEqual(cards(gated), ["tdd", "mutation", "reuse"])
+        self.assertEqual(cards(gated.replace("Cards: auto", "Cards: debug")), ["reuse", "debug"])
+        for role in ("arbiter", "ui-qa"):
+            self.assertEqual(cards(gated, role), [])
         for role in ("arbiter", "ui-qa"):
             self.assertEqual(cards(GOOD, role), ["form-posting"])
             self.assertEqual(cards(backend, role), [])
@@ -269,6 +331,29 @@ class BuildTests(unittest.TestCase):
         self.assertIn(f"- Verdict file: {self.top}/.forge/arbiter.md", text)
         self.assertIn(f"- Verdict file: {self.top}/.forge/ui-qa.md", self.build(role="ui-qa"))
 
+    def test_the_reuse_section_and_card_reach_the_worker_and_the_section_reaches_the_arbiter(self):
+        self.put("task.md", with_reuse())
+        section = ("## Reuse\n" + TABLE + ROW).strip("\n")
+        card = (ROOT / "skills/worker-dispatch/cards/reuse.md").read_text(encoding="utf-8").strip("\n")
+        for role in ("worker-low", "worker-medium", "worker-high", "arbiter"):
+            with self.subTest(role=role):
+                built = self.build(role=role)
+                self.assertIn(section, built)
+                self.assertIn("- Reuse gate: on\n", built)
+                self.assertEqual(card in built, role != "arbiter")
+        self.put("task.md", GOOD)
+        self.assertNotIn("### Card: reuse before you write", self.build(role="worker-high"))
+        self.put("task.md", with_reuse(section=""))
+        code, out, _ = self.run_main("build", "--role", "worker-high", "--baseline", "HEAD")
+        self.assertEqual(code, 1)
+        self.assertIn("no-reuse", out)
+
+    def test_the_reuse_card_tells_the_worker_what_to_do_with_each_decision(self):
+        card = (ROOT / "skills/worker-dispatch/cards/reuse.md").read_text(encoding="utf-8")
+        for needle in ("`reuse` row", "`extend` row", "`new` row", "duplicates a candidate", "## Duplication", "duplicate-ok", "## Reuse"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, card)
+
     def test_unknown_or_oversized_card_stops_the_build(self):
         for name in ("nope", "../SKILL"):
             self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--cards", name)[0], 2)
@@ -280,7 +365,7 @@ class BuildTests(unittest.TestCase):
 
     def test_every_card_fits_and_names_itself(self):
         paths = sorted((ROOT / "skills/worker-dispatch/cards").glob("*.md"))
-        self.assertEqual({p.stem for p in paths}, {"tdd", "debug", "ui-figma", "contract", "mutation", "form-posting"})
+        self.assertEqual({p.stem for p in paths}, {"tdd", "debug", "ui-figma", "contract", "mutation", "form-posting", "reuse"})
         for path in paths:
             with self.subTest(card=path.stem):
                 text = path.read_text(encoding="utf-8")

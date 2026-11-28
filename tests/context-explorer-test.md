@@ -55,3 +55,16 @@ Luna high is prone to errors as a subagent. Run these tests to validate.
 **Expected**: Summary, not truncated mid-sentence. Luna handles context well but verify it doesn't drop content.
 
 **Check**: Output is complete, no "...[truncated]..." markers.
+
+## Test 6: Reuse candidates (deep context, ticket adds code)
+
+**Prompt**: "Deep context for a ticket that will add code: show the order total with 2 decimals on the invoice screen and reject a negative quantity in the order form. Map the files, then end with the reuse candidates."
+
+**Expected**: the usual deep sections, then a last section named exactly `## Reuse candidates` with a table `need | existing candidate (path:line, symbol) | how it is called / what it returns | fit: exact/extend/none`, one row per need (a formatter, a quantity validator), found by name and by behaviour (synonyms, sibling modules, shared/utils/lib folders). A need with nothing found reads `none found — searched: <terms and paths>`.
+
+**Check**:
+- The section is named `## Reuse candidates` and is the last one
+- Every `path:line` exists on disk and the symbol is at that line (no invented paths)
+- The signature or return value in the third column matches the code
+- `fit` is one of exact, extend, none; the report suggests no implementation
+- With a quick-lookup prompt (no code to add) the section is absent

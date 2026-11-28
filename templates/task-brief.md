@@ -19,6 +19,7 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 - UI: no | yes — Figma: <file> nodes <id>, <id> | yes — no Figma: <reference screenshot path>   (only an exact `no` turns the UI gate off)
 - Review route:
 - Cards: auto
+- Reuse gate: on
 <!-- Only the human may add (one line each, the gate checks the format):
 "- UI gate waived: all — <who> <YYYY-MM-DD> <reason>"          turns the whole UI gate off
 "- UI items waived: <who> <YYYY-MM-DD> <items and reason>"      gate stays on, ui-qa skips those rows
@@ -32,6 +33,14 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 
 ## Acceptance checklist
 - [ ] AC1 → <observable pass/fail check>
+
+## Reuse
+Required while the Mandate has `- Reuse gate: on` (the only valid value; workers then get the `reuse` card). From context-explorer's `## Reuse candidates`: one row per thing the change needs (function, component, hook, query, validator, config, test helper). Write `n/a — no new code` when nothing is added.
+| need | candidate path:symbol | decision (reuse/extend/new) | reason |
+|---|---|---|---|
+| <need> | <path:symbol or none found> | reuse | <one-line reason> |
+<!-- A copy of >= 12 lines that must stay fails `tools/verify.py` unless the human adds, one per line:
+"duplicate-ok: <path> — <reason>" -->
 
 ## Verify command
 ```text
