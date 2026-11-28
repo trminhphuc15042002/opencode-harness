@@ -629,6 +629,145 @@ class VerifyTests(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 20)
         self.assertEqual((fail, advisory), ([], ["src/new.py:501-510  == src/m7.py:1-10  (10 lines)"]))
 
+    FRONT = "- Needs API evidence: yes\n"
+
+    def brief(self, mandate_extra="", needs=True):
+        self.write(".forge/task.md", f"# T\n\n## Intent\n- AC1: x\n\n## Mandate\n- Gate: v2\n{self.FRONT if needs else ''}{mandate_extra}\n## Goal\nx\n")
+
+    def mock_data(self, text):
+        section = text.split("\n## Mock data\n")[1].split("\n## Check configuration")[0]
+        rows = {}
+        for title, body in re.findall(r"### ([^\n]+)\n(.*?)(?=### |\Z)", section, re.S):
+            rows[title.split()[0]] = [r for r in re.findall(r"^- (.+)$", body, re.M) if r != "none"]
+        return rows
+
+    def front_commit(self, path, text):
+        self.check("true\n")
+        self.write(path, text)
+        self.commit()
+        return self.run_verify()
+
+    def test_a_brief_without_the_flag_has_no_mock_data_section_and_mock_code_passes(self):
+        self.check("true\n")
+        self.brief(needs=False)
+        self.write("src/page.ts", "import { setupServer } from 'msw/node'\nconst mockData = []\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 0)
+        self.assertNotIn("## Mock data", text)
+        self.assertNotIn("## Mock data", self.front_commit("src/other.ts", "const x = 1\n")[1])
+
+    def test_a_front_end_brief_gets_a_clean_mock_data_section_next_to_duplication(self):
+        self.check("true\n")
+        self.brief()
+        self.write("src/page.ts", "export const load = () => fetch('/api/expenses')\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.mock_data(text), {"FAIL": [], "Cleared": []})
+        self.assertLess(text.index("## Duplication"), text.index("## Mock data"))
+        self.assertLess(text.index("## Mock data"), text.index("## Check configuration"))
+        self.assertNotIn("mock data", text.split("## Reasons")[1].split("## Duplication")[0])
+
+    def test_each_mock_pattern_in_added_source_fails_the_verdict(self):
+        cases = ("import { setupServer } from 'msw/node'", "import { faker } from '@faker-js/faker'", "from faker import Faker",
+                 "vi.mock('../api/client')", 'jest.mock("./httpClient", () => ({}))', "const mockData = []", "export const MOCK_USERS = 1",
+                 "const fakeData = load()", "import api from './__mocks__/api'")
+        for line in cases:
+            with self.subTest(line=line):
+                self.git("reset", "-q", "--hard", self.base)
+                self.brief()
+                code, text, _ = self.front_commit("src/page.ts", f"const a = 1\n{line}\n")
+                self.assertEqual(code, 1, line)
+                self.assertEqual([r.split("  ")[0] for r in self.mock_data(text)["FAIL"]], ["src/page.ts:2"])
+                self.assertIn("- mock data: 1 hit(s), see ## Mock data", text)
+
+    def test_test_story_fixture_and_mock_folders_and_comments_are_skipped(self):
+        self.check("true\n")
+        self.brief()
+        for path in ("tests/a.ts", "src/__tests__/a.ts", "src/a.test.ts", "src/a.spec.tsx", "e2e/a.ts", "src/fixtures/a.ts", "src/__mocks__/api.ts",
+                     "src/a.stories.tsx", "test_a.py", "docs/a.md", "src/data.json"):
+            self.write(path, "import { setupServer } from 'msw/node'\nconst mockData = [1]\n")
+        self.write("src/page.ts", "// mockData is not used here\n/* msw */\n * faker\nconst a = 1\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.mock_data(text)["FAIL"]), (0, []))
+
+    def test_only_added_lines_count(self):
+        self.check("true\n")
+        self.write("src/page.ts", "const mockData = []\nconst a = 1\n")
+        self.base = self.commit()
+        self.brief()
+        self.write("src/page.ts", "const mockData = []\nconst a = 2\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.mock_data(text)["FAIL"]), (0, []))
+
+    def test_five_sibling_objects_with_the_same_keys_are_sample_data(self):
+        rows = lambda n, key="name": "".join(f"  {{ id: {i}, {key}: 'x{i}' }},\n" for i in range(n))  # noqa: E731
+        multi = "".join(f"  {{\n    id: {i},\n    \"name\": 'x',\n  }},\n" for i in range(5))
+        for label, body, hit in (("five", f"export const items = [\n{rows(5)}]\n", True), ("four", f"export const items = [\n{rows(4)}]\n", False),
+                                 ("multi-line", f"export const items = [\n{multi}]\n", True),
+                                 ("mixed keys", "export const items = [\n" + rows(3) + rows(2, "title") + "]\n", False),
+                                 ("one key", "export const items = [\n" + "".join(f"  {{ id: {i} }},\n" for i in range(9)) + "]\n", False),
+                                 ("not siblings", "".join(f"const a{i} = {{ id: {i}, name: 'x' }}\n" for i in range(6)), False)):
+            with self.subTest(label=label):
+                self.git("reset", "-q", "--hard", self.base)
+                self.brief()
+                code, text, _ = self.front_commit("src/page.ts", body)
+                self.assertEqual((code, len(self.mock_data(text)["FAIL"])), (1, 1) if hit else (0, 0), text)
+        self.git("reset", "-q", "--hard", self.base)
+        self.brief()
+        text = self.front_commit("src/page.ts", f"export const items = [\n{rows(5)}]\n")[1]
+        self.assertEqual(self.mock_data(text)["FAIL"], ["src/page.ts:2  inline array of >= 5 objects with the same keys"])
+
+    def test_mock_ok_in_the_mandate_clears_that_path_only_with_a_reason(self):
+        self.check("true\n")
+        self.write("src/page.ts", "const mockData = []\n")
+        self.write("src/other.ts", "const fakeData = []\n")
+        self.commit()
+        cases = (("- Mock-ok: src/page.ts — demo screen, no API yet\n- Mock-ok: src/other.ts — same\n", 0, 2), ("- Mock-ok: src/page.ts — reason\n", 1, 1),
+                 ("- Mock-ok: src/page.ts\n", 1, 0), ("<!-- - Mock-ok: src/page.ts — reason -->\n", 1, 0), ("```\n- Mock-ok: src/page.ts — reason\n```\n", 1, 0),
+                 ("- Mock-ok: src/nothing.ts — reason\n", 1, 0))
+        for line, expected, cleared in cases:
+            with self.subTest(line=line):
+                self.brief(line)
+                code, text, _ = self.run_verify()
+                rows = self.mock_data(text)
+                self.assertEqual((code, len(rows["Cleared"])), (expected, cleared), text)
+                self.assertEqual(len(rows["FAIL"]), 2 - cleared)
+
+    def test_mock_ok_outside_the_mandate_does_not_count(self):
+        self.check("true\n")
+        self.write("src/page.ts", "const mockData = []\n")
+        self.commit()
+        self.write(".forge/task.md", "# T\n\n## Mandate\n- Needs API evidence: yes\n\n## Reuse\n- Mock-ok: src/page.ts — reason\n")
+        self.assertEqual(self.run_verify()[0], 1)
+
+    def test_a_split_marks_which_files_are_front_end(self):
+        self.check("true\n")
+        self.brief(needs=False)
+        self.write(".forge/split.md", "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
+                   "| S1 | low | `api/**` | - | t | produces AC1 |\n| S2 | low | `web/**` | S1 | t | needs AC1 |\n")
+        self.write("api/a.ts", "const fakeData = []\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.mock_data(text)["FAIL"]), (0, []))
+        self.write("web/a.ts", "const fakeData = []\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, [r.split("  ")[0] for r in self.mock_data(text)["FAIL"]]), (1, ["web/a.ts:1"]))
+
+    def test_a_mock_scan_that_crashes_fails_closed(self):
+        self.check("true\n")
+        self.brief()
+        self.write("src/a.ts", "const a = 1\n")
+        self.commit()
+        with mock.patch.object(verify, "blobs", side_effect=RuntimeError("boom")):
+            code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertIn("mock data: not measured (RuntimeError: boom)", text)
+
     def test_nexora_check_runs_the_ci_commands_and_the_names_match(self):
         text = (ROOT / "checks" / "nexora-accounting.sh").read_text(encoding="utf-8")
         order = [text.index(f"\npnpm {c}\n") for c in ("lint", "typecheck", "test", "build")]

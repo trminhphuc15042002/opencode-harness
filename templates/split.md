@@ -8,9 +8,15 @@ file; shared files (lockfile, package.json, migrations, route/i18n/barrel index)
 `depends_on` only when a slice needs another slice's output (an API, a type, a contract file);
 `tier` is chosen per slice (low = mechanical, medium = multi-file, high = coupled/risky).
 
+API-first tickets (Mandate `- API-first: on`) add a sixth column `api`: `produces AC1, AC3` for the slice that starts the API and
+captures `.forge/api-evidence.md` for those ACs, `needs AC1, AC3` (or just `needs`) for a slice that is built from that evidence, `-`
+for the rest. A `needs` slice is the front end of `Needs API evidence: yes`: it must `depends_on` the `produces` slice (so it comes in a
+later wave) or `split_check.py` fails, and `brief.py build` refuses its brief until `api_evidence.py` passes. Leave the column out
+when the ticket is not API-first.
+
 ## Slices
-| id | tier | files | depends_on | verify |
-|---|---|---|---|---|
-| S1 | medium | `packages/api/src/x/**` | - | `pnpm vitest run packages/api/src/x` |
-| S2 | low | `apps/web/src/components/ui/y.tsx` | - | `pnpm vitest run y` |
-| S3 | medium | `apps/web/src/features/x/**` | S1 | `pnpm vitest run apps/web/src/features/x` |
+| id | tier | files | depends_on | verify | api |
+|---|---|---|---|---|---|
+| S1 | medium | `packages/api/src/x/**` | - | `pnpm vitest run packages/api/src/x` | produces AC1, AC3 |
+| S2 | low | `apps/web/src/components/ui/y.tsx` | - | `pnpm vitest run y` | - |
+| S3 | medium | `apps/web/src/features/x/**` | S1 | `pnpm vitest run apps/web/src/features/x` | needs AC1, AC3 |

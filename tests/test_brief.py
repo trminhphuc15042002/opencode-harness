@@ -69,6 +69,17 @@ def with_reuse(section="## Reuse\n" + TABLE + ROW, gate_line="- Reuse gate: on\n
     return text.replace("## Verify command", section + "\n## Verify command") if section else text
 
 
+def with_api(lines="- API-first: on\n- API ACs: AC1\n"):
+    """GOOD with the API-first lines in the Mandate."""
+    return GOOD.replace("- Cards: auto\n", "- Cards: auto\n" + lines)
+
+
+def evidence(sha, source="live"):
+    return (f"# API evidence\n\nBase URL: http://localhost:3101\nCommit: {sha}\nCaptured: 2026-11-28T10:15:00+07:00\nSource: {source}\n\n"
+            "## AC1 — Ô tài khoản\n\n```http\nGET /api/expenses HTTP/1.1\nAuthorization: Bearer <token>\n```\n\n"
+            "```response\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n" + '{"items": [{"accountCode": "6421"}]}\n```\n')
+
+
 def rules(text):
     return sorted({r for r, _ in brief.lint(text)})
 
@@ -366,7 +377,7 @@ class BuildTests(unittest.TestCase):
 
     def test_every_card_fits_and_names_itself(self):
         paths = sorted((ROOT / "skills/worker-dispatch/cards").glob("*.md"))
-        self.assertEqual({p.stem for p in paths}, {"tdd", "debug", "ui-figma", "contract", "mutation", "form-posting", "reuse"})
+        self.assertEqual({p.stem for p in paths}, {"tdd", "debug", "ui-figma", "contract", "mutation", "form-posting", "reuse", "api-evidence", "real-data"})
         for path in paths:
             with self.subTest(card=path.stem):
                 text = path.read_text(encoding="utf-8")
@@ -427,6 +438,145 @@ class BuildTests(unittest.TestCase):
     def test_bad_baseline_and_role_are_usage_errors(self):
         self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "nope")[0], 2)
         self.assertEqual(self.run_main("build", "--role", "forge", "--baseline", "HEAD")[0], 2)
+
+    def api_brief(self, lines):
+        self.put("task.md", with_api(lines))
+
+    def test_a_brief_without_the_api_lines_builds_with_no_api_card_or_run_line(self):
+        for role in ("worker-high", "arbiter", "ui-qa"):
+            text = self.build(role=role)
+            self.assertNotIn("API evidence", text)
+            self.assertNotIn("### Card: prove the API live", text)
+            self.assertNotIn("### Card: build on the live API", text)
+
+    def test_a_front_end_brief_is_refused_until_the_evidence_passes_and_then_built(self):
+        self.api_brief("- API-first: on\n- API ACs: AC1\n- Needs API evidence: yes\n")
+        for role in ("worker-low", "worker-high", "arbiter", "ui-qa"):
+            with self.subTest(role=role):
+                code, out, err = self.run_main("build", "--role", role, "--baseline", "HEAD")
+                self.assertEqual(code, 1)
+                self.assertIn("no-evidence", out)
+                self.assertIn("API_EVIDENCE_PASS", err)
+        self.assertEqual(list((self.repo / ".forge").glob("brief*")), [])
+        for bad, rule in ((evidence(self.base, source="mock"), "not-live"), (evidence(self.base).replace("HTTP/1.1 200 OK", "200 OK"), "no-status"),
+                          (evidence(self.base).replace("## AC1", "## AC2"), "missing-ac"), (evidence("0" * 40) + "\nAuthorization: Bearer abc\n", "secret")):
+            with self.subTest(rule=rule):
+                self.put("api-evidence.md", bad)
+                code, out, _ = self.run_main("build", "--role", "worker-medium", "--baseline", "HEAD")
+                self.assertEqual(code, 1)
+                self.assertIn(rule, out)
+                self.assertEqual(list((self.repo / ".forge").glob("brief*")), [])
+        self.put("api-evidence.md", evidence(self.base))
+        card = (ROOT / "skills/worker-dispatch/cards/real-data.md").read_text(encoding="utf-8").strip("\n")
+        line = f"- API evidence: {self.top}/.forge/api-evidence.md "
+        for role in ("worker-low", "worker-medium", "worker-high", "arbiter", "ui-qa"):
+            with self.subTest(role=role):
+                text = self.build(role=role)
+                self.assertIn(line, text)
+                self.assertIn("- Needs API evidence: yes\n", text)
+                self.assertEqual(card in text, role.startswith("worker"))
+                self.assertNotIn("### Card: prove the API live", text)
+
+    def test_a_back_end_brief_gets_the_capture_card_and_a_write_path(self):
+        self.api_brief("- API-first: on\n- API ACs: AC1\n")
+        card = (ROOT / "skills/worker-dispatch/cards/api-evidence.md").read_text(encoding="utf-8").strip("\n")
+        text = self.build(role="worker-high")
+        self.assertIn(card, text)
+        self.assertIn(f"- API evidence (write): {self.top}/.forge/api-evidence.md\n", text)
+        self.assertNotIn("### Card: build on the live API", text)
+        reviewer = self.build(role="arbiter")
+        self.assertNotIn(card, reviewer)
+        self.assertNotIn("API evidence", reviewer.split("## Run")[1].split("## Intent")[0])
+
+    def test_api_cards_come_from_the_mode_and_do_not_depend_on_the_cards_line(self):
+        backend = GOOD.replace("- UI: yes — Figma: Nexora nodes 470:85255", "- UI: no")
+        cards = lambda text, mode=None, role="worker-low": brief.card_names(text, role, [], mode)  # noqa: E731
+        self.assertEqual(cards(backend, "be"), ["tdd", "mutation", "api-evidence"])
+        self.assertEqual(cards(backend, "fe"), ["tdd", "mutation", "real-data"])
+        self.assertEqual(cards(backend.replace("Cards: auto", "Cards: debug"), "fe"), ["real-data", "debug"])
+        self.assertEqual(cards(backend, None), ["tdd", "mutation"])
+        self.assertEqual(brief.card_names(backend, "arbiter", [], None), [])
+
+    def test_a_split_slice_marks_its_own_side_and_the_split_wins_over_the_mandate(self):
+        self.api_brief("- API-first: on\n- API ACs: AC1\n")
+        self.put("split.md", "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
+                 "| S1 | medium | `packages/api/**` | - | t | produces AC1 |\n| S2 | low | `apps/web/src/ui/y.tsx` | S1 | t | needs AC1 |\n"
+                 "| S3 | low | `docs/x.md` | - | t | - |\n")
+        trees = {}
+        for sid in ("S1", "S2", "S3"):
+            trees[sid] = Path(self.tmp.name, sid.lower())
+            self.git("worktree", "add", "-q", str(trees[sid]), "-b", sid.lower())
+        be = self.build("--slice", "S1", "--worktree", str(trees["S1"]), role="worker-high")
+        self.assertIn("### Card: prove the API live", be)
+        there = subprocess.run(["git", "-C", str(trees["S1"]), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        self.assertIn(f"- API evidence (write): {there}/.forge/api-evidence.md\n", be)
+        other = self.build("--slice", "S3", "--worktree", str(trees["S3"]), role="worker-high")
+        self.assertNotIn("API evidence", other)
+        code, out, _ = self.run_main("build", "--role", "worker-high", "--baseline", "HEAD", "--slice", "S2", "--worktree", str(trees["S2"]))
+        self.assertEqual((code, "no-evidence" in out), (1, True))
+        self.put("api-evidence.md", evidence(self.base))
+        fe = self.build("--slice", "S2", "--worktree", str(trees["S2"]), role="worker-high")
+        self.assertIn("### Card: build on the live API", fe)
+        self.assertIn(f"- API evidence: {self.top}/.forge/api-evidence.md ", fe)
+        self.put("split.md", "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
+                 "| S2 | low | `apps/web/src/ui/y.tsx` | - | t | needs AC2 |\n")
+        self.put("api-evidence.md", evidence(self.base))
+        code, out, _ = self.run_main("build", "--role", "worker-high", "--baseline", "HEAD", "--slice", "S2", "--worktree", str(trees["S2"]))
+        self.assertEqual((code, "missing-ac AC2" in out), (1, True))
+
+    def test_a_slice_marked_in_the_split_needs_the_api_first_line_in_the_mandate(self):
+        self.put("split.md", "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
+                 "| S1 | low | `apps/web/src/ui/y.tsx` | - | t | needs AC1 |\n")
+        tree = Path(self.tmp.name, "s1")
+        self.git("worktree", "add", "-q", str(tree), "-b", "s1")
+        self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--slice", "S1", "--worktree", str(tree))[0], 2)
+        self.put("task.md", with_api("- Needs API evidence: yes\n"))
+        self.assertEqual(rules(with_api("- Needs API evidence: yes\n")), ["api-first-off"])
+
+    def test_evidence_older_than_the_api_code_stops_the_front_end_build(self):
+        self.api_brief("- API-first: on\n- API ACs: AC1\n- API paths: api/**\n- Needs API evidence: yes\n")
+        self.put("api-evidence.md", evidence(self.base))
+        self.build()
+        (self.repo / "api").mkdir()
+        (self.repo / "api/a.py").write_text("1\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "api")
+        code, out, _ = self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")
+        self.assertEqual((code, "stale-evidence" in out), (1, True))
+
+    def test_api_lines_are_linted_with_the_other_mandate_lines(self):
+        self.assertEqual(rules(with_api()), [])
+        self.assertEqual(rules(with_api("- API-first: on\n- API ACs: AC1, AC2\n- Needs API evidence: yes\n- API paths: api/**\n")), [])
+        self.assertEqual(rules(with_api("- API-first: on\n")), ["bad-api-acs"])
+        self.assertEqual(rules(with_api("- API-first: on\n- API ACs: AC1, AC9\n")), ["bad-api-acs"])
+        self.assertEqual(rules(with_api("- API-first: on\n- API ACs:\n")), ["bad-api-acs"])
+        self.assertEqual(rules(with_api("- API-first: yes\n- API ACs: AC1\n")), ["bad-api-first"])
+        self.assertEqual(rules(with_api("- API ACs: AC1\n")), ["api-first-off"])
+        self.put("task.md", with_api("- API-first: on\n"))
+        code, out, _ = self.run_main("lint")
+        self.assertEqual((code, "bad-api-acs" in out), (1, True))
+        self.put("task.md", with_api())
+        self.assertEqual(self.run_main("lint")[:2], (0, "BRIEF_PASS\n"))
+
+    def test_the_template_carries_the_api_lines_as_an_opt_in_comment(self):
+        template = (ROOT / "templates/task-brief.md").read_text(encoding="utf-8")
+        for needle in ("- API-first: on", "- API ACs: AC1, AC3", "- Needs API evidence: yes", "- API paths: <glob>", "templates/api-evidence.md",
+                       "- Mock-ok: <path> — <reason>"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, template)
+        self.assertEqual(brief.api.brief_api(template)["first"], False)
+        self.assertEqual(brief.api.brief_api(template)["needs"], False)
+
+    def test_the_cards_say_what_the_workers_must_do(self):
+        be = (ROOT / "skills/worker-dispatch/cards/api-evidence.md").read_text(encoding="utf-8")
+        for needle in ("`curl -i`", ".forge/api-evidence.md", "Source: live", "`<token>`", "never retype", "Never edit a captured response by hand",
+                       "api_evidence.py", "No mock server"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), be.lower())
+        fe = (ROOT / "skills/worker-dispatch/cards/real-data.md").read_text(encoding="utf-8")
+        for needle in ("Use only the fields", "`contract:` blocker", "`msw`", "## Mock data", "copied verbatim", "Never edit the evidence file", "real API"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle.lower(), fe.lower())
 
     def test_a_task_file_with_a_bom_builds_the_same(self):
         plain = self.build()

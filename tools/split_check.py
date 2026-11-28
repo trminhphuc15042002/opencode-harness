@@ -9,10 +9,14 @@ The split file has a `## Slices` Markdown table:
 |---|---|---|---|---|
 | S1 | medium | apps/web/src/a/**, packages/x/y.ts | - | pnpm vitest run a |
 
+An optional sixth column `api` marks the API-first order: `produces AC1, AC3` (the slice captures the live API evidence for
+those ACs) or `needs AC1, AC3` (the slice is built from that evidence; without ACs: from any producer); `-` for neither.
+
 Fails (exit 1) on: duplicate or missing ids, unknown tier, a slice without files, an unknown or
 circular dependency, two slices whose globs could match the same path (tracked or not yet created,
 decided by intersecting the globs), a shared file (lockfile, package.json, route/i18n/barrel index)
-claimed by more than one slice, and two slices adding to one migrations/drizzle/i18n/locales folder.
+claimed by more than one slice, two slices adding to one migrations/drizzle/i18n/locales folder, and a `needs` slice
+that does not depend (directly or through others, so it lands in a later wave) on a slice that `produces` the same ACs.
 Exit 0 prints SPLIT_PASS and the waves (at most --max-parallel slices each, filled greedily).
 Exit 2 is a usage or git error.
 """
@@ -57,10 +61,56 @@ def parse_split(text: str) -> "list[dict] | str":
         if len(cells) != len(head):
             return f"row has {len(cells)} cells, header has {len(head)}: {row}"
         r = dict(zip(head, cells))
+        api = _parse_api(r.get("api", "-"))
+        if isinstance(api, str):
+            return f"slice {r['id']}: {api}"
         split = lambda v: [p.strip().strip("`").strip() for p in v.split(",") if p.strip().strip("`").strip() not in ("", "-", "none")]
         out.append({"id": r["id"].strip("`"), "tier": r["tier"].strip("`").lower(), "files": split(r["files"]),
-                    "deps": split(r["depends_on"]), "verify": r["verify"]})
+                    "deps": split(r["depends_on"]), "verify": r["verify"], "api": api})
     return out
+
+
+def _parse_api(cell: str) -> "dict | str | None":
+    """`produces AC1, AC3` / `needs AC1` / `needs` -> {"kind", "acs"}; `-` or empty -> None; anything else -> why not."""
+    cell = cell.strip().strip("`").strip()
+    if cell.lower() in ("", "-", "none"):
+        return None
+    m = re.fullmatch(r"(produces|needs)(?:[ ]+(.+))?", cell, re.I)
+    items = [i.strip().strip("`") for i in m[2].split(",")] if m and m[2] else []
+    if not m or any(not re.fullmatch(r"AC\d+", i, re.I) for i in items):
+        return f"api cell {cell!r} must be 'produces AC1, AC3', 'needs AC1, AC3', 'needs' or '-'"
+    return {"kind": m[1].lower(), "acs": sorted({int(i[2:]) for i in items})}
+
+
+def _api_order(slices: "list[dict]", by_id: "dict[str, dict]") -> "list[str]":
+    """A `needs` slice must reach a `produces` slice for each of its ACs through depends_on (so it runs in a later wave)."""
+    producers = [s for s in slices if (s.get("api") or {}).get("kind") == "produces"]
+    errors = []
+
+    def reach(start: str) -> "set[str]":
+        seen, todo = set(), list(by_id[start]["deps"])
+        while todo:
+            d = todo.pop()
+            if d in by_id and d not in seen:
+                seen.add(d)
+                todo += by_id[d]["deps"]
+        return seen
+
+    for s in slices:
+        mark = s.get("api")
+        if not mark or mark["kind"] != "needs":
+            continue
+        before = reach(s["id"])
+        wanted = mark["acs"] or [None]
+        for n in wanted:
+            makers = [p["id"] for p in producers if n is None or not p["api"]["acs"] or n in p["api"]["acs"]]
+            what = f"AC{n}" if n else "its API"
+            if not makers:
+                errors.append(f"api-evidence-order {s['id']}: needs API evidence for {what} but no slice 'produces' it; add the back-end slice first")
+            elif not before & set(makers):
+                errors.append(f"api-evidence-order {s['id']}: needs API evidence for {what} but does not depend on {', '.join(makers)}; "
+                              "put it in depends_on so it comes in a later wave")
+    return errors
 
 
 SHARED_DIRS = {"migrations", "migration", "drizzle", "i18n", "locales"}
@@ -171,6 +221,8 @@ def check(repo: str, slices: "list[dict]", max_parallel: int):
         for d in s["deps"]:
             if d not in by_id:
                 errors.append(f"unknown-dependency {s['id']} -> {d}")
+
+    errors += _api_order(slices, by_id)
 
     tracked = [p for p in guard._git(repo, "ls-files", "-z").decode("utf-8", "replace").split("\0") if p]
     norm = {p: guard._norm_rel(p) for p in tracked}

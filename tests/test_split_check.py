@@ -12,6 +12,7 @@ sc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sc)
 
 HEAD = "## Slices\n| id | tier | files | depends_on | verify |\n|---|---|---|---|---|\n"
+API_HEAD = "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
 
 
 class SplitCheckTests(unittest.TestCase):
@@ -30,9 +31,9 @@ class SplitCheckTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_split(self, rows, max_parallel=4):
+    def run_split(self, rows, max_parallel=4, head=HEAD):
         path = Path(self.repo, "split.md")
-        path.write_text(HEAD + "\n".join(rows) + "\n", encoding="utf-8")
+        path.write_text(head +"\n".join(rows) + "\n", encoding="utf-8")
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = sc.main(["--repo", self.repo, "--split", str(path), "--max-parallel", str(max_parallel)])
@@ -171,6 +172,60 @@ class SplitCheckTests(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertEqual(sc.main(["--repo", self.repo, "--split", str(path)]), 1)
+
+    def api_split(self, rows):
+        return self.run_split(rows, head=API_HEAD)
+
+    def test_a_front_end_slice_after_the_slice_that_produces_the_evidence_passes(self):
+        code, out = self.api_split(["| S1 | medium | src/c/** | - | t | produces AC1, AC3 |",
+                                    "| S2 | low | src/a/** | - | t | - |",
+                                    "| S3 | medium | src/b/** | S1 | t | needs AC1, AC3 |"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("wave 0: S1(medium), S2(low)", out)
+        self.assertIn("wave 1: S3(medium)", out)
+
+    def test_a_front_end_slice_that_does_not_depend_on_the_api_slice_fails(self):
+        code, out = self.api_split(["| S1 | medium | src/c/** | - | t | produces AC1 |", "| S2 | medium | src/b/** | - | t | needs AC1 |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("api-evidence-order S2: needs API evidence for AC1 but does not depend on S1", out)
+        self.assertIn("later wave", out)
+
+    def test_a_dependency_through_another_slice_counts(self):
+        code, out = self.api_split(["| S1 | medium | src/c/** | - | t | produces AC1 |", "| S2 | low | src/a/** | S1 | t | - |",
+                                    "| S3 | medium | src/b/** | S2 | t | needs AC1 |"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("wave 2: S3(medium)", out)
+
+    def test_the_acs_must_match_and_a_producer_must_exist(self):
+        code, out = self.api_split(["| S1 | medium | src/c/** | - | t | produces AC2 |", "| S2 | medium | src/b/** | S1 | t | needs AC1, AC2 |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("api-evidence-order S2: needs API evidence for AC1 but no slice 'produces' it", out)
+        self.assertNotIn("for AC2", out)
+        code, out = self.api_split(["| S1 | medium | src/b/** | - | t | needs |"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("api-evidence-order S1: needs API evidence for its API but no slice 'produces' it", out)
+
+    def test_needs_without_acs_and_produces_without_acs_cover_everything(self):
+        code, out = self.api_split(["| S1 | medium | src/c/** | - | t | produces |", "| S2 | medium | src/b/** | S1 | t | needs AC4 |",
+                                    "| S3 | medium | src/a/** | S1 | t | needs |"])
+        self.assertEqual(code, 0, out)
+
+    def test_a_bad_api_cell_is_a_bad_split_and_the_column_is_optional(self):
+        for cell in ("maybe AC1", "needs 1", "produces AC1; AC2", "needs AC1 AC2"):
+            with self.subTest(cell=cell):
+                code, out = self.api_split([f"| S1 | medium | src/c/** | - | t | {cell} |"])
+                self.assertEqual(code, 1, out)
+                self.assertIn("bad-split slice S1: api cell", out)
+        slices = sc.parse_split(HEAD + "| S1 | low | src/a/** | - | t |\n")
+        self.assertEqual(slices[0]["api"], None)
+        slices = sc.parse_split(API_HEAD + "| S1 | low | src/a/** | - | t | Needs `AC2`, AC1 |\n")
+        self.assertEqual(slices[0]["api"], {"kind": "needs", "acs": [1, 2]})
+
+    def test_the_split_template_is_a_valid_api_first_split(self):
+        text = (ROOT / "templates/split.md").read_text(encoding="utf-8")
+        code, out = self.api_split([ln for ln in text.splitlines() if ln.startswith("| S")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("wave 1: S3(medium)", out)
 
 
 if __name__ == "__main__":

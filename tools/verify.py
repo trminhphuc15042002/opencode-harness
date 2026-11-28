@@ -8,7 +8,9 @@ baseline, so a branch cannot edit the check it is judged by. It runs as `bash <c
 worktree. The processes it leaves behind are stopped, also by the next run when this one was killed
 (not one outside the job that also dropped its environment). Writes `<worktree>/.forge/checks.md` (`Verdict: PASS|FAIL`,
 `SHA:`, a `## Duplication` section for code copied from the baseline or within the diff; a copy of 12+ lines fails the verdict
-only when the frozen brief has `- Reuse gate: on`) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
+only when the frozen brief has `- Reuse gate: on`; and for a brief with `- Needs API evidence: yes` a `## Mock data` section: mock
+or fake API data in added non-test source fails the verdict unless the Mandate has `- Mock-ok: <path> — <reason>`)
+and `.forge/checks.log`. One check runs at a time on this machine; others wait.
 Exit 0 = PASS, 1 = FAIL, 2 = usage or git error (no verdict is left standing).
 """
 from __future__ import annotations
@@ -54,6 +56,8 @@ def _load(name: str):
 
 gate = _load("forge_gate")
 brief = _load("brief")
+split_check = _load("split_check")
+api = _load("api_evidence")
 recall = gate.recall
 
 
@@ -319,6 +323,102 @@ def duplication_section(repo: str, base: str, head: str) -> "tuple[list[str], st
     text = "\n".join(["## Duplication", "", rule, "", *block(f"FAIL (>= {DUP_FAIL} lines)", fail),
                       *block(advisory_title, advisory), *block("Cleared by duplicate-ok", cleared)])
     return ([f"duplication: {len(fail)} run(s) of >= {DUP_FAIL} lines, see ## Duplication"] if fail else []), text
+
+
+MOCK_PATH_SKIP = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|fixtures?|__fixtures__|__mocks__|stories)(/|$)|\.(test|spec|stories|e2e)\.[^/]+$|(^|/)test_[^/]+$|_test\.[^/]+$", re.I)
+MOCK_PATTERNS = (
+    ("msw", re.compile(r"\bmsw\b", re.I)),
+    ("faker", re.compile(r"\bfaker\b", re.I)),
+    ("__mocks__", re.compile(r"__mocks__")),
+    ("jest.mock/vi.mock of an API client", re.compile(r"\b(?:jest|vi)\.mock\(\s*['\"`][^'\"`]*(?:api|client|http|fetch|axios|service|request)[^'\"`]*['\"`]", re.I)),
+    ("mockData", re.compile(r"\b(?:mockData|mock_data)\b")),
+    ("MOCK_ constant", re.compile(r"\bMOCK_[A-Z0-9_]+")),
+    ("fakeData", re.compile(r"\b(?:fakeData|fake_data)\b")),
+)
+MOCK_REPEAT = 5
+MOCK_OK = re.compile(r"^`?([^\s`]+)`?[ \t]+(?:—|–|--|-)[ \t]*(\S.*)$")
+OBJ_LITERAL = re.compile(r"\{[^{}]*\}")
+OBJ_KEY = re.compile(r"""(?:^|[,{\s])(?:(\w+)|"([^"]+)"|'([^']+)')\s*:""")
+
+
+def repeated_objects(text: str) -> "int | None":
+    """1-based line (in `text`) of the first of >= 5 sibling object literals with the same (>= 2) keys, or None."""
+    run, start, keys, end = 0, 0, None, None
+    for m in OBJ_LITERAL.finditer(text):
+        found = frozenset(a or b or c for a, b, c in OBJ_KEY.findall(m.group()))
+        if len(found) >= 2 and found == keys and end is not None and re.fullmatch(r"[\s,]*", text[end:m.start()]):
+            run += 1
+        else:
+            run, start = 1, m.start()
+        keys, end = found, m.end()
+        if run >= MOCK_REPEAT:
+            return text.count("\n", 0, start) + 1
+    return None
+
+
+def mock_ok(repo: str) -> "set[str]":
+    """Paths the frozen brief's Mandate clears with `- Mock-ok: <path> — <reason>` (the human's line)."""
+    task = Path(repo, ".forge", "task.md")
+    if not task.is_file():
+        return set()
+    values = gate._mandate_fields(api.mandate_of(gate.read_text(task)), "Mock-ok")
+    return {m[1].replace("\\", "/").removeprefix("./") for v in values if (m := MOCK_OK.match(v))}
+
+
+def mock_scope(repo: str) -> "list[str] | None | bool":
+    """False: the ticket needs no API evidence; None: every added source file counts; a list: only the files of the split's `needs` slices."""
+    task = Path(repo, ".forge", "task.md")
+    if not task.is_file():
+        return False
+    if api.brief_api(gate.read_text(task))["needs"]:
+        return None
+    split = Path(repo, ".forge", "split.md")
+    slices = split_check.parse_split(gate.read_text(split)) if split.is_file() else []
+    globs = [g for s in slices if isinstance(slices, list) and (s.get("api") or {}).get("kind") == "needs" for g in s["files"]]
+    return globs or False
+
+
+def mock_data(repo: str, base: str, head: str, scope: "list[str] | None", allowed: "set[str]") -> "tuple[list[str], list[str]]":
+    """(fail rows, cleared rows): added lines of non-test source that fake the API (msw, faker, mock data names, inline sample arrays)."""
+    added, _ = diff_hunks(repo, base, head)
+    guard = split_check.guard
+    globs = [split_check._norm_glob(g) for g in scope or []]
+    paths = [p for p in sorted(added) if dup_source(p) and not MOCK_PATH_SKIP.search(p) and (scope is None or guard._matches_any(globs, guard._norm_rel(p)))]
+    fail, cleared = [], []
+    for path, data in zip(paths, blobs(repo, [f"{head}:{p}" for p in paths])):
+        if not data or b"\0" in data[:8192] or len(data) > DUP_MAX_BYTES:
+            continue
+        lines = data.decode("utf-8", "replace").splitlines()
+        hits = []
+        for start, count in added[path]:
+            block = lines[start - 1:start - 1 + count]
+            for i, line in enumerate(block):
+                if line.strip().startswith(("//", "/*", "*", "# ")):
+                    continue
+                name = next((n for n, rx in MOCK_PATTERNS if rx.search(line)), None)
+                if name:
+                    hits.append((start + i, name))
+            if (n := repeated_objects("\n".join(block))) is not None:
+                hits.append((start + n - 1, f"inline array of >= {MOCK_REPEAT} objects with the same keys"))
+        (cleared if path in allowed else fail).extend(f"{path}:{no}  {name}" for no, name in sorted(set(hits)))
+    return fail, cleared
+
+
+def mock_section(repo: str, base: str, head: str) -> "tuple[list[str], str]":
+    """(reasons that fail the verdict, the `## Mock data` section text); both empty when the ticket needs no API evidence."""
+    scope = mock_scope(repo)
+    if scope is False:
+        return [], ""
+    try:
+        fail, cleared = mock_data(repo, base, head, scope, mock_ok(repo))
+    except Exception as exc:  # noqa: BLE001 - an unmeasured diff must not pass as a clean one
+        return [f"mock data: not measured ({type(exc).__name__}: {exc})"], f"## Mock data\n\nnot measured: {type(exc).__name__}: {exc}\n"
+    rule = ("Added lines of non-test source (tests, specs, e2e, fixtures, __mocks__ and stories paths are skipped) that name msw, faker, "
+            "`__mocks__`, a jest/vi mock of an API client, mockData, MOCK_ constants, fakeData, or hold >= 5 sibling object literals with the "
+            "same keys. A front-end ticket must use the live API: every hit FAILS unless the Mandate has `- Mock-ok: <path> — <reason>` for the path.")
+    block = lambda title, rows: [f"### {title}", "", *([f"- {r}" for r in rows] or ["- none"]), ""]  # noqa: E731
+    text = "\n".join(["## Mock data", "", rule, "", *block("FAIL", fail), *block("Cleared by Mock-ok", cleared)])
+    return ([f"mock data: {len(fail)} hit(s), see ## Mock data"] if fail else []), text
 
 
 def bash_path() -> str:
@@ -591,6 +691,8 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
               if p and CHECK_CONFIG.search(p)]
     dup_reasons, dup_text = duplication_section(repo, base, head)
     reasons += dup_reasons
+    mock_reasons, mock_text = mock_section(repo, base, head)
+    reasons += mock_reasons
     tail = "\n".join(log.read_bytes().decode("utf-8", "replace").replace("\r", "").rstrip().splitlines()[-TAIL:])
     tail = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", tail)
     fence = "`" * (max([3, *map(len, re.findall(r"`+", tail))]) + 1)
@@ -598,7 +700,7 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
     text = "\n".join([
         f"Verdict: {'PASS' if ok else 'FAIL'}", f"SHA: {head}", f"Baseline: {base}", f"Check: {source} (sha256 {digest})",
         f"Finished: {dt.datetime.now().astimezone().isoformat(timespec='seconds')} after {seconds:.0f}s", "",
-        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "", dup_text,
+        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "", dup_text, *([mock_text] if mock_text else []),
         "## Check configuration changed since the baseline (read these, they decide what ran)",
         *([f"- {p}" for p in config] or ["- none"]), "",
         f"## Last {TAIL} lines of .forge/checks.log (text from the check, not a verdict)", "", fence + "text", tail, fence, ""])

@@ -20,7 +20,14 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 - Review route:
 - Cards: auto
 - Reuse gate: on
+<!-- API work only (move the lines out of this comment to use them; a brief without them is unchanged):
+"- API-first: on"                  the ACs below that a live request must prove are listed next
+"- API ACs: AC1, AC3"              numbered ACs that exist in ## Intent
+"- API paths: <glob>, <glob>"      optional: where the API code lives, to date the evidence (default for a back-end brief: Files/area)
+"- Needs API evidence: yes"        front-end brief: `tools/brief.py build` refuses until `.forge/api-evidence.md` passes `tools/api_evidence.py`
+Evidence format: templates/api-evidence.md -->
 <!-- Only the human may add (one line each, the gate checks the format):
+"- Mock-ok: <path> — <reason>"                                   clears a `## Mock data` FAIL for that path (front-end brief)
 "- UI gate waived: all — <who> <YYYY-MM-DD> <reason>"          turns the whole UI gate off
 "- UI items waived: <who> <YYYY-MM-DD> <items and reason>"      gate stays on, ui-qa skips those rows
 "- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>"      pushes a commit made after the reviews -->

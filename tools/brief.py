@@ -9,6 +9,8 @@ Usage: python E:/config_harmess/tools/brief.py lint  --repo <ticket worktree>
 `build` runs lint first, then writes the preamble, the ticket sections verbatim, the notes file verbatim and the
 matching cards (`skills/worker-dispatch/cards/`) to a `brief*.md` under `<worktree>/.forge/` and prints its path.
 Same input, same bytes. Cards: from the Mandate's `- Cards:` line (default `auto`) plus `--cards`.
+With `- API-first: on` a front-end brief (`- Needs API evidence: yes`, or a split slice marked `needs`) is refused until
+`tools/api_evidence.py` passes; workers get the `real-data` card (front end) or the `api-evidence` card (back end).
 `--slice` narrows Files/area to one slice of `.forge/split.md` and needs the slice's own `--worktree` (the frozen
 files stay in the ticket worktree). A brief frozen before `- Gate: v2` existed still builds, with its findings
 printed as warnings. `--notes` is a file under `.forge/`. Exit 2 is a usage or git error.
@@ -44,10 +46,19 @@ def _load(name: str):
 
 gate = _load("forge_gate")
 split_check = _load("split_check")
+api = _load("api_evidence")
 
 
 class BriefError(Exception):
     pass
+
+
+class BriefRefused(BriefError):
+    """A brief that must not be built yet: `findings` are (rule, message) pairs to print."""
+
+    def __init__(self, findings: "list[tuple[str, str]]") -> None:
+        super().__init__("refused")
+        self.findings = findings
 
 
 def no_comments(text: str) -> str:
@@ -109,6 +120,7 @@ def lint(text: str) -> "list[tuple[str, str]]":
     if "Mandate" in secs:
         found += _lint_mandate(text, secs["Mandate"])
         found += _lint_reuse(secs)
+        found += api.lint(text, numbers)
     return found
 
 
@@ -181,7 +193,22 @@ def has_form(task_text: str) -> bool:
     return gate.parse_task(task_text).get("ui_declared", False) and bool(FORM.search(unicodedata.normalize("NFC", text)))
 
 
-def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
+def api_mode(task_text: str, row: "dict | None" = None) -> "str | None":
+    """'fe' (needs the evidence), 'be' (writes it) or None. A slice's `api` cell in the split wins over the Mandate."""
+    info = api.brief_api(task_text)
+    mark = row.get("api") if row else None
+    if not info["first"]:
+        if info["needs"] or mark:
+            raise BriefError("API evidence is asked for (Mandate or split) but the Mandate has no exactly-one '- API-first: on' line")
+        return None
+    if mark:
+        return "fe" if mark["kind"] == "needs" else "be"
+    if row:
+        return "fe" if info["needs"] else None
+    return "fe" if info["needs"] else "be"
+
+
+def card_names(task_text: str, role: str, extra: "list[str]", mode: "str | None" = None) -> "list[str]":
     secs = sections(no_comments(task_text))
     mandate = secs.get("Mandate", "")
     task = gate.parse_task(task_text)
@@ -201,6 +228,7 @@ def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
             names.append("contract")
     if reuse_gate(mandate) is not None:  # a mis-spelt gate line gets the card too: lint refuses it, the card never hurts
         names.append("reuse")
+    names += {"fe": ["real-data"], "be": ["api-evidence"]}.get(mode or "", [])
     names += [c for c in wanted if c != "auto"] + [c.lower() for c in extra]
     return list(dict.fromkeys(names))
 
@@ -215,7 +243,7 @@ def read_card(name: str) -> str:
     return raw.strip("\n")
 
 
-def apply_slice(body: str, repo: str, slice_id: str) -> "tuple[str, str]":
+def apply_slice(body: str, repo: str, slice_id: str) -> "tuple[str, str, dict]":
     path = Path(repo, ".forge", "split.md")
     if not path.is_file():
         raise BriefError(f"--slice {slice_id}: no .forge/split.md")
@@ -232,7 +260,16 @@ def apply_slice(body: str, repo: str, slice_id: str) -> "tuple[str, str]":
         raise BriefError("Mandate has no Files/area line")
     note = (f"## Slice\nThis brief is slice {slice_id} only. Its Files/area above replaces the ticket's. Out of scope: the other "
             f"slices' files ({', '.join(others) or 'none'}). Slice verify: {mine[0]['verify']}. Dev server port: {port}.")
-    return new, note
+    return new, note, mine[0]
+
+
+def api_gate(repo: str, text: str, row: "dict | None") -> "list[tuple[str, str]]":
+    """Why the front-end brief cannot be built yet; empty when `.forge/api-evidence.md` passes `tools/api_evidence.py`."""
+    path = Path(repo, api.EVIDENCE)
+    if not path.is_file():
+        return [("no-evidence", f"{path.as_posix()} not found: the back-end slice writes it first (templates/api-evidence.md)")]
+    mark = row.get("api") if row else None
+    return api.check(repo, gate.read_text(path), text, (mark or {}).get("acs") or None, needs=True)[0]
 
 
 def git(repo: str, *args: str) -> str:
@@ -248,9 +285,14 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
     text = gate.read_text(Path(repo, ".forge", "task.md"))
     base = git(repo, "rev-parse", "--verify", "--quiet", baseline + "^{commit}")
     body = text.strip("\n")
-    slice_note = ""
+    slice_note, row = "", None
     if slice_id:
-        body, slice_note = apply_slice(body, repo, slice_id)
+        body, slice_note, row = apply_slice(body, repo, slice_id)
+    mode = api_mode(text, row)
+    if mode == "fe":
+        findings = api_gate(repo, text, row)
+        if findings:
+            raise BriefRefused(findings)
     title = body.split("\n", 1)[0].lstrip("# ").strip()
     preamble = (ROOT / "templates" / "worker-preamble.md").read_text(encoding="utf-8").strip("\n")
     preamble = preamble.replace("<absolute worktree path>", worktree).replace("<worktree>", worktree)
@@ -260,13 +302,17 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
         parts[-1] += f"\n- Verdict file: {repo}/.forge/arbiter.md"
     if role == "ui-qa":
         parts[-1] += f"\n- Verdict file: {repo}/.forge/ui-qa.md"
+    if mode == "fe":
+        parts[-1] += f"\n- API evidence: {repo}/.forge/api-evidence.md (passed tools/api_evidence.py; read it, never edit it)"
+    elif mode == "be" and role in WORKERS:
+        parts[-1] += f"\n- API evidence (write): {worktree}/.forge/api-evidence.md"
     parts.append(re.sub(r"^## Verify command.*?(?=^## |\Z)", lambda m: m.group().replace("<baseline>", base).replace("<worktree>", worktree),
                         body, flags=re.S | re.M))
     if slice_note:
         parts.append(slice_note)
     if notes:
         parts.append("## Notes for this run\n" + gate.read_text(notes).strip("\n"))
-    names = card_names(text, role, list(cards))
+    names = card_names(text, role, list(cards), mode if role in WORKERS else None)
     if names:
         parts.append("# Cards\nRules for this kind of work; they replace loading the matching skill." if role in WORKERS else
                      "# Cards\nFaults this kind of work has had before. Look for each one; do not report what you did not check.")
@@ -332,6 +378,11 @@ def main(argv: "list[str] | None" = None) -> int:
             raise BriefError(f"{ns.notes}: notes must be an existing file directly under .forge/")
         text = build(repo, ns.role, ns.baseline, ns.slice, notes, gate._split_list(ns.cards), worktree)
         out.write_text(text, encoding="utf-8", newline="\n")
+    except BriefRefused as exc:
+        for rule, message in exc.findings:
+            print(f"{rule} {message}")
+        print("brief: not built: a front-end brief needs `python E:/config_harmess/tools/api_evidence.py --repo <ticket worktree>` to print API_EVIDENCE_PASS", file=sys.stderr)
+        return 1
     except (BriefError, OSError) as exc:
         print(f"brief: {exc}", file=sys.stderr)
         return 2
