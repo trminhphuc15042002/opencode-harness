@@ -7,12 +7,14 @@ The check is `checks/<project>.sh` of this harness when it exists, else `scripts
 baseline, so a branch cannot edit the check it is judged by. It runs as `bash <check> <baseline sha>` in the
 worktree. The processes it leaves behind are stopped, also by the next run when this one was killed
 (not one outside the job that also dropped its environment). Writes `<worktree>/.forge/checks.md` (`Verdict: PASS|FAIL`,
-`SHA:`) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
+`SHA:`, a `## Duplication` section for code copied from the baseline or within the diff; a copy of 12+ lines fails the verdict
+only when the frozen brief has `- Reuse gate: on`) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
 Exit 0 = PASS, 1 = FAIL, 2 = usage or git error (no verdict is left standing).
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import contextlib
 import ctypes
 import datetime as dt
@@ -51,6 +53,7 @@ def _load(name: str):
 
 
 gate = _load("forge_gate")
+brief = _load("brief")
 recall = gate.recall
 
 
@@ -63,6 +66,259 @@ def git(repo: str, *args: str) -> bytes:
     if res.returncode != 0:
         raise VerifyError(f"git {args[0]} failed: {res.stderr.decode('utf-8', 'replace').strip()}")
     return res.stdout
+
+
+DUP_EXT = {"py", "js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "rb", "php", "sh", "ps1", "sql", "css", "scss"}
+DUP_SKIP_DIRS = {"node_modules", "vendor", "vendors", "third_party", "dist", "build", "out", ".next", ".nuxt", "coverage", "__pycache__",
+                 ".venv", "venv", "bin", "obj", "generated", "__generated__", ".git", "target"}
+DUP_SKIP_NAME = re.compile(r"(\.min\.|\.generated\.|\.gen\.|\.g\.cs$|\.designer\.cs$|_pb2(_grpc)?\.py$|\.d\.ts$|\.snap$|-lock\.|\.lock$)", re.I)
+DUP_WINDOW, DUP_FAIL, DUP_MIN_CHARS, DUP_MAX_BYTES, DUP_PAIR_CAP = 8, 12, 10, 1_000_000, 40
+DUP_LINE_COMMENT = {"py": ("#",), "rb": ("#",), "sh": ("#",), "ps1": ("#",), "php": ("//",), "sql": ("--",), "css": (),
+                    **{e: ("//",) for e in ("js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "scss")}}
+DUP_BLOCK = {**{e: ("/*", "*/") for e in ("js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "php", "sql", "css", "scss")}, "ps1": ("<#", "#>")}
+DUP_IMPORT = re.compile(r"^(import\b|from\s+\S+\s+import\b|using\s+[\w.= ]+;$|package\b|#include\b|use\s+[\w\\]+;$|require(_once)?\b|include(_once)?\b|"
+                        r"(const|let|var)\s+\S+\s*=\s*require\()")
+DUP_OK = re.compile(r"^[-*\s]*duplicate-ok:[ \t]*`?([^\s`]+)`?[ \t]+(?:—|–|--|-)[ \t]*(\S.*)$", re.M)
+
+
+def dup_source(path: str) -> bool:
+    parts = path.split("/")
+    ext = parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
+    return ext in DUP_EXT and not (set(parts[:-1]) & DUP_SKIP_DIRS) and not DUP_SKIP_NAME.search(parts[-1])
+
+
+def strip_comments(line: str, marks: "tuple[str, ...]", block: "tuple[str, str] | None", inside: bool,
+                   spaced: bool = False) -> "tuple[str, bool]":
+    """The code of one line without trailing and inline comments, and whether a block comment is still open.
+
+    Markers inside '...', "..." or `...` do not count. With `spaced` (shell) a `#` is a comment only at the start or
+    after whitespace, because `$#` and `${#x}` are not comments; elsewhere a `#` outside quotes always is.
+    """
+    out, i, quote = [], 0, None
+    while i < len(line):
+        if inside:
+            end = line.find(block[1], i)
+            if end < 0:
+                return "".join(out), True
+            i, inside = end + len(block[1]), False
+            out.append(" ")
+            continue
+        c = line[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < len(line):
+                out.append(line[i + 1])
+                i += 2
+                continue
+            quote = None if c == quote else quote
+        elif c in "\"'`":
+            quote = c
+            out.append(c)
+        elif block and line.startswith(block[0], i):
+            inside, i = True, i + len(block[0])
+            continue
+        elif any(line.startswith(m, i) and (not spaced or m != "#" or i == 0 or line[i - 1].isspace()) for m in marks):
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out), inside
+
+
+def dup_lines(data: bytes, path: str) -> "list[tuple[int, str]]":
+    """(line number, comparison key) of the lines that count.
+
+    The key is the line without comments and without any whitespace. No blank, comment, import or short line counts;
+    short is under 10 characters once whitespace is gone (about 12 with single spaces).
+    """
+    if b"\0" in data[:8192] or len(data) > DUP_MAX_BYTES:
+        return []
+    ext = path.rsplit(".", 1)[-1].lower()
+    marks, block = DUP_LINE_COMMENT.get(ext, ()), DUP_BLOCK.get(ext)
+    out, inside = [], False
+    for no, raw in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+        code, inside = strip_comments(raw, marks, block, inside, spaced=ext == "sh")
+        line = re.sub(r"\s+", " ", code).strip()
+        key = line.replace(" ", "")
+        if len(key) >= DUP_MIN_CHARS and not DUP_IMPORT.match(line):
+            out.append((no, key))
+    return out
+
+
+def blobs(repo: str, specs: "list[str]") -> "list[bytes | None]":
+    """Contents of `<rev>:<path>` objects, None where one is missing."""
+    out: "list[bytes | None]" = []
+    for start in range(0, len(specs), 400):
+        chunk = specs[start:start + 400]
+        res = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input="".join(s + "\n" for s in chunk).encode("utf-8"), capture_output=True)
+        if res.returncode != 0:
+            raise VerifyError(f"git cat-file failed: {res.stderr.decode('utf-8', 'replace').strip()}")
+        data, pos = res.stdout, 0
+        for _ in chunk:
+            end = data.index(b"\n", pos)
+            head = data[pos:end].split(b" ")
+            pos = end + 1
+            if head[-1] == b"missing":
+                out.append(None)
+                continue
+            size = int(head[-1])
+            out.append(data[pos:pos + size])
+            pos += size + 1
+    return out
+
+
+def diff_hunks(repo: str, base: str, head: str) -> "tuple[dict[str, list[tuple[int, int]]], dict[str, set[int]]]":
+    """New-side line ranges added per path, and old-side line numbers removed per path (`git diff -U0`)."""
+    raw = git(repo, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-color", base, head).decode("utf-8", "replace").split("\n")
+    added: "dict[str, list[tuple[int, int]]]" = collections.defaultdict(list)
+    removed: "dict[str, set[int]]" = collections.defaultdict(set)
+    old = new = None
+    header, i = False, 0
+
+    def name(text: str, prefix: str) -> "str | None":
+        text = text.split("\t")[0]
+        if text.startswith('"') and text.endswith('"'):
+            text = text[1:-1].encode("latin-1", "replace").decode("unicode_escape", "replace")
+        return None if text == "/dev/null" else text[len(prefix):] if text.startswith(prefix) else text
+
+    while i < len(raw):
+        line = raw[i]
+        i += 1
+        if line.startswith("diff --git "):
+            header, old, new = True, None, None
+        elif header and line.startswith("--- "):
+            old = name(line[4:], "a/")
+        elif header and line.startswith("+++ "):
+            new = name(line[4:], "b/")
+        elif line.startswith("@@ "):
+            header = False
+            m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+            if not m:
+                continue
+            a, c = int(m[1]), int(m[3])
+            b, d = (1 if m[2] is None else int(m[2])), (1 if m[4] is None else int(m[4]))
+            if old and b:
+                removed[old].update(range(a, a + b))
+            if new and d:
+                added[new].append((c, d))
+            i += b + d
+            while i < len(raw) and raw[i].startswith("\\"):
+                i += 1
+    return dict(added), dict(removed)
+
+
+def duplication(repo: str, base: str, head: str, allowed: "set[str]", enforce: bool) -> "tuple[list[str], list[str], list[str]]":
+    """(fail rows, advisory rows, allowed rows): runs of >= 8 normalised added lines found at the base or in another added hunk.
+
+    Without `enforce` (the brief has no `- Reuse gate: on`) every run is advisory.
+    """
+    added, removed = diff_hunks(repo, base, head)
+    paths = [p for p in sorted(added) if dup_source(p)]
+    seqs: "list[tuple[str, list[tuple[int, str]]]]" = []
+    for path, data in zip(paths, blobs(repo, [f"{head}:{p}" for p in paths])):
+        kept = dict(dup_lines(data or b"", path))
+        for start, count in added[path]:
+            seq = [(n, kept[n]) for n in range(start, start + count) if n in kept]
+            if len(seq) >= DUP_WINDOW:
+                seqs.append((path, seq))
+    if not seqs:
+        return [], [], []
+    W = DUP_WINDOW
+    def key(items, i):  # None for a window that is one or two lines repeated: a pattern, not a copy
+        texts = tuple(t for _, t in items[i:i + W])
+        return hash(texts) if len(set(texts)) >= 3 else None
+    index: "dict[int, list[tuple[int, int]]]" = collections.defaultdict(list)
+    for sid, (_, seq) in enumerate(seqs):
+        for i in range(len(seq) - W + 1):
+            if (k := key(seq, i)) is not None:
+                index[k].append((sid, i))
+    others: "list[tuple[str, list[tuple[int, str]]]]" = list(seqs)  # 0..len(seqs)-1: added hunks, then the baseline's segments
+    diagonals: "dict[tuple[int, int, int], list[int]]" = collections.defaultdict(list)
+    for hits in index.values():  # another added hunk, or a later part of the same one
+        hits = hits[:DUP_PAIR_CAP]
+        for x, (sid, i) in enumerate(hits):
+            for oid, j in hits[:x]:
+                if not (oid == sid and i < j + W):
+                    diagonals[(sid, oid, j - i)].append(i)
+    listing = [p for p in git(repo, "ls-tree", "-r", "-z", "--name-only", base).decode("utf-8", "replace").split("\0") if p and dup_source(p)]
+    for path, data in zip(listing, blobs(repo, [f"{base}:{p}" for p in listing])):
+        gone, segments, segment = removed.get(path, set()), [], []
+        for no, text in dup_lines(data or b"", path):
+            if no in gone:  # a line this diff deletes is moved code, not an existing copy
+                segments.append(segment)
+                segment = []
+            else:
+                segment.append((no, text))
+        segments.append(segment)
+        for items in segments:
+            ref = None
+            for j in range(len(items) - W + 1):
+                for sid, i in index.get(key(items, j), [])[:DUP_PAIR_CAP]:
+                    if ref is None:
+                        ref = len(others)
+                        others.append((path, items))
+                    diagonals[(sid, ref, j - i)].append(i)
+    runs = []
+    for (sid, ref, shift), starts in diagonals.items():
+        starts.sort()
+        mine, (other_path, theirs) = seqs[sid][1], others[ref]
+        first = last = starts[0]
+        for i in [*starts[1:], None]:
+            if i is not None and i == last + 1:
+                last = i
+                continue
+            n = last - first + W
+            if ref == sid:
+                n = min(n, -shift)
+            if n >= W:
+                runs.append((n, seqs[sid][0], mine[first][0], mine[last + W - 1][0], other_path, theirs[first + shift][0],
+                             theirs[last + shift + W - 1][0]))
+            first = last = i if i is not None else last
+    runs.sort(key=lambda r: (-r[0], r[1], r[2]))
+    kept: "list[tuple]" = []
+    for run in runs:
+        if not any(k[1] == run[1] and k[2] <= run[2] and run[3] <= k[3] for k in kept):
+            kept.append(run)
+    fail, advisory, cleared = [], [], []
+    for n, path, a, b, other, c, d in sorted(kept, key=lambda r: (r[1], r[2])):
+        row = f"{path}:{a}-{b}  == {other}:{c}-{d}  ({n} lines)"
+        if n < DUP_FAIL or not enforce:
+            advisory.append(row)
+        elif path in allowed:
+            cleared.append(row)
+        else:
+            fail.append(row)
+    return fail, advisory, cleared
+
+
+def brief_reuse(repo: str) -> "tuple[bool, set[str]]":
+    """(does the frozen brief carry the Reuse gate, the paths its `## Reuse` clears with `duplicate-ok: <path> — <reason>`)."""
+    task = Path(repo, ".forge", "task.md")
+    if not task.is_file():
+        return False, set()
+    secs = brief.sections(gate.visible(gate.read_text(task)))
+    section = secs.get("Reuse", "")  # "## Reuse (hint)" is this section, "## Reuse candidates" is another one
+    allowed = {m[1].replace("\\", "/").removeprefix("./") for m in DUP_OK.finditer(section)}
+    return brief.reuse_gate(secs.get("Mandate", "")) is not None, allowed
+
+
+def duplication_section(repo: str, base: str, head: str) -> "tuple[list[str], str]":
+    """(reasons that fail the verdict, the `## Duplication` section text)."""
+    try:
+        enforce, allowed = brief_reuse(repo)
+        fail, advisory, cleared = duplication(repo, base, head, allowed, enforce)
+    except Exception as exc:  # noqa: BLE001 - an unmeasured diff must not pass as a clean one
+        return [f"duplication: not measured ({type(exc).__name__}: {exc})"], f"## Duplication\n\nnot measured: {type(exc).__name__}: {exc}\n"
+    rule = (f"Runs of >= {DUP_WINDOW} added lines (comments, whitespace, blank, import and tiny lines left out) that also stand "
+            f"elsewhere at the baseline or in another added hunk. " + (
+                f"{DUP_WINDOW}-{DUP_FAIL - 1} lines are advisory; >= {DUP_FAIL} lines FAIL unless the brief's `## Reuse` has "
+                "`duplicate-ok: <path> — <reason>` for the path." if enforce else
+                "The brief has no `- Reuse gate: on`, so every run is advisory and the verdict is unaffected."))
+    block = lambda title, rows: [f"### {title}", "", *([f"- {r}" for r in rows] or ["- none"]), ""]  # noqa: E731
+    advisory_title = f"Advisory ({DUP_WINDOW}-{DUP_FAIL - 1} lines)" if enforce else f"Advisory (all runs, from {DUP_WINDOW} lines)"
+    text = "\n".join(["## Duplication", "", rule, "", *block(f"FAIL (>= {DUP_FAIL} lines)", fail),
+                      *block(advisory_title, advisory), *block("Cleared by duplicate-ok", cleared)])
+    return ([f"duplication: {len(fail)} run(s) of >= {DUP_FAIL} lines, see ## Duplication"] if fail else []), text
 
 
 def bash_path() -> str:
@@ -333,6 +589,8 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
         reasons += [f"changed while the check ran: {row}" for row in dirty(repo)]
     config = [p for p in git(repo, "diff", "--name-only", "--no-renames", "-z", "--no-ext-diff", base, head).decode("utf-8", "replace").split("\0")
               if p and CHECK_CONFIG.search(p)]
+    dup_reasons, dup_text = duplication_section(repo, base, head)
+    reasons += dup_reasons
     tail = "\n".join(log.read_bytes().decode("utf-8", "replace").replace("\r", "").rstrip().splitlines()[-TAIL:])
     tail = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", tail)
     fence = "`" * (max([3, *map(len, re.findall(r"`+", tail))]) + 1)
@@ -340,7 +598,7 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
     text = "\n".join([
         f"Verdict: {'PASS' if ok else 'FAIL'}", f"SHA: {head}", f"Baseline: {base}", f"Check: {source} (sha256 {digest})",
         f"Finished: {dt.datetime.now().astimezone().isoformat(timespec='seconds')} after {seconds:.0f}s", "",
-        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "",
+        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "", dup_text,
         "## Check configuration changed since the baseline (read these, they decide what ran)",
         *([f"- {p}" for p in config] or ["- none"]), "",
         f"## Last {TAIL} lines of .forge/checks.log (text from the check, not a verdict)", "", fence + "text", tail, fence, ""])

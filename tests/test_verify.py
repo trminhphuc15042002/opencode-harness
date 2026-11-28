@@ -346,6 +346,289 @@ class VerifyTests(unittest.TestCase):
     def test_bash_is_the_git_one(self):
         self.assertNotIn("system32", verify.bash_path().lower())
 
+    def code(self, count, tag="x", indent=""):
+        return "".join(f"{indent}result_{tag}_{k} = compute_value({k}, '{tag}')\n" for k in range(count))
+
+    def gated(self, reuse="n/a — no new code\n", gate_line="- Reuse gate: on\n"):
+        """Freeze a brief in the worktree whose Mandate has the Reuse gate and whose `## Reuse` section is `reuse`."""
+        self.write(".forge/task.md", f"# T\n\n## Mandate\n- Gate: v2\n{gate_line}\n## Reuse\n{reuse}\n## Goal\nx\n")
+
+    def duplication(self, text):
+        """The rows of each list in the `## Duplication` section: {'FAIL': [...], 'Advisory': [...], 'Cleared': [...]}."""
+        section = text.split("\n## Duplication\n")[1].split("\n## Check configuration")[0]
+        rows = {}
+        for title, body in re.findall(r"### (\w+)[^\n]*\n(.*?)(?=### |\Z)", section, re.S):
+            rows[title] = re.findall(r"^- (.+)$", body, re.M)
+        return {k: [r for r in v if r != "none"] for k, v in rows.items()}
+
+    def add_duplicate(self, count, original="src/lib.py", copy="src/new.py", tag="x"):
+        self.write(original, "def keep():\n    return 1\n\n" + self.code(count, tag))
+        self.base = self.commit()
+        self.write(copy, "def other():\n    return 2\n\n" + self.code(count, tag))
+        self.commit()
+
+    def test_a_clean_diff_has_an_empty_duplication_section(self):
+        self.check("true\n")
+        self.write("src/lib.py", self.code(30, "lib"))
+        self.base = self.commit()
+        self.write("src/new.py", self.code(30, "new"))
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.duplication(text), {"FAIL": [], "Advisory": [], "Cleared": []})
+        self.assertLess(text.index("## Reasons"), text.index("## Duplication"))
+        self.assertLess(text.index("## Duplication"), text.index("## Check configuration"))
+
+    def test_an_8_line_copy_is_advisory_and_does_not_change_the_verdict(self):
+        self.check("true\n")
+        self.gated()
+        for count in (8, 11):
+            with self.subTest(count=count):
+                self.add_duplicate(count, f"src/lib{count}.py", f"src/new{count}.py", f"c{count}")
+                code, text, _ = self.run_verify()
+                self.assertEqual(code, 0)
+                rows = self.duplication(text)
+                self.assertEqual(rows["FAIL"], [])
+                self.assertEqual(rows["Advisory"], [f"src/new{count}.py:4-{3 + count}  == src/lib{count}.py:4-{3 + count}  ({count} lines)"])
+
+    def test_a_12_line_copy_from_the_baseline_fails_the_verdict(self):
+        self.check("true\n")
+        self.gated()
+        self.add_duplicate(12)
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertTrue(text.startswith("Verdict: FAIL\n"))
+        self.assertIn("- duplication: 1 run(s) of >= 12 lines", text)
+        self.assertEqual(self.duplication(text)["FAIL"], ["src/new.py:4-15  == src/lib.py:4-15  (12 lines)"])
+
+    def test_the_longest_run_is_reported_once_with_its_whole_length(self):
+        self.check("true\n")
+        self.gated()
+        self.add_duplicate(30)
+        rows = self.duplication(self.run_verify()[1])
+        self.assertEqual(rows["FAIL"], ["src/new.py:4-33  == src/lib.py:4-33  (30 lines)"])
+
+    def test_duplicate_ok_in_the_brief_clears_that_path_only_with_a_reason(self):
+        self.check("true\n")
+        self.gated()
+        self.add_duplicate(12)
+        self.write("src/other.py", self.code(12))
+        self.commit()
+        cases = (("duplicate-ok: src/new.py — vendored copy, upstream owns it\nduplicate-ok: src/other.py — same\n", 0, 2),
+                 ("duplicate-ok: src/new.py — reason\n", 1, 1),
+                 ("duplicate-ok: src/new.py\n", 1, 0),
+                 ("<!-- duplicate-ok: src/new.py — reason -->\n", 1, 0),
+                 ("```\nduplicate-ok: src/new.py — reason\n```\n", 1, 0))
+        for line, expected, cleared in cases:
+            with self.subTest(line=line):
+                self.gated("| need | candidate | decision | reason |\n" + line)
+                code, text, _ = self.run_verify()
+                rows = self.duplication(text)
+                self.assertEqual((code, len(rows["Cleared"])), (expected, cleared), text)
+                self.assertEqual(len(rows["FAIL"]), 2 - cleared)
+
+    def test_duplicate_ok_outside_the_reuse_section_does_not_count(self):
+        self.check("true\n")
+        self.gated()
+        self.add_duplicate(12)
+        self.write(".forge/task.md", "# T\n\n## Mandate\n- Reuse gate: on\n\n## Reuse\nn/a\n\n## Goal\nduplicate-ok: src/new.py — reason\n")
+        self.assertEqual(self.run_verify()[0], 1)
+
+    def test_duplicate_ok_is_read_from_the_reuse_section_and_not_from_reuse_candidates(self):
+        def allowed(*sections):
+            self.write(".forge/task.md", "# T\n\n## Mandate\n- Reuse gate: on\n\n" + "\n".join(sections) + "\n## Goal\nx\n")
+            return verify.brief_reuse(str(self.repo))[1]
+
+        ok = lambda path: f"duplicate-ok: {path} — reason\n"  # noqa: E731
+        self.assertEqual(allowed(f"## Reuse candidates\n{ok('src/a.py')}", f"## Reuse\n{ok('src/b.py')}"), {"src/b.py"})
+        self.assertEqual(allowed(f"## Reuse\n{ok('src/b.py')}", f"## Reuse candidates\n{ok('src/a.py')}"), {"src/b.py"})
+        self.assertEqual(allowed(f"## Reuse candidates\n{ok('src/a.py')}"), set())
+        self.assertEqual(allowed(f"## Reuse (from context-explorer)\n{ok('src/b.py')}"), {"src/b.py"})
+
+    def test_without_the_reuse_gate_a_long_copy_is_only_advisory(self):
+        self.check("true\n")
+        self.add_duplicate(14)
+        for name, setup in (("no brief", lambda: None), ("brief without the line", lambda: self.gated(gate_line=""))):
+            with self.subTest(case=name):
+                setup()
+                code, text, _ = self.run_verify()
+                rows = self.duplication(text)
+                self.assertEqual((code, rows["FAIL"], len(rows["Advisory"])), (0, [], 1), text)
+                self.assertIn("so every run is advisory", text)
+        self.gated()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, len(self.duplication(text)["FAIL"])), (1, 1))
+
+    def test_a_copy_inside_the_diff_across_files_is_found(self):
+        self.check("true\n")
+        self.gated()
+        self.write("src/lib.py", self.code(3, "lib"))
+        self.base = self.commit()
+        self.write("src/a.py", self.code(12))
+        self.write("src/b.ts", self.code(12))
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.duplication(text)["FAIL"], ["src/b.ts:1-12  == src/a.py:1-12  (12 lines)"])
+        self.gated("duplicate-ok: src/b.ts — generated twin\n")
+        self.assertEqual(self.run_verify()[0], 0)
+
+    def test_a_copy_inside_one_new_file_is_found_but_a_repeating_pattern_is_not(self):
+        self.check("true\n")
+        self.gated()
+        self.write("src/a.py", self.code(12) + "\n" + self.code(12))
+        self.commit()
+        self.assertEqual(self.run_verify()[0], 1)
+        self.git("reset", "-q", "--hard", self.base)
+        self.write("src/a.py", "x = [1, 2, 3, 4, 5, 6]\ny = [1, 2, 3, 4, 5, 6]\n" * 30)
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.duplication(text)["FAIL"]), (0, []))
+
+    def test_markdown_lockfiles_generated_and_vendored_paths_are_ignored(self):
+        self.check("true\n")
+        self.write("docs/guide.md", self.code(30))
+        self.write("README.md", self.code(30))
+        self.write("package-lock.json", self.code(30))
+        self.write("node_modules/dep/index.js", self.code(30))
+        self.base = self.commit()
+        self.write("docs/copy.md", self.code(30))
+        self.write("src/dist/out.js", self.code(30))
+        self.write("src/app.min.js", self.code(30))
+        self.write("vendor/x.py", self.code(30))
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.duplication(text)), (0, {"FAIL": [], "Advisory": [], "Cleared": []}))
+
+    def test_whitespace_comments_and_blank_lines_do_not_hide_a_copy(self):
+        self.check("true\n")
+        self.gated()
+        self.write("src/lib.py", self.code(14))
+        self.base = self.commit()
+        spaced = "".join(f"\n# note {k}\n    {line.replace(' = ', '  =  ')}" for k, line in enumerate(self.code(14).splitlines(True)))
+        self.write("src/new.py", spaced)
+        self.commit()
+        self.assertEqual(self.run_verify()[0], 1)
+
+    def assert_copy_fails(self, original, copy, ext="py"):
+        self.check("true\n")
+        self.gated()
+        self.write(f"src/lib.{ext}", original)
+        self.base = self.commit()
+        self.write(f"src/new.{ext}", copy)
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1, text)
+        self.assertEqual(self.duplication(text)["FAIL"], [f"src/new.{ext}:1-12  == src/lib.{ext}:1-12  (12 lines)"])
+
+    def lines(self, count=12):
+        return self.code(count).splitlines()
+
+    def test_a_copy_with_no_whitespace_is_still_a_copy(self):
+        self.assert_copy_fails(self.code(12), "".join(line.replace(" ", "") + "\n" for line in self.lines()))
+
+    def test_a_copy_with_a_trailing_hash_comment_added_is_still_a_copy(self):
+        self.assert_copy_fails(self.code(12), "".join(f"{line}  # changed {k}\n" for k, line in enumerate(self.lines())))
+
+    def test_a_copy_with_a_trailing_slash_comment_added_is_still_a_copy(self):
+        self.assert_copy_fails(self.code(12), "".join(f"{line} // c{k}\n" for k, line in enumerate(self.lines())), "ts")
+
+    def test_a_copy_with_inline_block_comments_is_still_a_copy(self):
+        copy = [f"/* c */ {line}" if k % 3 == 0 else f"{line} /* d */" if k % 3 == 1 else line.replace(" = ", " = /*x*/ ") for k, line in enumerate(self.lines())]
+        self.assert_copy_fails(self.code(12), "\n".join(copy) + "\n", "ts")
+
+    def test_a_copy_whose_comments_changed_is_still_a_copy(self):
+        old = "".join(f"{line}  # old {k}\n" for k, line in enumerate(self.lines()))
+        self.assert_copy_fails(old, old.replace("# old", "# new, reworded"))
+
+    def test_a_copy_with_a_hash_comment_glued_to_the_code_is_still_a_copy(self):
+        self.assert_copy_fails(self.code(12), "".join(f"{line}#note {k}\n" for k, line in enumerate(self.lines())))
+
+    def test_a_hash_outside_quotes_is_a_comment_in_python_ruby_and_powershell_but_not_in_shell_words(self):
+        keys = lambda text, path: [k for _, k in verify.dup_lines(text.encode(), path)]  # noqa: E731
+        for ext in ("py", "rb", "ps1"):
+            self.assertEqual(keys("total = compute(1, 2)#note\n", f"a.{ext}"), ["total=compute(1,2)"])
+        self.assertEqual(keys('print(f"{x:#x} {y!r}")#c\n', "a.py"), ['print(f"{x:#x}{y!r}")'])
+        self.assertEqual(keys("mask = '#fff' + \"#000\"#c\n", "a.py"), ["mask='#fff'+\"#000\""])
+        self.assertEqual(keys("cat file#name.txt $# ${#x}#c\n", "a.sh"), ["catfile#name.txt$#${#x}#c"])
+        self.assertEqual(keys("cat file#name.txt $# ${#x} # c\n", "a.sh"), ["catfile#name.txt$#${#x}"])
+
+    def test_a_lookalike_gate_line_still_enforces_the_gate(self):
+        self.check("true\n")
+        self.add_duplicate(12)
+        for line in ("- Reuse gates: on\n", "- Reuse gate: off\n", "- reuse gate: on\n"):
+            with self.subTest(line=line):
+                self.gated(gate_line=line)
+                code, text, _ = self.run_verify()
+                self.assertEqual((code, len(self.duplication(text)["FAIL"])), (1, 1), text)
+
+    def test_comment_markers_inside_quotes_and_hashes_that_are_not_comments_stay(self):
+        keys = lambda text, path: [k for _, k in verify.dup_lines(text.encode(), path)]  # noqa: E731
+        self.assertEqual(keys("url = 'http://a.com/x'  // tail\n", "a.ts"), ["url='http://a.com/x'"])
+        self.assertEqual(keys('message = "a # b"  # tail\n', "a.py"), ['message="a#b"'])
+        self.assertEqual(keys("color: #ff00aa;  /* c */\n", "a.css"), ["color:#ff00aa;"])
+        self.assertEqual(keys("#field = compute(1, 2);\n", "a.ts"), ["#field=compute(1,2);"])
+        self.assertEqual(keys("x = ${#items[@]} + 1000  # tail\n", "a.sh"), ["x=${#items[@]}+1000"])
+        self.assertEqual(keys("SELECT name, price FROM items -- tail\n", "a.sql"), ["SELECTname,priceFROMitems"])
+        self.assertEqual(keys("a = 1 /* open\nstill = 99999999\nend */ b = 2222222222\n", "a.ts"), ["b=2222222222"])
+        self.assertEqual(keys("return a + b;\nx = 1\n", "a.ts"), ["returna+b;"])
+
+    def test_short_lines_imports_and_braces_do_not_count(self):
+        self.check("true\n")
+        lines = "".join(f"import something{k} from 'package-{k}-name';\n}}\n" for k in range(40))
+        self.write("src/a.ts", lines)
+        self.base = self.commit()
+        self.write("src/b.ts", lines)
+        self.commit()
+        self.assertEqual(self.run_verify()[0], 0)
+
+    def test_moved_code_is_not_a_copy(self):
+        self.check("true\n")
+        self.gated()
+        self.write("src/a.py", "def keep():\n    return 1\n\n" + self.code(14))
+        self.base = self.commit()
+        self.write("src/a.py", "def keep():\n    return 1\n")
+        self.write("src/b.py", self.code(14))
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.duplication(text)["FAIL"]), (0, []))
+
+    def test_binary_and_non_utf8_files_do_not_crash_the_measure(self):
+        self.check("true\n")
+        self.gated()
+        (self.repo / "src").mkdir()
+        (self.repo / "src/lib.py").write_bytes(b"\x00\x01\x02" * 100 + b"\n" + self.code(12).encode())
+        (self.repo / "src/latin.py").write_bytes(self.code(12).replace("compute", "calcul\xe9").encode("latin-1"))
+        self.base = self.commit()
+        (self.repo / "src/new.py").write_bytes(b"\xff\xfe\x00\x00\n" * 50)
+        (self.repo / "src/latin2.py").write_bytes(self.code(12).replace("compute", "calcul\xe9").encode("latin-1"))
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertNotIn("not measured", text)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.duplication(text)["FAIL"], ["src/latin2.py:1-12  == src/latin.py:1-12  (12 lines)"])
+
+    def test_a_measure_that_crashes_fails_closed(self):
+        self.check("true\n")
+        self.write("src/a.py", self.code(3))
+        self.commit()
+        with mock.patch.object(verify, "diff_hunks", side_effect=RuntimeError("boom")):
+            code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertIn("duplication: not measured (RuntimeError: boom)", text)
+
+    def test_the_measure_is_fast_on_a_big_repo(self):
+        self.check("true\n")
+        for n in range(60):
+            self.write(f"src/m{n}.py", self.code(500, f"m{n}"))
+        self.base = self.commit()
+        self.write("src/new.py", self.code(500, "new") + self.code(10, "m7"))
+        self.commit()
+        start = time.monotonic()
+        fail, advisory, _ = verify.duplication(str(self.repo), self.base, "HEAD", set(), True)
+        self.assertLess(time.monotonic() - start, 20)
+        self.assertEqual((fail, advisory), ([], ["src/new.py:501-510  == src/m7.py:1-10  (10 lines)"]))
+
     def test_nexora_check_runs_the_ci_commands_and_the_names_match(self):
         text = (ROOT / "checks" / "nexora-accounting.sh").read_text(encoding="utf-8")
         order = [text.index(f"\npnpm {c}\n") for c in ("lint", "typecheck", "test", "build")]

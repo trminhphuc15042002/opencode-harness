@@ -108,6 +108,43 @@ def lint(text: str) -> "list[tuple[str, str]]":
               if not re.search(rf"^- \[[ xX]\].*\bAC{n}\b\W*\w", checklist, re.M)]
     if "Mandate" in secs:
         found += _lint_mandate(text, secs["Mandate"])
+        found += _lint_reuse(secs)
+    return found
+
+
+REUSE_DECISIONS = ("reuse", "extend", "new")
+
+
+def reuse_gate(mandate: str) -> "bool | None":
+    """True for exactly one `- Reuse gate: on`, None when no line mentions the gate, False for any other spelling (fails closed)."""
+    mentioned = re.findall(r"^[-*\s]*reuse[\s_-]*gates?\b.*$", mandate, re.I | re.M)
+    if not mentioned:
+        return None
+    return [v.strip("`").lower() for v in gate._mandate_fields(mandate, "Reuse gate")] == ["on"] and len(mentioned) == 1
+
+
+def _lint_reuse(secs: "dict[str, str]") -> "list[tuple[str, str]]":
+    on = reuse_gate(secs["Mandate"])
+    if on is None:
+        return []
+    if not on:
+        return [("bad-reuse-gate", "Mandate needs exactly one '- Reuse gate: on' line (no other value or hint)")]
+    body = secs.get("Reuse", "")
+    cells = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in body.split("\n") if ln.lstrip().startswith("|")]
+    rows = [c for c in cells if not all(re.fullmatch(r":?-+:?", x) or not x for x in c) and c[0].lower() != "need"]
+    if not rows and not re.search(r"^[-*\s]*n/?a\b", body, re.I | re.M):
+        return [("no-reuse", "'## Reuse' is required while the Mandate has '- Reuse gate: on': one row per need "
+                             "(need | candidate path:symbol | reuse/extend/new | reason) or 'n/a — no new code'")]
+    found = []
+    for n, row in enumerate(rows, 1):
+        if len(row) < 4 or not all(row[:3]):
+            found.append(("reuse-row", f"Reuse row {n} needs need | candidate (path:symbol or 'none found — searched: ...') | decision | reason"))
+            continue
+        decision = row[2].strip("`* ").lower()
+        if decision not in REUSE_DECISIONS:
+            found.append(("reuse-decision", f"Reuse row {n}: decision {row[2]!r} must be one of {', '.join(REUSE_DECISIONS)}"))
+        elif decision == "new" and not re.search(r"\w", row[3]):
+            found.append(("reuse-new-reason", f"Reuse row {n}: a 'new' decision needs a reason (what was searched and why nothing fits)"))
     return found
 
 
@@ -162,6 +199,8 @@ def card_names(task_text: str, role: str, extra: "list[str]") -> "list[str]":
             names.append("form-posting")
         if re.search(r"^[-* ]*Contract:[ \t]*\S+@[0-9a-f]{7,40}", no_comments(task_text), re.M):
             names.append("contract")
+    if reuse_gate(mandate) is not None:  # a mis-spelt gate line gets the card too: lint refuses it, the card never hurts
+        names.append("reuse")
     names += [c for c in wanted if c != "auto"] + [c.lower() for c in extra]
     return list(dict.fromkeys(names))
 

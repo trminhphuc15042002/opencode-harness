@@ -46,7 +46,20 @@ Request only asks where a file/symbol/config key/string lives. One codegraph cal
 ## Relevant patterns
 ## Prior lessons
 ## Unknowns / gaps
+## Reuse candidates   (only when the dispatch says the ticket will add code)
 ```
+
+### Reuse candidates
+
+When the dispatch says the ticket will add code, the deep report ends with `## Reuse candidates`, after `## Unknowns / gaps`. List what the ticket seems to need (function, component, hook, query, validator, config, test helper), one row each:
+
+| need | existing candidate (path:line, symbol) | how it is called / what it returns | fit: exact/extend/none |
+|---|---|---|---|
+
+- Search each need by name AND by behaviour: codegraph or grep for synonyms of its verb and noun (format/render, validate/check/assert), the sibling modules next to the files the ticket touches, and shared/utils/lib/common/helpers folders.
+- Open a candidate before you list it and copy its real signature and return value. `fit` says only how close it is to the need; never suggest an implementation.
+- A need with no hit gets one row: `none found — searched: <terms and paths>`.
+- Every `path:line` must have been opened or returned by a search in this run. An invented or guessed path is worse than `none found`.
 
 ## Rules
 
