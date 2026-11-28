@@ -54,6 +54,7 @@ Write the document directly to the specified file path. Principles:
 ## Skills (load on demand, max 2 per run)
 
 - Client- or stakeholder-facing English document: write it, then load `humanizer` as the last pass.
+- With `humanizer`: never add a fact, number or name that is not in the source material.
 - Any Vietnamese document: `grammar-checker-vi` as the last pass. Client- or stakeholder-facing Vietnamese document: `humanizer-vi` first, then `grammar-checker-vi`. Keep the author's pronouns and voice; list pronoun mixes and ambiguous phrases for the author instead of guessing.
 - Ticket report (`templates/ticket-report.md`): Vietnamese, about one page. When the flow changed, the first run draws it with `diagram-design` as `report-flow.svg` next to the report and links it; a second run applies `humanizer-vi` then `grammar-checker-vi`. Never name an agent or AI tool in it.
 - Writing a contract (`contracts/<name>/README.md`, examples): `contract-first-workflow` (section 4).
