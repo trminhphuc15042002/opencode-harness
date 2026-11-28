@@ -60,7 +60,8 @@ def external_names(root):
     data = json.loads(path.read_text(encoding="utf-8"))
     names = set()
     for entry in data.values():
-        if entry.get("provider") and entry.get("runtimes"):
+        runtimes = entry.get("runtimes")
+        if entry.get("provider") and isinstance(runtimes, dict) and "installed" in runtimes.values():
             names.update(entry.get("skills", []))
     return names
 
@@ -200,6 +201,16 @@ class SkillReferenceTests(unittest.TestCase):
             self.assertEqual(["agents/x.md:2 ext-skill"], dangling(root, [prompt]))
             manifest.write_text(
                 json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed"}, "skills": ["ext-skill"]}}),
+                encoding="utf-8",
+            )
+            self.assertEqual([], dangling(root, [prompt]))
+            manifest.write_text(
+                json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "not installed"}, "skills": ["ext-skill"]}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(["agents/x.md:2 ext-skill"], dangling(root, [prompt]))
+            manifest.write_text(
+                json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "not installed", "claude-code": "installed"}, "skills": ["ext-skill"]}}),
                 encoding="utf-8",
             )
             self.assertEqual([], dangling(root, [prompt]))
