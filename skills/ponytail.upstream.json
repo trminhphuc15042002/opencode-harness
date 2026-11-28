@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/DietrichGebert/ponytail",
+  "tag": "v5.3.3",
+  "revision": "7801d061243d7b753bad0e0b3c057cd250b11755",
+  "date": "2026-11-28",
+  "source": ["skills/ponytail", "skills/ponytail-review", "skills/ponytail-debt"],
+  "installedDirectory": "E:/config_harmess/skills/{ponytail,ponytail-review,ponytail-debt}",
+  "skillspector": "SAFE, risk 0, 0 findings for each of the three skills (static analyzers only, --no-llm, 2026-11-28)",
+  "localChanges": "none; SKILL.md files copied unchanged",
+  "excluded": ["skills/ponytail-audit", "skills/ponytail-gain", "skills/ponytail-help", "hooks", "commands", "pi-extension", "plugin manifests", "benchmarks", "i18n", "tests", "docs", "examples"]
+}
