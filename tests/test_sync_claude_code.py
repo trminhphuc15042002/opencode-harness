@@ -22,6 +22,16 @@ GIT_ONLY = (
 )
 
 
+# Every spelling of a network or NT device path (and padded ones, which the file tools trim) the shared rule must refuse.
+NETWORK_SPELLINGS = [
+    "//h/s/x", "\\\\h\\s\\x", "\\/h/s/x", "/\\h\\s\\x", "///h", "//", "\\/", "/\\",
+    "\\??\\UNC\\h\\s\\x", "/??/UNC/h/s/x", "\\??/UNC/h/s/x", "/??\\UNC\\h\\s", "\\??\\C:\\x", "/??/C:/x", "\\?\\C:\\x", "/?/C:/x",
+    "\\\\?\\C:\\x", "\\\\.\\C:\\x", "//?/C:/x", "//./C:/x",
+    " //h/s/x", "//h/s/x ", "\t//h/s", "//h/s/x\n", " E:/p/a.ts", "E:/p/a.ts ", " x", "x\n", " ", "  ",
+]
+LOCAL_PATHS = ["E:/p/a.ts", "E:\\p\\a.ts", "/e/config/x", "/home/u/x", "src/a.ts", "./a", "../a", "a b/c", "C:/x//y", "\\a\\b", "a?b", "src//a.ts", "x", "**/*.md", "*.ts"]
+
+
 def parse_out(text):
     fm, body = sync.split_frontmatter(text)
     return fm, body
@@ -599,16 +609,32 @@ class GuardTest(unittest.TestCase):
                 with self.subTest(cmd=cmd, otherwise=otherwise):
                     code, _, err = self.strict(cmd, otherwise, allow=loose)
                     self.assertEqual(code, 2)
-                    self.assertIn("network share", err)
+                    self.assertIn("network path", err)
         for cmd in ("cd \\\\evil\\share", 'cd "\\\\evil\\share"', "cd \\/h/s", "cd /\\h\\s", 'cd "\\/h/s"', "tool \\/h/s E:/ok", "tool /\\h\\s E:/ok"):
             for otherwise in ("deny", "ask"):
                 self.assertEqual(self.strict(cmd, otherwise, allow=loose)[0], 2, cmd)
 
-    def test_a_network_path_is_two_separators_in_any_mix(self):
-        for bad in ("//a", "\\\\a", "\\/h/s", "/\\h\\s", "///a", "\\\\?\\C:\\x", "/\\", "//"):
-            self.assertTrue(guard._is_unc(bad), bad)
-        for fine in ("", "/", "\\", "/a//b", "E://a", "E:\\\\a", "a/\\b", " //a", "./\\a", "x"):
-            self.assertFalse(guard._is_unc(fine), fine)
+    def test_the_shared_rule_refuses_every_network_nt_and_padded_spelling_and_no_local_path(self):
+        for bad in NETWORK_SPELLINGS:
+            self.assertTrue(guard.is_network_path(bad), repr(bad))
+        for fine in ("", "/", "\\", "/a//b", "E://a", "E:\\\\a", "a/\\b", "./\\a", "x", *LOCAL_PATHS):
+            self.assertFalse(guard.is_network_path(fine), repr(fine))
+
+    def test_strict_hook_refuses_nt_and_padded_spellings_and_the_parts_of_a_token(self):
+        loose = ["tool *", "tool * *", "tool * --repo *", "tool * --target *"]
+        for cmd in ('tool " //h/s/x"', 'tool "//h/s/x "', 'tool "x "', 'tool " x"', "tool a,//h/s", "tool a=//h/s", 'tool "a, //h/s"', "tool x --repo=//h/s",
+                    "tool x --target a,//h/s", "tool x --target a=b,//h/s", "tool /??/UNC/h/s/x", "tool /??/C:/x", "tool //?/C:/x", "tool //./C:/x", "tool x --repo /??/UNC/h/s",
+                    "tool \\??\\UNC\\h\\s\\x", "tool x --target \\\\?\\C:\\x"):
+            for otherwise in ("deny", "ask"):
+                with self.subTest(cmd=cmd, otherwise=otherwise):
+                    self.assertEqual(self.strict(cmd, otherwise, allow=loose)[0], 2)
+        for cmd in ('tool " //h/s/x"', 'tool "x "', "tool a,//h/s", "tool a=//h/s", 'tool "a, //h/s"', "tool x --target a,//h/s"):
+            code, _, err = self.strict(cmd, allow=loose)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("network path", err)
+        for cmd in ('tool "fintech dashboard, analytics"', "tool a,b", "tool x --target src/app.tsx", "tool x --repo E:/p", "tool x --target a=b", "tool a//b,c", "tool E:/p/x"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd, allow=loose)[0], 0, cmd)
 
     PLAIN_CD = ["cd *", "git show*", "git diff*"]
     CD_DODGES = ["cd -- //h/s", "cd -P //h/s", "cd \\//h/s", "cd /'/h/s'", "cd \\/\\h\\s", "cd $'//h/s'", "cd \\/h/s", "cd FileSystem::\\\\h\\s",
@@ -639,8 +665,9 @@ class GuardTest(unittest.TestCase):
     def test_path_allowlist_refuses_a_network_path_before_resolving_it(self):
         cwd = str(Path(tempfile.gettempdir()) / "ticket")
         pats = [".forge/*", "**/.forge/*"]
-        bad_paths = ("//evil/share/.forge/x", "//evil/share/anything/.forge/x", "\\\\evil\\share\\.forge\\x", "//", "///x/.forge/a", "\\/h/s/.forge/x", "/\\h\\s\\.forge\\x",
-                     "\\/h/s", "/\\h\\s")
+        bad_paths = ("//evil/share/.forge/x", "//evil/share/anything/.forge/x", "\\\\evil\\share\\.forge\\x", "///x/.forge/a", "\\/h/s/.forge/x", "/\\h\\s\\.forge\\x",
+                     "\\??\\UNC\\h\\s\\.forge\\x", "/??/UNC/h/s/.forge/x", "\\??/UNC/h/s/.forge/x", "\\??\\C:\\x\\.forge\\a", "/??/C:/x/.forge/a", " .forge/a", ".forge/a ",
+                     " //h/s/.forge/x", "\\\\?\\C:\\x\\.forge\\a", "\\\\.\\C:\\x\\.forge\\a", *NETWORK_SPELLINGS)
         for bad in bad_paths:
             with self.subTest(path=bad):
                 with mock.patch.object(guard.os.path, "normpath", side_effect=AssertionError("resolved")), \
@@ -657,13 +684,16 @@ class GuardTest(unittest.TestCase):
     def test_path_no_network_refuses_a_network_path_in_every_field_a_read_tool_takes(self):
         def run(tool, tool_input, owner=""):
             return guard.evaluate("path-no-network", {"tool_name": tool, "tool_input": tool_input}, [], owner=owner)
-        paths = ("//h/s/x", "\\\\h\\s\\x", "\\/h/s/x", "/\\h\\s\\x", "///h", "//")
-        for path in paths:
+        for path in NETWORK_SPELLINGS:
             for tool, key in (("Read", "file_path"), ("Read", "path"), ("Grep", "path"), ("Grep", "glob"), ("Glob", "path"), ("Glob", "pattern"), ("Read", "notebook_path")):
                 with self.subTest(tool=tool, key=key, path=path):
                     code, _, err = run(tool, {"pattern": "x", key: path})
                     self.assertEqual(code, 2)
                     self.assertIn("network path", err)
+        for local in LOCAL_PATHS:
+            for tool, key in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern"), ("Grep", "glob")):
+                with self.subTest(tool=tool, key=key, local=local):
+                    self.assertEqual(run(tool, {key: local})[0], 0)
         for tool, tool_input in (("Read", {"file_path": "E:/p/a.ts"}), ("Read", {"file_path": "src//a.ts"}), ("Grep", {"pattern": "//host/x", "path": "src"}),
                                  ("Grep", {"pattern": "\\\\h"}), ("Glob", {"pattern": "**/*.md"}), ("Glob", {"pattern": "src/**", "path": "E:/p"}), ("Grep", {}), ("Read", {})):
             with self.subTest(tool=tool, tool_input=tool_input):
@@ -813,6 +843,7 @@ class UxUiShellPolicyTest(unittest.TestCase):
         "cd E:/p && " + RECALL + ' --repo E:/p --rules "ui tokens"',
         'python  -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py "x" --domain ux',
         'cd E:/p &&  ' + SEARCH + ' "x" --stack react',
+        SEARCH + ' "fintech dashboard, analytics" --domain ux', CONTEXT + " --target src/a,b.tsx", CONTEXT + " --target src//app.tsx",
     ]
     SHELL_ROWS = [
         "cd x;cd y", "cd x|cd y", "cd x & cd y", "cd x&&cd y", "cd x\ncd y", "cd x\r\ncd y",
@@ -912,6 +943,11 @@ class UxUiShellPolicyTest(unittest.TestCase):
         r"cd \\evil\share", r'cd "\\evil\share"', "cd \\\\evil/share",
         "cd \\/h/s", "cd /\\h\\s", 'cd "/\\h\\s"', "cd \\//h/s", RECALL + " --repo \\/h/s --rules q", RECALL + " --repo /\\h\\s --rules q",
         CONTEXT + " --target /\\h\\s", CONTEXT + " --target \\/h/s", "cd E:/p && cd /\\h\\s", "cd -- //h/s", "cd -P //h/s",
+        CONTEXT + " --target a,//h/s", CONTEXT + " --target a=//h/s", CONTEXT + " --target src/a,//h/s", RECALL + " --repo E:/p,//h/s --rules q",
+        RECALL + " --repo=//h/s --rules q", RECALL + ' --repo " //h/s" --rules q', RECALL + ' --repo "E:/p " --rules q', RECALL + ' --repo " E:/p" --rules q',
+        RECALL + ' --repo E:/p --rules "a, //h/s"', 'cd " E:/p"', 'cd "E:/p "', 'cd "//h/s "', SEARCH + ' "x, //h/s" --domain ux', SEARCH + ' "x " --domain ux',
+        RECALL + " --repo /??/UNC/h/s/x --rules q", RECALL + " --repo /??/C:/x --rules q", "cd /??/UNC/h/s", "cd /??/C:/x", RECALL + " --repo //?/C:/x --rules q",
+        RECALL + " --repo //./C:/x --rules q", RECALL + " --repo \\??\\UNC\\h\\s --rules q", "cd \\??\\UNC\\h\\s",
     ]
 
     @classmethod
@@ -1099,6 +1135,14 @@ class ReviewerToolAllowlistTest(unittest.TestCase):
                              "WebFetch", "WebSearch"):
                     self.assertNotIn(tool, REVIEW_TOOLS)
 
+    def test_arbiter_and_sentinel_record_that_they_keep_unrestricted_bash(self):
+        for name in ("arbiter.md", "sentinel.md"):
+            text = (REPO / "agents" / name).read_text(encoding="utf-8")
+            with self.subTest(agent=name):
+                self.assertIn("Accepted risk: this role keeps unrestricted Bash (it must run tests, git and python).", text)
+                self.assertIn("it is not an OS or filesystem sandbox", text)
+                self.assertNotIn('"cd *"', text)
+
     def test_the_contracts_name_no_mcp_or_web_tool_they_need(self):
         import re
         for name in sorted(REVIEWERS):
@@ -1123,6 +1167,39 @@ class CrossReviewShellPolicyTest(unittest.TestCase):
     def evaluate(self, command, otherwise=None, tool="Bash"):
         return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, self.flags["--allow"],
                               otherwise or self.flags["--otherwise"][-1], self.flags["--deny"], self.flags["--owner"][-1])
+
+    GIT_PATH_DODGES = [
+        'cd "E:/r" && git diff --no-index //h/s/a b', 'cd "E:/r" && git diff -O//h/s/o a b', 'cd "E:/r" && git rev-parse --resolve-git-dir //h/s/x',
+        'cd "E:/r" && git diff \\\\h\\s\\a b', "git diff \\\\h\\s\\a b",
+        "git diff --no-index a b", "git diff --no-index=x a b", "git diff -O o a b", "git diff -Oo a b", "git diff -pO o a b", "git diff --orderfile=o a b", "git diff --orderfile o a b",
+        "git diff --order=o a b", "git show --orderfile o", "git rev-parse --resolve-git-dir x", "git rev-parse --resolve-git-dir=x",
+        "git diff A B -- //h/s/x", "git show //h/s/x", 'git show "//h/s/x"', "git diff /\"\"/h/s", "git diff /'/h/s'", "git diff \\/\\h\\s", "git diff /\\h\\s a",
+        "git diff /??/UNC/h/s/x a", "git diff \\??\\UNC\\h\\s\\x a", "git diff \\??/UNC/h/s/x a", "git diff /??/C:/x a", "git diff a?/b", "git show HEAD:a//b",
+        "git log -- \\\\h\\s", 'git diff " //h/s/x" b', "git diff A B -- C:\\\\h", "git cat-file -p //h/s/x", "git ls-tree HEAD //h/s", "git merge-base //h/s a",
+        "git diff --no-index \\\\h\\s\\a b", "git diff a ?\\b", "git diff -- ?/x",
+    ]
+
+    def test_git_arguments_that_open_a_path_outside_the_repository_are_refused(self):
+        for tool in ("Bash", "PowerShell"):
+            for command in self.GIT_PATH_DODGES:
+                for full in (command, 'cd "E:/r" && ' + command):
+                    with self.subTest(tool=tool, command=full):
+                        self.assertEqual(self.evaluate(full, tool=tool)[0], 2)
+                        self.assertEqual(self.evaluate(full, "ask", tool)[0], 2)
+
+    def test_the_legitimate_review_commands_stay_allowed(self):
+        for command in ('cd "E:/r" && git diff A B', 'cd "E:/r" && git diff A B -- src/app.ts', 'git show "HEAD:path/with spaces"', "git show HEAD:path/with spaces",
+                        'cd "E:/my repo" && git show HEAD~1:README.md', "git diff --stat A B", "git diff -U3 A B", "git diff -M --name-status A..B", "git log --oneline -n 5",
+                        'git log --format="%h (%an)" A..B', "git log --format=%h", "git rev-parse HEAD", "git merge-base A B", "git cat-file -p abc", "git ls-tree -r HEAD",
+                        "git diff --name-only origin/main...HEAD", "git show abc:src/a.py", 'cd "C:/x" && git rev-parse HEAD && git merge-base A B'):
+            for tool in ("Bash", "PowerShell"):
+                with self.subTest(command=command, tool=tool):
+                    code, _, err = self.evaluate(command, tool=tool)
+                    self.assertEqual(code, 0, err)
+
+    def test_a_hook_that_does_not_allow_cd_keeps_its_git_rules(self):
+        for command in ("git diff --no-index a b", "git diff -O o a b", "git show //h/s/x"):
+            self.assertEqual(guard.evaluate("bash-allowlist", {"tool_name": "Bash", "tool_input": {"command": command}}, ["git diff*", "git show*"])[0], 0, command)
 
     def test_every_cd_dodge_is_refused_by_the_real_hook(self):
         for tool in ("Bash", "PowerShell"):

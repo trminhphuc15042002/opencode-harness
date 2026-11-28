@@ -28,12 +28,15 @@ A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is ref
 bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
 (an odd number of `"` or of `'`) is not read as a definition.
 
-A network path is one whose first two characters are both `/` or a backslash, in any mix (`//h/s`, two
-backslashes, a backslash then `/`, `/` then a backslash).
+One shared rule, `is_network_path` (tools/recall.py loads it from here), refuses a value with leading or trailing
+whitespace (the tools trim it) and one that, with every `/` read as a backslash, starts with two backslashes
+(`//h/s` in any mix of the two separators, and the `?` and `.` device forms) or with a backslash and `?` (the NT
+forms `/??/UNC/h/s` and `??` after a backslash).
 A bash-allowlist hook that allows `cd` accepts a `cd` with one plain path only (letters, digits, `_ . / : -`, spaces
-only inside double quotes; no option, backslash, `$'`, `::` or network path); path-allowlist refuses a network path
-before it resolves anything; `path-no-network` (Read, Grep, Glob) refuses a network path in `file_path`, `path`,
-`notebook_path`, `glob` and a Glob `pattern`.
+only inside double quotes; no option, backslash, `$'`, `::` or network path) and refuses a `git` part that names a
+network path anywhere, or uses `--no-index`, `-O`, `--orderfile` or `--resolve-git-dir`; path-allowlist refuses a
+network path before it resolves anything; `path-no-network` (Read, Grep, Glob) refuses a network path in `file_path`,
+`path`, `notebook_path`, `glob` and a Glob `pattern`. A strict hook also checks each part of a token split at `,` or `=`.
 
 `--deny PATTERN` (repeatable) makes a hook "strict", and a strict hook does not guess what bash,
 cmd.exe and the called program will make of raw text. It accepts only the Bash tool (PowerShell,
@@ -63,13 +66,40 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
 _STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
-_SEPARATORS = "/\\"
 _PLAIN_CD_ARG = re.compile(r'"[A-Za-z0-9_./:-][A-Za-z0-9 _./:-]*"|[A-Za-z0-9_./:-]+')
+_GIT_PATH_OPTION = re.compile(r"--no-index|--or[a-z-]*|-[A-Za-z0-9]*O|--resolve-git-dir")
 
 
-def _is_unc(path: str) -> bool:
-    """A network path: the first two characters are both `/` or a backslash, in any mix."""
-    return len(path) >= 2 and path[0] in _SEPARATORS and path[1] in _SEPARATORS
+def is_network_path(path: str) -> bool:
+    """True for a path the tools could send to another computer, or read differently than this check does.
+
+    The one shared rule (the hook modes and tools/recall.py use it): a value with leading or trailing whitespace
+    (the tools trim it), or one that, with every `/` read as a backslash, starts with two backslashes (`//h/s`,
+    `\\/h`, `/\\h`, and the device forms `\\\\?\\` and `\\\\.\\`) or with `\\?` (`\\??\\UNC\\h\\s`, `/??/UNC/h/s`, `\\?\\C:`).
+    """
+    return path != path.strip() or path.replace("/", "\\").startswith(("\\\\", "\\?"))
+
+
+def _network_text(text: str) -> bool:
+    """True when `//`, two backslashes, `\\??` or `?` and a separator appear anywhere in the text, with `/` read as a backslash."""
+    flat = text.replace("/", "\\")
+    return "\\\\" in flat or "\\??" in flat or "?\\" in flat
+
+
+def _git_part_refusal(part: str) -> str:
+    """Why a `git` part may open a path it should not (a network path, a file outside the repository), or ''."""
+    if _network_text(part):
+        return "it names a network path"
+    try:
+        tokens = shlex.split(part, comments=False, posix=True)
+    except ValueError:
+        return "it has an unbalanced quote"
+    for token in tokens:
+        if is_network_path(token) or _network_text(token):
+            return "it names a network path"
+        if _GIT_PATH_OPTION.match(token):
+            return f"'{token}' reads a path outside the repository"
+    return ""
 
 
 def _cd_refusal(part: str) -> str:
@@ -86,7 +116,7 @@ def _cd_refusal(part: str) -> str:
     if not _PLAIN_CD_ARG.fullmatch(arg):
         return "its argument is not one plain path"
     path = arg[1:-1] if arg.startswith('"') else arg
-    if path != path.strip() or path.startswith("-") or "::" in path or _is_unc(path):
+    if path.startswith("-") or "::" in path or is_network_path(path):
         return "its argument is an option, a provider path or a network path"
     return ""
 
@@ -118,8 +148,8 @@ def _strict_refusal(command: str, allow: list[str], deny: list[str], tool_name: 
             return f"'{piece}' has an unbalanced quote"
         if not tokens:
             return "an empty command between separators"
-        if any(_is_unc(t) for t in tokens):
-            return f"'{piece}' has a token that starts with // or \\\\ (a network share)"
+        if any(is_network_path(t) or any(is_network_path(p.strip()) for p in re.split(r"[,=]", t)) for t in tokens):
+            return f"'{piece}' has a token, or a part of one split at , or =, that is a network path"
         if '"' in piece and any(t.lower().endswith((".cmd", ".bat")) for t in tokens):
             return f"'{piece}' passes quoted text to a batch file, which cmd.exe reads again"
         joined = " ".join(tokens)
@@ -169,7 +199,7 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
             return False, f"'{part}' defines a shell function", True
     if any(p == "cd" or p.startswith("cd ") for p in patterns):  # a hook that allows `cd` allows one plain path only
         for part in parts:
-            why = _cd_refusal(part)
+            why = _cd_refusal(part) or (_git_part_refusal(part) if part.split(None, 1)[0] == "git" else "")
             if why:
                 return False, f"'{part}' is refused: {why}", True
     if powershell and not _powershell_literal(command):
@@ -202,8 +232,8 @@ def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
     """
     if not path:
         return False, "no file path"
-    if _is_unc(path):
-        return False, f"'{path}' is a network path"
+    if is_network_path(path):
+        return False, f"'{path}' is a network path or has leading or trailing whitespace"
     base = cwd or os.getcwd()
     full = os.path.normpath(os.path.join(base, path))
     try:
@@ -233,7 +263,7 @@ def network_path_in(tool_name: object, tool_input: dict) -> str:
             continue
         if not isinstance(value, str):
             return f"{key}: not text"
-        if _is_unc(value):
+        if is_network_path(value):
             return value
     return ""
 
