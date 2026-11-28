@@ -241,6 +241,7 @@ Skill bên thứ ba được chép vào repo (không clone ngoài repo, không `
 | `skills/ponytail.upstream.json` | `ponytail`, `ponytail-review`, `ponytail-debt` |
 | `skills/humanizer.upstream.json` | `humanizer` |
 | `skills/vietnamese-humanizer.upstream.json` | `humanizer-vi`, `grammar-checker-vi` |
+| `skills/volt.upstream.json` | mọi pack trong `skills/volt/` (bản ghim, giấy phép, hash nội dung) |
 
 `insecure-defaults`, `differential-review`, `semgrep` (bên thứ ba) chưa có file ghi nguồn; các skill còn lại do harness tự viết. Cập nhật một skill vendored: lấy đúng bản ghim mới, quét lại, rồi sửa file ghi nguồn của nó cùng lúc.
 
@@ -248,9 +249,9 @@ Skill bên thứ ba được chép vào repo (không clone ngoài repo, không `
 `skills/external-skills.json` liệt kê skill không nằm trong repo: gói `superpowers` (dependency trong `opencode/package.json`, cài bằng `npm install` ở `~/.config/opencode`). Trạng thái: OpenCode `installed`, Claude Code `not installed`. Danh sách lấy từ file đó: `brainstorming`, `writing-plans`, `using-git-worktrees`, `finishing-a-development-branch`, `verification-before-completion`, `requesting-code-review`, `test-driven-development`, `systematic-debugging`, `subagent-driven-development`, `executing-plans`. Khi chạy trên Claude Code, agent không gọi các skill này mà làm theo quy tắc trong chính file agent (ghi trong ghi chú adapter do sync sinh ra).
 
 ### Bộ volt (`skills/volt/`)
-Các pack bên thứ ba (auth0, trailofbits, vercel, hashicorp, supabase, sentry, ...). Mỗi pack là một thư mục chỉ chứa `SKILL.md`, lấy từ GitHub.
-- Tải lại: `powershell -NoProfile -ExecutionPolicy Bypass -File E:\config_harmess\skills\volt\download-all.ps1` (thêm `-DryRun` để chỉ in kế hoạch). Script ghi vào chính thư mục `skills/volt` của repo, báo rõ pack nào lỗi và thoát mã khác 0 nếu có lỗi; chạy lại nhiều lần an toàn.
-- `skills/volt/download-remaining.ps1` chỉ tải các pack còn thiếu.
+Các pack bên thứ ba (auth0, trailofbits, vercel, hashicorp, supabase, sentry, ...). Mỗi pack là một thư mục chỉ chứa `SKILL.md`, được ghim trong `skills/volt.upstream.json` (repo gốc, commit SHA, giấy phép, hash nội dung) và đã quét, kết quả nằm trong `skills/volt.scan.md`. Pack chưa truy được nguồn hoặc thiếu giấy phép có `status: unresolved` và không được tải lại.
+- Tải lại hoặc kiểm tra: `powershell -NoProfile -ExecutionPolicy Bypass -File E:\config_harmess\skills\volt\download-all.ps1` (thêm `-DryRun` để chỉ in kế hoạch). Script chỉ tải đúng commit đã ghim, kiểm hash sau khi tải, sai hash thì xoá bản tải dở và báo lỗi; chạy lại nhiều lần an toàn.
+- `skills/volt/download-remaining.ps1` chỉ tải các pack còn thiếu, cùng quy tắc ghim.
 
 ### Skill loading policy (ràng buộc)
 1. Load skill **chỉ khi bước cần nó tới** — không load 2+ skills trước, không batch.

@@ -1,0 +1,166 @@
+{
+  "date": "2026-11-28",
+  "hashAlgorithm": "sha256 over, for each file sorted by relative path, '<path>\\0<sha256 of the file with CRLF turned into LF>\\n'",
+  "fetch": "https://raw.githubusercontent.com/<owner>/<repo>/<revision>/<path>/<file>; only entries with status pinned are fetched",
+  "installedDirectory": "E:/config_harmess/skills/volt/<pack>",
+  "scan": "skills/volt.scan.md",
+  "localChanges": "none; SKILL.md files stored as fetched (git stores LF)",
+  "packs": {
+    "aspnet-core": {
+      "repository": "https://github.com/openai/agent-skills",
+      "path": "skills/aspnet-core",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": null,
+      "revision": null,
+      "status": "unresolved",
+      "contentHash": "6e676c1fcfb39c09b5196c3ddd4bbd14415207bcee03d212da583c1c6cc461dd",
+      "reason": "https://github.com/openai/agent-skills returns 404 (repository gone, renamed or private); the vendored content cannot be traced to a commit"
+    },
+    "auth0-aspnetcore-api": {
+      "repository": "https://github.com/auth0/agent-skills",
+      "path": "plugins/auth0/skills/auth0-aspnetcore-api",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "Apache-2.0",
+      "revision": "3e3a5d84fe922378bd2c2eafb7f7986759e3c87e",
+      "status": "pinned",
+      "contentHash": "c4e6aa3934df073dcb145fcef5e1d98bf5c38315dc9f886c480fdc0e820387e5",
+      "revisionDate": "2026-06-23"
+    },
+    "auth0-nextjs": {
+      "repository": "https://github.com/auth0/agent-skills",
+      "path": "plugins/auth0/skills/auth0-nextjs",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "Apache-2.0",
+      "revision": "3e3a5d84fe922378bd2c2eafb7f7986759e3c87e",
+      "status": "pinned",
+      "contentHash": "8004921caa7ceffcec18d1f2932742ff09dbf5b0d2790335dc4133d4215b69c4",
+      "revisionDate": "2026-06-23"
+    },
+    "azure-verified-modules": {
+      "repository": "https://github.com/hashicorp/agent-skills",
+      "path": "terraform/code-generation/skills/azure-verified-modules",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "MPL-2.0",
+      "revision": "29b0996afed1b2ba678da6e40986cbfdf39b87cb",
+      "status": "pinned",
+      "contentHash": "9fa421d294a391c76b83095a5e58fb6b75126b442b51c1d37b246a2039f592b0",
+      "revisionDate": "2026-01-26"
+    },
+    "cloudflare": {
+      "repository": "https://github.com/cloudflare/agent-skills",
+      "path": "skills/cloudflare",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": null,
+      "revision": null,
+      "status": "unresolved",
+      "contentHash": "1a90ea9e041a7198dfbdabfb19101fd36dc83223b08846596b119be80cb81e8b",
+      "reason": "https://github.com/cloudflare/agent-skills returns 404 (repository gone, renamed or private); the vendored content cannot be traced to a commit"
+    },
+    "codeql": {
+      "repository": "https://github.com/trailofbits/skills",
+      "path": "plugins/static-analysis/skills/codeql",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "CC-BY-SA-4.0",
+      "revision": "debfb29c8e992894f86f8263a6ffbc28c5bc45ad",
+      "status": "pinned",
+      "contentHash": "26eefac5fa9eac399c38967362bde9ea9a4355060ea3254e8402ae8dd09ff8e8",
+      "revisionDate": "2026-04-28"
+    },
+    "next-cache-components-adoption": {
+      "repository": "https://github.com/vercel/next.js",
+      "path": "skills/next-cache-components-adoption",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "MIT",
+      "revision": "b70ed77f014b79c8ddc9a2d57a4f533880956057",
+      "status": "pinned",
+      "contentHash": "77cfc3a93ae785cefcfaf55f920b6f39d182f41cc9c965c4740d399e33f775d7",
+      "revisionDate": "2026-06-24"
+    },
+    "next-cache-components-optimizer": {
+      "repository": "https://github.com/vercel/next.js",
+      "path": "skills/next-cache-components-optimizer",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "MIT",
+      "revision": "7941e38a4ebe4ad8b553bbf6939766a5d28c17fe",
+      "status": "pinned",
+      "contentHash": "f475e75f610f58db2232a4edb611d23360544f6cc9d41f9db194f41f7a0411cc",
+      "revisionDate": "2026-05-27"
+    },
+    "next-dev-loop": {
+      "repository": "https://github.com/vercel/next.js",
+      "path": "skills/next-dev-loop",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "MIT",
+      "revision": "d6952ba67e658c34943023d1de506f24e5cc1bf3",
+      "status": "pinned",
+      "contentHash": "4bfc29cc62ec5ecba73a51b44f3e45d96833582dd0d2f6e49e2075b880e52714",
+      "revisionDate": "2026-06-26"
+    },
+    "sarif-parsing": {
+      "repository": "https://github.com/trailofbits/skills",
+      "path": "plugins/static-analysis/skills/sarif-parsing",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "CC-BY-SA-4.0",
+      "revision": "debfb29c8e992894f86f8263a6ffbc28c5bc45ad",
+      "status": "pinned",
+      "contentHash": "16938af9159ef465916e62060bbae9f2d5839cffe151ad8e539151ab14d0e8ec",
+      "revisionDate": "2026-04-28"
+    },
+    "sentry-nextjs-sdk": {
+      "repository": "https://github.com/getsentry/sentry-agent-skills",
+      "path": "skills/sentry-nextjs-sdk",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": null,
+      "revision": null,
+      "status": "unresolved",
+      "contentHash": "68a218e77ecf35f24fddf054c1b985465fa9e33771bd37808d47d139180418c9",
+      "reason": "upstream repository has no licence (GitHub reports none); content matches commit 77d210f0ad4c49d530bbe0998732239d36b4fb67 but the pack stays unpinned until a licence is confirmed"
+    },
+    "supabase-postgres-best-practices": {
+      "repository": "https://github.com/supabase/agent-skills",
+      "path": "skills/supabase-postgres-best-practices",
+      "files": [
+        "SKILL.md"
+      ],
+      "license": "MIT",
+      "revision": "f4e22777fd8573537297b568c16e5a45a25927da",
+      "status": "pinned",
+      "contentHash": "e852973cfafcc5589b0a5462bda75cc0f78944e95206bae0aab4253b9dbfe9b4",
+      "revisionDate": "2026-04-05"
+    }
+  },
+  "droppedFromDownloadList": {
+    "azure-identity-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "azure-ai-openai-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "azure-ai-projects-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "azure-servicebus-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "azure-resource-manager-postgresql-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "azure-search-documents-dotnet": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "frontend-ui-dark-ts": "Azure/azure-skills returns 404 and the pack was never vendored",
+    "insecure-defaults": "now vendored as skills/insecure-defaults, outside the volt directory",
+    "differential-review": "now vendored as skills/differential-review, outside the volt directory",
+    "semgrep": "now vendored as skills/semgrep, outside the volt directory"
+  }
+}

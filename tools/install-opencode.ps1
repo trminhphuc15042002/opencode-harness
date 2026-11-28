@@ -75,12 +75,17 @@ $skillsDir = Join-Path $repo 'skills'
 $bad = @(Get-ChildItem $skillsDir -Directory | Where-Object { $_.Name -ne 'volt' -and -not (Test-Path (Join-Path $_.FullName 'SKILL.md')) } | ForEach-Object { $_.Name })
 if ($bad.Count -gt 0) { throw "skills without SKILL.md: $($bad -join ', '). Restore them from git (git checkout -- skills)." }
 $voltDir = Join-Path $skillsDir 'volt'
-$packs = @(Get-ChildItem $voltDir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
-if ($packs.Count -eq 0) {
-  "warn    no volt packs under $voltDir; run: powershell -NoProfile -ExecutionPolicy Bypass -File $voltDir\download-all.ps1"
+$manifestPath = Join-Path $skillsDir 'volt.upstream.json'
+if (-not (Test-Path $manifestPath)) { throw "Missing $manifestPath; restore it from git (git checkout -- skills/volt.upstream.json)." }
+$manifest = Get-Content -Raw -Encoding UTF8 $manifestPath | ConvertFrom-Json
+$absent = @($manifest.packs.PSObject.Properties | Where-Object { $_.Value.status -eq 'pinned' -and -not (Test-Path (Join-Path $voltDir "$($_.Name)\SKILL.md")) } | ForEach-Object { $_.Name })
+$unresolved = @($manifest.packs.PSObject.Properties | Where-Object { $_.Value.status -ne 'pinned' } | ForEach-Object { $_.Name })
+if ($absent.Count -gt 0) {
+  "warn    volt packs missing: $($absent -join ', '); run: powershell -NoProfile -ExecutionPolicy Bypass -File $voltDir\download-all.ps1"
 } else {
-  "ok      skills vendored ($($packs.Count) volt packs present)"
+  "ok      skills vendored (all pinned volt packs present)"
 }
+if ($unresolved.Count -gt 0) { "note    volt packs with no pinned source (never re-fetched): $($unresolved -join ', ')" }
 
 @"
 
