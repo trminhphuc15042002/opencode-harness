@@ -8,7 +8,8 @@ Captured: 2026-11-28T10:15:00+07:00
 Source: live
 
 Rules for the file:
-- Header: `Base URL:` (http or https), `Commit:` (HEAD of the back end when captured; it must be HEAD or an ancestor of it, and not older than the last change to the API code), `Captured:` (ISO time), `Source: live`. Any other source (mock, stub, fixture, recorded, hand-written) fails.
+- Header: `Base URL:` (http or https), `Commit:` (HEAD of the back end when captured; it must be HEAD or an ancestor of it, and not older than the last change to the API code), `Captured:` (ISO time), `Source: live`. The checker accepts only `Source: live` and a `Base URL:` that does not look like a mock service; the commit must exist in this repository.
+- What `API_EVIDENCE_PASS` proves: the file has the format above and says it is live. It does not prove the responses were really captured: a well-formed file written by hand would pass too. That is why the report names the exact commands and pastes their raw output, to be compared with this file.
 - One section `## AC<n> — <title>` for every AC the brief lists under `API ACs`; each holds one or more cases.
 - A case is a request block, then a `response` block. The request is a fenced `http` block (method, path or URL, headers, body) or a `bash` block with the exact `curl` command; secrets are written `<token>` or `<redacted>` (Bearer and Authorization values, JWTs, passwords, cookies, API keys, `access_token`). A shell variable such as `$TOKEN` also counts as a placeholder.
 - The `response` block is raw: status line (`HTTP/1.1 200 OK`), the relevant headers, a blank line, the full body (pretty or raw JSON). A body cut short is marked `…[truncated N bytes]`. A 2xx or 4xx body that claims JSON must parse.

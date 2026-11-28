@@ -46,7 +46,8 @@ PLACEHOLDER = re.compile(r"<[^<>\s]+>|\$\{?\w+\}?")
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*([^\s`~]*)[^\n]*$")
 AC_HEAD = re.compile(r"^##[ \t]+AC(\d+)\b[ \t]*(?:[—–:-]+[ \t]*)?(.*)$")
 HEADER_KEY = re.compile(r"^[-*\s]*(Base URL|Commit|Captured|Source)[ \t]*:[ \t]*(.*?)[ \t]*$", re.I)
-SECRET_KEYS = r"password|passwd|secret|client_secret|api[_-]?key|access_token|refresh_token|id_token|token"
+SECRET_KEYS = (r"password|passwd|secret|client[_-]?secret|secret[_-]?key|private[_-]?key|api[_-]?key|access[_-]?token|refresh[_-]?token|"
+               r"id[_-]?token|auth[_-]?token|session[_-]?token|token")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*")
 
 
@@ -183,6 +184,13 @@ def _secrets(text: str) -> "list[int]":
             value = next((g for g in m.groups() if g is not None), "")
             if " " not in value.strip() and real(value) and value not in ("null", "true", "false"):
                 hits.add(no)
+        for m in re.finditer(r"(?:^|\s)(?:-u|--user)(?:[ \t]+|=)(?:\"([^\"]*)\"|'([^']*)'|(\S+))", line):
+            login = next(g for g in m.groups() if g is not None)
+            if ":" in login and real(login.split(":", 1)[1]):
+                hits.add(no)
+        for m in re.finditer(r"://[^/\s:@]+:([^/\s@]+)@", line):
+            if real(m[1]):
+                hits.add(no)
     return sorted(hits)
 
 
@@ -298,8 +306,7 @@ def _freshness(repo: str, sha: str, brief: "str | None", info: "dict | None", fr
         return [("header", f"Commit {sha!r} is not a git sha")]
     code, full = _git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}")
     if code != 0:
-        warnings.append(("commit-unknown", f"Commit {sha} is not in this repository, so its age was not checked"))
-        return []
+        return [("commit-unknown", f"Commit {sha} is not a commit of this repository (or the abbreviation is ambiguous): capture again from a commit that is HEAD or one of its ancestors")]
     if _git(repo, "merge-base", "--is-ancestor", full, "HEAD")[0] != 0:
         return [("commit-not-ancestor", f"Commit {sha[:12]} is neither HEAD nor one of its ancestors: capture again on this branch")]
     globs = (info["paths"] if info else []) or ([] if front or not brief else list(gate.parse_task(brief).get("scope", [])))

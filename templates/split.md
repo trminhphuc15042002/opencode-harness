@@ -10,7 +10,7 @@ file; shared files (lockfile, package.json, migrations, route/i18n/barrel index)
 
 API-first tickets (Mandate `- API-first: on`) add a sixth column `api`: `produces AC1, AC3` for the slice that starts the API and
 captures `.forge/api-evidence.md` for those ACs, `needs AC1, AC3` (or just `needs`) for a slice that is built from that evidence, `-`
-for the rest. A `needs` slice is the front end of `Needs API evidence: yes`: it must `depends_on` the `produces` slice (so it comes in a
+for the rest (`produces` with no ACs matches every AC). A `needs` slice is the front end of `Needs API evidence: yes`: it must `depends_on` the `produces` slice (so it comes in a
 later wave) or `split_check.py` fails, and `brief.py build` refuses its brief until `api_evidence.py` passes. Leave the column out
 when the ticket is not API-first.
 

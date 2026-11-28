@@ -215,12 +215,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(rules(errors), ["stale-evidence"])
         self.assertEqual(self.check(evidence(self.git("rev-parse", "HEAD")))[0], [])
 
-    def test_uncommitted_api_code_fails_and_unknowns_only_warn(self):
+    def test_uncommitted_api_code_and_an_unknown_commit_fail_and_a_missing_api_path_only_warns(self):
         (self.repo / "api/a.py").write_text("dirty\n", encoding="utf-8")
         self.assertEqual(rules(self.check(evidence(self.sha))[0]), ["uncommitted-api"])
         self.git("checkout", "--", "api/a.py")
-        errors, warnings = self.check(evidence("a" * 40))
-        self.assertEqual((errors, rules(warnings)), ([], ["commit-unknown"]))
+        errors, _ = self.check(evidence("a" * 40))
+        self.assertEqual(rules(errors), ["commit-unknown"])
+        self.assertEqual(self.check(evidence(self.sha[:8]))[0], [])
+        self.assertEqual(self.check(evidence(self.sha[:7].upper()))[0], [])
         no_paths = BRIEF.replace("- API paths: api/**\n", "").replace("- Files/area (allowed path globs): api/**, web/**", "- Files/area (allowed path globs): api/**")
         self.assertEqual(self.check(evidence(self.sha), brief=no_paths)[0], [])
         front = BRIEF.replace("- API paths: api/**\n", "- Needs API evidence: yes\n")
@@ -228,10 +230,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual((errors, rules(warnings)), ([], ["stale-unknown"]))
 
     def test_secrets_must_be_placeholders(self):
-        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"
+        jwt = ".".join(["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r"])
+        stripe = "sk_" + "live_" + "0123456789abcdef"
         dirty = (f"Authorization: Bearer {jwt}", "Authorization: Bearer abc123", 'Authorization: Basic dXNlcjpwYXNz',
                  'Cookie: sid=abc123', 'Set-Cookie: sid=abc123; HttpOnly', 'X-Api-Key: k_live_9999', '{"password": "hunter2"}',
-                 '"access_token": "abcdef"', "password=hunter2", f'{{"token": "{jwt}"}}', "curl -H 'Authorization: Bearer sk_live_0123456789abcdef'")
+                 '"access_token": "abcdef"', "password=hunter2", f'{{"token": "{jwt}"}}', f"curl -H 'Authorization: Bearer {stripe}'",
+                 '{"accessToken": "abcdef"}', '{"refreshToken": "abcdef"}', '{"idToken": "abcdef"}', '{"apiKey": "abcdef"}',
+                 '{"clientSecret": "abcdef"}', '{"Password": "hunter2"}', '{"secretKey": "abcdef"}', '{"authToken": "abcdef"}',
+                 "curl -u admin:hunter2 http://x", "curl --user admin:hunter2 http://x", "curl --user=admin:hunter2 http://x",
+                 "curl -u 'admin:hunter2' http://x", "curl http://admin:hunter2@localhost:3101/api")
         for line in dirty:
             with self.subTest(line=line):
                 body = f"curl http://x -d '{line}'" if "curl" not in line else line
@@ -239,7 +246,9 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(rules(errors), ["secret"], line)
         clean = ("Authorization: Bearer <token>", "Authorization: Bearer <redacted>", 'Authorization: Bearer $TOKEN', '{"password": "<redacted>"}',
                  '{"token": "<token>"}', 'Cookie: sid=<redacted>', '{"errors": {"password": ["Mật khẩu quá ngắn"]}}', '{"password": ""}',
-                 '{"password": "Mật khẩu quá ngắn"}', '"tokenType": "Bearer"', "-d password=<redacted>")
+                 '{"password": "Mật khẩu quá ngắn"}', '"tokenType": "Bearer"', "-d password=<redacted>",
+                 "curl -u admin:<redacted> http://x", "curl -u admin:$PASS http://x", "curl -u admin http://x", '{"accessTokenExpiresIn": 3600}',
+                 '{"accessToken": "<token>"}', "curl http://localhost:3101/api")
         for line in clean:
             with self.subTest(line=line):
                 self.assertEqual(self.check(evidence(self.sha, extra=NOTES + f"```bash\ncurl http://x -d '{line}'\n```\n"))[0], [], line)

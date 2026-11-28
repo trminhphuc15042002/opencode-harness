@@ -758,6 +758,82 @@ class VerifyTests(unittest.TestCase):
         code, text, _ = self.run_verify()
         self.assertEqual((code, [r.split("  ")[0] for r in self.mock_data(text)["FAIL"]]), (1, ["web/a.ts:1"]))
 
+    def test_json_mjs_cjs_and_svelte_files_are_scanned_too(self):
+        self.check("true\n")
+        self.brief()
+        for path in ("src/a.mjs", "src/b.cjs", "src/c.svelte"):
+            self.write(path, "const mockData = []\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, sorted(r.split("  ")[0] for r in self.mock_data(text)["FAIL"])), (1, ["src/a.mjs:1", "src/b.cjs:1", "src/c.svelte:1"]))
+
+    def test_a_new_json_data_file_with_sibling_objects_is_sample_data_but_other_json_is_not(self):
+        rows = lambda n: ",\n".join(f'  {{ "id": {i}, "name": "x{i}" }}' for i in range(n))  # noqa: E731
+        self.check("true\n")
+        self.brief()
+        self.write("src/users.json", f"[\n{rows(5)}\n]\n")
+        self.write("src/short.json", f"[\n{rows(4)}\n]\n")
+        self.write("tests/users.json", f"[\n{rows(9)}\n]\n")
+        self.write("src/fixtures/users.json", f"[\n{rows(9)}\n]\n")
+        self.write("package.json", '{ "name": "x", "devDependencies": { "msw": "^2.0.0", "faker": "1" } }\n')
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, [r.split("  ")[0] for r in self.mock_data(text)["FAIL"]]), (1, ["src/users.json:2"]))
+        self.brief("- Mock-ok: src/users.json — seed list agreed with the PO\n")
+        code, text, _ = self.run_verify()
+        self.assertEqual((code, self.mock_data(text)["FAIL"], len(self.mock_data(text)["Cleared"])), (0, [], 1))
+
+    def test_importing_a_local_json_data_file_is_a_hit(self):
+        bad = ("import users from './mockUsers.json'", "import data from '../lib/data.json'", "const s = require('./sample-items.json')",
+               "const f = await import('./fake_rows.json')", "import x from '@/lib/fixture.json'")
+        good = ("import cfg from './config.json'", "import vi from './i18n/vi.json'", "import pkg from './package.json'", "import data from './dataset'")
+        for line in bad:
+            with self.subTest(line=line):
+                self.git("reset", "-q", "--hard", self.base)
+                self.brief()
+                code, text, _ = self.front_commit("src/page.ts", f"{line}\n")
+                self.assertEqual((code, len(self.mock_data(text)["FAIL"])), (1, 1), line)
+        for line in good:
+            with self.subTest(line=line):
+                self.git("reset", "-q", "--hard", self.base)
+                self.brief()
+                code, text, _ = self.front_commit("src/page.ts", f"{line}\n")
+                self.assertEqual((code, self.mock_data(text)["FAIL"]), (0, []), line)
+
+    def test_the_section_says_what_it_scans_and_what_it_does_not(self):
+        self.check("true\n")
+        self.brief()
+        self.write("src/a.ts", "const a = 1\n")
+        self.write("src/index.html", "<p>msw</p>\n")
+        self.write("config/app.yml", "mockData: true\n")
+        self.write("README.md", "mockData\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        section = text.split("\n## Mock data\n")[1].split("\n## Check configuration")[0]
+        self.assertEqual(code, 0)
+        self.assertIn("Scanned file types: .cjs, .cs,", section)
+        self.assertIn(".json", section)
+        self.assertIn("Any other type is not scanned.", section)
+        self.assertIn("Not scanned in this diff: .html (1), .yml (1).", section)
+        self.base = self.git("rev-parse", "HEAD")
+        self.write("src/b.ts", "const b = 1\n")
+        self.commit()
+        self.assertIn("Not scanned in this diff: nothing.", self.run_verify()[1])
+
+    def test_an_unreadable_split_fails_closed_for_an_api_first_brief_only(self):
+        self.check("true\n")
+        self.brief("- API-first: on\n- API ACs: AC1\n", needs=False)
+        self.write(".forge/split.md", "this is not a split\n")
+        self.write("web/a.ts", "const a = 1\n")
+        self.commit()
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 1)
+        self.assertIn("mock data: not measured (VerifyError: .forge/split.md cannot be read", text)
+        self.brief(needs=False)
+        code, text, _ = self.run_verify()
+        self.assertEqual(code, 0)
+        self.assertNotIn("## Mock data", text)
+
     def test_a_mock_scan_that_crashes_fails_closed(self):
         self.check("true\n")
         self.brief()

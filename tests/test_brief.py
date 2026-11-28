@@ -450,7 +450,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("### Card: build on the live API", text)
 
     def test_a_front_end_brief_is_refused_until_the_evidence_passes_and_then_built(self):
-        self.api_brief("- API-first: on\n- API ACs: AC1\n- Needs API evidence: yes\n")
+        self.api_brief("- API-first: on\n- API ACs: AC1\n- API paths: api/**\n- Needs API evidence: yes\n")
         for role in ("worker-low", "worker-high", "arbiter", "ui-qa"):
             with self.subTest(role=role):
                 code, out, err = self.run_main("build", "--role", role, "--baseline", "HEAD")
@@ -459,7 +459,8 @@ class BuildTests(unittest.TestCase):
                 self.assertIn("API_EVIDENCE_PASS", err)
         self.assertEqual(list((self.repo / ".forge").glob("brief*")), [])
         for bad, rule in ((evidence(self.base, source="mock"), "not-live"), (evidence(self.base).replace("HTTP/1.1 200 OK", "200 OK"), "no-status"),
-                          (evidence(self.base).replace("## AC1", "## AC2"), "missing-ac"), (evidence("0" * 40) + "\nAuthorization: Bearer abc\n", "secret")):
+                          (evidence(self.base).replace("## AC1", "## AC2"), "missing-ac"), (evidence(self.base) + "\nAuthorization: Bearer abc\n", "secret"),
+                          (evidence("0" * 40), "commit-unknown")):
             with self.subTest(rule=rule):
                 self.put("api-evidence.md", bad)
                 code, out, _ = self.run_main("build", "--role", "worker-medium", "--baseline", "HEAD")
@@ -498,7 +499,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(brief.card_names(backend, "arbiter", [], None), [])
 
     def test_a_split_slice_marks_its_own_side_and_the_split_wins_over_the_mandate(self):
-        self.api_brief("- API-first: on\n- API ACs: AC1\n")
+        self.api_brief("- API-first: on\n- API ACs: AC1\n- API paths: api/**\n")
         self.put("split.md", "## Slices\n| id | tier | files | depends_on | verify | api |\n|---|---|---|---|---|---|\n"
                  "| S1 | medium | `packages/api/**` | - | t | produces AC1 |\n| S2 | low | `apps/web/src/ui/y.tsx` | S1 | t | needs AC1 |\n"
                  "| S3 | low | `docs/x.md` | - | t | - |\n")
@@ -532,6 +533,13 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.run_main("build", "--role", "worker-low", "--baseline", "HEAD", "--slice", "S1", "--worktree", str(tree))[0], 2)
         self.put("task.md", with_api("- Needs API evidence: yes\n"))
         self.assertEqual(rules(with_api("- Needs API evidence: yes\n")), ["api-first-off"])
+
+    def test_warnings_from_the_evidence_check_reach_the_build_output(self):
+        self.api_brief("- API-first: on\n- API ACs: AC1\n- Needs API evidence: yes\n")
+        self.put("api-evidence.md", evidence(self.base))
+        code, out, err = self.run_main("build", "--role", "worker-low", "--baseline", "HEAD")
+        self.assertEqual(code, 0, out)
+        self.assertIn("warning: api-evidence stale-unknown", err)
 
     def test_evidence_older_than_the_api_code_stops_the_front_end_build(self):
         self.api_brief("- API-first: on\n- API ACs: AC1\n- API paths: api/**\n- Needs API evidence: yes\n")

@@ -263,13 +263,13 @@ def apply_slice(body: str, repo: str, slice_id: str) -> "tuple[str, str, dict]":
     return new, note, mine[0]
 
 
-def api_gate(repo: str, text: str, row: "dict | None") -> "list[tuple[str, str]]":
-    """Why the front-end brief cannot be built yet; empty when `.forge/api-evidence.md` passes `tools/api_evidence.py`."""
+def api_gate(repo: str, text: str, row: "dict | None") -> "tuple[list[tuple[str, str]], list[tuple[str, str]]]":
+    """(why the front-end brief cannot be built yet, warnings); no findings when `.forge/api-evidence.md` passes `tools/api_evidence.py`."""
     path = Path(repo, api.EVIDENCE)
     if not path.is_file():
-        return [("no-evidence", f"{path.as_posix()} not found: the back-end slice writes it first (templates/api-evidence.md)")]
+        return [("no-evidence", f"{path.as_posix()} not found: the back-end slice writes it first (templates/api-evidence.md)")], []
     mark = row.get("api") if row else None
-    return api.check(repo, gate.read_text(path), text, (mark or {}).get("acs") or None, needs=True)[0]
+    return api.check(repo, gate.read_text(path), text, (mark or {}).get("acs") or None, needs=True)
 
 
 def git(repo: str, *args: str) -> str:
@@ -290,9 +290,11 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
         body, slice_note, row = apply_slice(body, repo, slice_id)
     mode = api_mode(text, row)
     if mode == "fe":
-        findings = api_gate(repo, text, row)
+        findings, warnings = api_gate(repo, text, row)
         if findings:
             raise BriefRefused(findings)
+        for rule, message in warnings:
+            print(f"warning: api-evidence {rule} {message}", file=sys.stderr)
     title = body.split("\n", 1)[0].lstrip("# ").strip()
     preamble = (ROOT / "templates" / "worker-preamble.md").read_text(encoding="utf-8").strip("\n")
     preamble = preamble.replace("<absolute worktree path>", worktree).replace("<worktree>", worktree)

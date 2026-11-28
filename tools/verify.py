@@ -334,7 +334,10 @@ MOCK_PATTERNS = (
     ("mockData", re.compile(r"\b(?:mockData|mock_data)\b")),
     ("MOCK_ constant", re.compile(r"\bMOCK_[A-Z0-9_]+")),
     ("fakeData", re.compile(r"\b(?:fakeData|fake_data)\b")),
+    ("import of a local JSON data file", re.compile(r"(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)['\"][^'\"]*?[^'\"/]*(?:data|sample|mock|fake|fixture)[^'\"/]*\.json['\"]", re.I)),
 )
+MOCK_EXT = DUP_EXT | {"mjs", "cjs", "svelte", "json"}
+MOCK_NOISE = {"md", "txt", "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "woff", "woff2", "ttf", "map", "lock", "snap", "log"}
 MOCK_REPEAT = 5
 MOCK_OK = re.compile(r"^`?([^\s`]+)`?[ \t]+(?:—|–|--|-)[ \t]*(\S.*)$")
 OBJ_LITERAL = re.compile(r"\{[^{}]*\}")
@@ -365,25 +368,43 @@ def mock_ok(repo: str) -> "set[str]":
     return {m[1].replace("\\", "/").removeprefix("./") for v in values if (m := MOCK_OK.match(v))}
 
 
+def mock_source(path: str) -> bool:
+    parts = path.split("/")
+    ext = parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
+    return ext in MOCK_EXT and not (set(parts[:-1]) & DUP_SKIP_DIRS) and not DUP_SKIP_NAME.search(parts[-1])
+
+
 def mock_scope(repo: str) -> "list[str] | None | bool":
-    """False: the ticket needs no API evidence; None: every added source file counts; a list: only the files of the split's `needs` slices."""
+    """False: the ticket needs no API evidence; None: every added source file counts; a list: only the files of the split's `needs` slices.
+    A split that cannot be read raises: an API-first ticket must not lose its scan to a typo."""
     task = Path(repo, ".forge", "task.md")
     if not task.is_file():
         return False
-    if api.brief_api(gate.read_text(task))["needs"]:
+    info = api.brief_api(gate.read_text(task))
+    if info["needs"]:
         return None
     split = Path(repo, ".forge", "split.md")
-    slices = split_check.parse_split(gate.read_text(split)) if split.is_file() else []
-    globs = [g for s in slices if isinstance(slices, list) and (s.get("api") or {}).get("kind") == "needs" for g in s["files"]]
+    if not split.is_file():
+        return False
+    slices = split_check.parse_split(gate.read_text(split))
+    if isinstance(slices, str):
+        if not info["first"]:
+            return False
+        raise VerifyError(f".forge/split.md cannot be read ({slices}), so the front-end files are unknown")
+    globs = [g for s in slices if (s.get("api") or {}).get("kind") == "needs" for g in s["files"]]
     return globs or False
 
 
-def mock_data(repo: str, base: str, head: str, scope: "list[str] | None", allowed: "set[str]") -> "tuple[list[str], list[str]]":
-    """(fail rows, cleared rows): added lines of non-test source that fake the API (msw, faker, mock data names, inline sample arrays)."""
+def mock_data(repo: str, base: str, head: str, scope: "list[str] | None", allowed: "set[str]") -> "tuple[list[str], list[str], dict[str, int]]":
+    """(fail rows, cleared rows, extensions of added files that were not scanned): added lines of non-test source that fake the API."""
     added, _ = diff_hunks(repo, base, head)
     guard = split_check.guard
     globs = [split_check._norm_glob(g) for g in scope or []]
-    paths = [p for p in sorted(added) if dup_source(p) and not MOCK_PATH_SKIP.search(p) and (scope is None or guard._matches_any(globs, guard._norm_rel(p)))]
+    inside = [p for p in sorted(added) if not MOCK_PATH_SKIP.search(p) and (scope is None or guard._matches_any(globs, guard._norm_rel(p)))]
+    paths = [p for p in inside if mock_source(p)]
+    unscanned = collections.Counter(p.rsplit(".", 1)[-1].lower() if "." in p.rsplit("/", 1)[-1] else "(none)" for p in inside if not mock_source(p))
+    for noise in MOCK_NOISE:
+        unscanned.pop(noise, None)
     fail, cleared = [], []
     for path, data in zip(paths, blobs(repo, [f"{head}:{p}" for p in paths])):
         if not data or b"\0" in data[:8192] or len(data) > DUP_MAX_BYTES:
@@ -392,7 +413,7 @@ def mock_data(repo: str, base: str, head: str, scope: "list[str] | None", allowe
         hits = []
         for start, count in added[path]:
             block = lines[start - 1:start - 1 + count]
-            for i, line in enumerate(block):
+            for i, line in enumerate(() if path.endswith(".json") else block):
                 if line.strip().startswith(("//", "/*", "*", "# ")):
                     continue
                 name = next((n for n, rx in MOCK_PATTERNS if rx.search(line)), None)
@@ -401,23 +422,27 @@ def mock_data(repo: str, base: str, head: str, scope: "list[str] | None", allowe
             if (n := repeated_objects("\n".join(block))) is not None:
                 hits.append((start + n - 1, f"inline array of >= {MOCK_REPEAT} objects with the same keys"))
         (cleared if path in allowed else fail).extend(f"{path}:{no}  {name}" for no, name in sorted(set(hits)))
-    return fail, cleared
+    return fail, cleared, dict(unscanned)
 
 
 def mock_section(repo: str, base: str, head: str) -> "tuple[list[str], str]":
     """(reasons that fail the verdict, the `## Mock data` section text); both empty when the ticket needs no API evidence."""
-    scope = mock_scope(repo)
-    if scope is False:
-        return [], ""
     try:
-        fail, cleared = mock_data(repo, base, head, scope, mock_ok(repo))
+        scope = mock_scope(repo)
+        if scope is False:
+            return [], ""
+        fail, cleared, unscanned = mock_data(repo, base, head, scope, mock_ok(repo))
     except Exception as exc:  # noqa: BLE001 - an unmeasured diff must not pass as a clean one
         return [f"mock data: not measured ({type(exc).__name__}: {exc})"], f"## Mock data\n\nnot measured: {type(exc).__name__}: {exc}\n"
     rule = ("Added lines of non-test source (tests, specs, e2e, fixtures, __mocks__ and stories paths are skipped) that name msw, faker, "
             "`__mocks__`, a jest/vi mock of an API client, mockData, MOCK_ constants, fakeData, or hold >= 5 sibling object literals with the "
-            "same keys. A front-end ticket must use the live API: every hit FAILS unless the Mandate has `- Mock-ok: <path> — <reason>` for the path.")
+            "same keys, or import a local JSON data file named data/sample/mock/fake/fixture (a .json file itself is only checked for the sibling objects). "
+            "A front-end ticket must use the live API: every hit FAILS unless the Mandate has `- Mock-ok: <path> — <reason>` for the path. "
+            f"Scanned file types: {', '.join('.' + e for e in sorted(MOCK_EXT))}. Any other type is not scanned.")
+    rest = ", ".join(f".{e} ({n})" for e, n in sorted(unscanned.items()))
     block = lambda title, rows: [f"### {title}", "", *([f"- {r}" for r in rows] or ["- none"]), ""]  # noqa: E731
-    text = "\n".join(["## Mock data", "", rule, "", *block("FAIL", fail), *block("Cleared by Mock-ok", cleared)])
+    text = "\n".join(["## Mock data", "", rule, "", f"Not scanned in this diff: {rest}." if rest else "Not scanned in this diff: nothing.", "",
+                      *block("FAIL", fail), *block("Cleared by Mock-ok", cleared)])
     return ([f"mock data: {len(fail)} hit(s), see ## Mock data"] if fail else []), text
 
 

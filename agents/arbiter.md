@@ -48,6 +48,7 @@ When the ticket worktree has `.forge/task.md`, write `<ticket worktree>/.forge/a
 ## API evidence
 - A brief with `- API-first: on` lists `API ACs`; the evidence is `<ticket worktree>/.forge/api-evidence.md` (format `templates/api-evidence.md`, checked by `python E:/config_harmess/tools/api_evidence.py --repo <ticket worktree>`: `API_EVIDENCE_PASS`).
 - Failed items: an API AC with no matching case (request and raw response) in the evidence; front-end code that reads, sends or shows a field, status code or error shape absent from the evidence cases; a `## Mock data` FAIL in `.forge/checks.md` that no `Mock-ok:` line in the Mandate clears; evidence that is not live (`Source:` other than `live`, a mock or stub Base URL, responses that look retyped or tidied, a `Commit:` older than the API code) or edited by hand after capture.
+- `API_EVIDENCE_PASS` proves only the format and a self-declared `Source: live`; a well-formed file written by hand passes. Compare the worker's reported curl commands and their raw output with the file case by case: a case with no reported command, or with a response that differs from the reported output, is a failed item.
 - A front-end diff that adds a hard-coded sample array, `msw`, `faker` or a mock service in non-test code is a failed item even when verify stayed green. Cite the evidence case (`AC<n> case <m>`) for every field you accept.
 
 ## Skills (load on demand, max 2 per run)
