@@ -24,6 +24,7 @@ These come from repeated past mistakes and hold even if Hindsight recall is empt
 - Primary agents (`forge`, `brainstorm*`) state assumptions and ask before dispatching when a request has several readings, and push back when a simpler approach exists. Subagents never ask: they take the most reasonable reading, list assumptions, and return a blocker if the ambiguity changes the outcome.
 - Every changed line traces to the request; no reformatting or refactoring of adjacent code. Remove only orphans your change created; report unrelated dead code instead of deleting it.
 - Skills: load one only at the step that uses it, at most 1-2 per session; delegate other phases to subagents. Read large files in slices (grep/codegraph first). This policy wins over the using-superpowers "1% chance" rule.
+- Diagrams in artifacts and slide decks: a flow, architecture or chart is drawn with `diagram-design` (under forge, `doc-writer` draws it) as an HTML/SVG file; the page builder pastes that SVG inline and adds the font `<link>` from `skills/diagram-design/references/style-guide.md` § Typography. Never a Mermaid block; Mermaid stays for documents in git, and a Dashboard-type artifact keeps its own charts.
 
 # GitHub account routing
 

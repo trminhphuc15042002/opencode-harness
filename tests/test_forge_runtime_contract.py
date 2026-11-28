@@ -378,6 +378,13 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                 bad.append(line[:60])
         self.assertEqual(bad, [], f"pointer bullets with wrong shape: {bad}")
 
+    def test_artifact_diagrams_use_diagram_design(self):
+        rules = read("rules/global-AGENTS.md")
+        self.assertIn("Never a Mermaid block", rules)
+        self.assertIn("`diagram-design`", rules)
+        self.assertIn("skills/diagram-design/references/style-guide.md", rules)
+        self.assertIn("artifact pages", read("agents/doc-writer.md"))
+
 
 if __name__ == "__main__":
     unittest.main()
