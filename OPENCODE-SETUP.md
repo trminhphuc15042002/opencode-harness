@@ -215,10 +215,15 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 ## 6. Skills & Repo cài skills
 
 ### Skill nằm ở đâu
-1. `E:\config_harmess\skills\` là nguồn duy nhất. OpenCode đọc qua junction `~/.config/opencode/skills` → `E:\config_harmess\skills` (quét đệ quy, nên cả `volt/<pack>/SKILL.md`).
+1. `E:\config_harmess\skills\` là nguồn duy nhất cho skill của harness và skill vendored (trừ 6 skill ở mục 4). OpenCode đọc qua junction `~/.config/opencode/skills` → `E:\config_harmess\skills` (quét đệ quy, nên cả `volt/<pack>/SKILL.md`).
 2. Claude Code đọc `~/.claude/skills/`, nơi `python tools/sync_claude_code.py` tạo **một link cho mỗi skill** (thư mục con trực tiếp của `skills/` có `SKILL.md`), không link cả thư mục. Skill mới ở `skills/` phải chạy lại sync mới thấy trong Claude Code. `volt/` không có `SKILL.md` ở gốc nên sync không link các pack bên trong: pack volt chỉ dùng được trên OpenCode.
 3. `.opencode/skills/` (per-project) vẫn được quét nếu project có.
-4. `~/.opencode/skills` và `~/.agents/skills` không còn dùng: `ui-ux-pro-max` và `diagram-design` đã vendored vào repo.
+4. `~/.opencode/skills/` (thư mục riêng của máy, **không** nằm trong repo) vẫn còn 6 skill sống: `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling` (phần còn lại của bộ ui-ux-pro-max; chính `ui-ux-pro-max` đã vendored vào `skills/`). Khi cài lại máy phải backup và chép lại thư mục này; đưa 6 skill đó vào repo là việc riêng. `~/.agents/skills` không còn dùng: `diagram-design` đã vendored.
+
+> **Quan trọng:** opencode **không đọc `skills.paths` trong config**, chỉ quét các thư mục cố định ở trên. Skill mới đặt vào `E:\config_harmess\skills\<name>` là được discover qua junction.
+> **Không** tạo thêm junction từng skill ở `~/.opencode/skills` (gây nạp trùng; 5 junction cũ đã gỡ 2026-10-23). Cài lại máy dùng `tools/install-opencode.ps1`.
+> `pick-ui-library` có `disable-model-invocation: true` nên bị ẩn khỏi danh sách skill của model; `ux-ui` đọc thẳng file `SKILL.md` của nó.
+> `design`, `brand`, `banner-design`, `ui-styling`, `design-system` (`~/.opencode/skills`) đặt `disable-model-invocation: true`; chỉ chạy khi gọi tay. Khi cập nhật bộ ui-ux-pro-max phải đặt lại dòng này.
 
 ### Canonical `E:\config_harmess\skills\`
 Danh sách dưới đây phải khớp thư mục có `SKILL.md` ngay dưới `skills/` (test `tests/test_setup_docs.py` kiểm; thêm hay bỏ skill thì sửa cả đây).
@@ -319,7 +324,7 @@ Get-NetTCPConnection -State Listen | ? LocalPort -in 9177,57123
 
 ## 11. Lịch sử quyết định quan trọng
 
-- **2026-11-28 (skill vendored):** skill bên thứ ba chuyển vào `skills/` kèm file ghi nguồn, bản ghim và giấy phép (impeccable, ui-ux-pro-max, apple-design, emil-design-eng, diagram-design, ponytail*, humanizer, humanizer-vi, grammar-checker-vi, volt); `skills/external-skills.json` ghi skill chỉ có trên OpenCode (superpowers); Claude Code link từng skill qua `tools/sync_claude_code.py`; `install-opencode.ps1` không còn clone ponytail; `~/.agents/skills` và `~/.opencode/skills` không còn dùng.
+- **2026-11-28 (skill vendored):** skill bên thứ ba chuyển vào `skills/` kèm file ghi nguồn, bản ghim và giấy phép (impeccable, ui-ux-pro-max, apple-design, emil-design-eng, diagram-design, ponytail*, humanizer, humanizer-vi, grammar-checker-vi, volt); `skills/external-skills.json` ghi skill chỉ có trên OpenCode (superpowers); Claude Code link từng skill qua `tools/sync_claude_code.py`; `install-opencode.ps1` không còn clone ponytail; `~/.agents/skills` không còn dùng; `~/.opencode/skills` vẫn giữ 6 skill chưa vendored (banner-design, brand, design, design-system, slides, ui-styling).
 - **2026-10-23:** `brainstorm`/`brainstorm-low` được research web, ghi nguồn trong `## Sources`; gỡ skill `codebase-memory` (3 bản), 5 junction trùng ở `~/.opencode/skills` và `ppt-master`; Figwright nối vào `ux-ui` (đọc Figma; vẽ chỉ khi human duyệt) và `ui-qa`; `doc-writer` dùng `humanizer` (EN), `grammar-checker-vi` + `humanizer-vi` (VI), `diagram-design`; `ux-ui` đọc DESIGN.md brand từ `E:\tools\awesome-design-md`; `~/.claude/settings.json` gỡ 5 hook `cbm-*`, tắt plugin `claude-mem` (backup `settings.json.bak-20261023`); `skills/ponytail` sparse-checkout loại `.openclaw/` để không nạp trùng 6 skill.
 - **2026-10-21 (plan review + 1M):** thêm agent `plan-review` (`claude-opus-5-5[1m]` high) review plan moderate+ với repo trước khi human duyệt; `revise` → brainstorm sửa 1 vòng → human duyệt. Forge, worker-low/medium/high và model mặc định lên `claude-sonnet-5-5[1m]`. `claude-haiku-5-5` bản thường đã là 1M nên context-explorer, doc-writer, agentgit giữ nguyên id.
 - **2026-10-20 (gỡ Hermes + 9router):** bỏ mọi tích hợp Hermes (ticket tool `--hermes-project`, verifier cross-review profile, integration agentpet-hermes, metadata `hermes:` trong skill, OPERATING-GUIDE viết lại theo OpenCode); bỏ 9router khỏi docs, tắt autostart và skill `harness` (oh-wrapper/orchestration.ps1); đồ gỡ ngoài repo đã xoá hẳn.

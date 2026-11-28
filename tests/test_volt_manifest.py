@@ -62,7 +62,8 @@ class VoltManifestTests(unittest.TestCase):
         found = BRANCH.search(text)
         self.assertIsNone(found, found and found.group(0))
         self.assertIn("volt.upstream.json", text)
-        self.assertIn("contentHash", text)
+        self.assertRegex(text, r"\$got\s+-ne\s+\$pack\.contentHash")
+        self.assertIn("hash mismatch", text)
         self.assertIn("raw.githubusercontent.com/$slug/$($pack.revision)/", text)
 
     def test_every_pack_has_a_scan_row(self):
