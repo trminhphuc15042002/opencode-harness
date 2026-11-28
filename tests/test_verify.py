@@ -541,6 +541,27 @@ class VerifyTests(unittest.TestCase):
         old = "".join(f"{line}  # old {k}\n" for k, line in enumerate(self.lines()))
         self.assert_copy_fails(old, old.replace("# old", "# new, reworded"))
 
+    def test_a_copy_with_a_hash_comment_glued_to_the_code_is_still_a_copy(self):
+        self.assert_copy_fails(self.code(12), "".join(f"{line}#note {k}\n" for k, line in enumerate(self.lines())))
+
+    def test_a_hash_outside_quotes_is_a_comment_in_python_ruby_and_powershell_but_not_in_shell_words(self):
+        keys = lambda text, path: [k for _, k in verify.dup_lines(text.encode(), path)]  # noqa: E731
+        for ext in ("py", "rb", "ps1"):
+            self.assertEqual(keys("total = compute(1, 2)#note\n", f"a.{ext}"), ["total=compute(1,2)"])
+        self.assertEqual(keys('print(f"{x:#x} {y!r}")#c\n', "a.py"), ['print(f"{x:#x}{y!r}")'])
+        self.assertEqual(keys("mask = '#fff' + \"#000\"#c\n", "a.py"), ["mask='#fff'+\"#000\""])
+        self.assertEqual(keys("cat file#name.txt $# ${#x}#c\n", "a.sh"), ["catfile#name.txt$#${#x}#c"])
+        self.assertEqual(keys("cat file#name.txt $# ${#x} # c\n", "a.sh"), ["catfile#name.txt$#${#x}"])
+
+    def test_a_lookalike_gate_line_still_enforces_the_gate(self):
+        self.check("true\n")
+        self.add_duplicate(12)
+        for line in ("- Reuse gates: on\n", "- Reuse gate: off\n", "- reuse gate: on\n"):
+            with self.subTest(line=line):
+                self.gated(gate_line=line)
+                code, text, _ = self.run_verify()
+                self.assertEqual((code, len(self.duplication(text)["FAIL"])), (1, 1), text)
+
     def test_comment_markers_inside_quotes_and_hashes_that_are_not_comments_stay(self):
         keys = lambda text, path: [k for _, k in verify.dup_lines(text.encode(), path)]  # noqa: E731
         self.assertEqual(keys("url = 'http://a.com/x'  // tail\n", "a.ts"), ["url='http://a.com/x'"])
@@ -563,6 +584,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_moved_code_is_not_a_copy(self):
         self.check("true\n")
+        self.gated()
         self.write("src/a.py", "def keep():\n    return 1\n\n" + self.code(14))
         self.base = self.commit()
         self.write("src/a.py", "def keep():\n    return 1\n")

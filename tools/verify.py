@@ -87,10 +87,12 @@ def dup_source(path: str) -> bool:
     return ext in DUP_EXT and not (set(parts[:-1]) & DUP_SKIP_DIRS) and not DUP_SKIP_NAME.search(parts[-1])
 
 
-def strip_comments(line: str, marks: "tuple[str, ...]", block: "tuple[str, str] | None", inside: bool) -> "tuple[str, bool]":
+def strip_comments(line: str, marks: "tuple[str, ...]", block: "tuple[str, str] | None", inside: bool,
+                   spaced: bool = False) -> "tuple[str, bool]":
     """The code of one line without trailing and inline comments, and whether a block comment is still open.
 
-    Markers inside '...', "..." or `...` do not count; `#` is a comment only at the start or after a space.
+    Markers inside '...', "..." or `...` do not count. With `spaced` (shell) a `#` is a comment only at the start or
+    after whitespace, because `$#` and `${#x}` are not comments; elsewhere a `#` outside quotes always is.
     """
     out, i, quote = [], 0, None
     while i < len(line):
@@ -115,7 +117,7 @@ def strip_comments(line: str, marks: "tuple[str, ...]", block: "tuple[str, str] 
         elif block and line.startswith(block[0], i):
             inside, i = True, i + len(block[0])
             continue
-        elif any(line.startswith(m, i) and (m != "#" or i == 0 or line[i - 1].isspace()) for m in marks):
+        elif any(line.startswith(m, i) and (not spaced or m != "#" or i == 0 or line[i - 1].isspace()) for m in marks):
             break
         else:
             out.append(c)
@@ -135,7 +137,7 @@ def dup_lines(data: bytes, path: str) -> "list[tuple[int, str]]":
     marks, block = DUP_LINE_COMMENT.get(ext, ()), DUP_BLOCK.get(ext)
     out, inside = [], False
     for no, raw in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-        code, inside = strip_comments(raw, marks, block, inside)
+        code, inside = strip_comments(raw, marks, block, inside, spaced=ext == "sh")
         line = re.sub(r"\s+", " ", code).strip()
         key = line.replace(" ", "")
         if len(key) >= DUP_MIN_CHARS and not DUP_IMPORT.match(line):
