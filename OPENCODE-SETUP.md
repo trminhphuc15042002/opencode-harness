@@ -249,7 +249,7 @@ Skill bên thứ ba được chép vào repo (không clone ngoài repo, không `
 | `skills/vietnamese-humanizer.upstream.json` | `humanizer-vi`, `grammar-checker-vi` |
 | `skills/volt.upstream.json` | mọi pack trong `skills/volt/` (bản ghim, giấy phép, hash nội dung) |
 
-`insecure-defaults`, `differential-review`, `semgrep` (bên thứ ba) chưa có file ghi nguồn; các skill còn lại do harness tự viết. Cập nhật một skill vendored: lấy đúng bản ghim mới, quét lại, rồi sửa file ghi nguồn của nó cùng lúc.
+7 skill bên thứ ba chưa có file ghi nguồn: `insecure-defaults`, `differential-review`, `semgrep`, `pick-ui-library`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`; các skill còn lại do harness tự viết hoặc đã có file ghi nguồn. Cập nhật một skill vendored: lấy đúng bản ghim mới, quét lại, rồi sửa file ghi nguồn của nó cùng lúc.
 
 ### Skill chỉ có trên OpenCode (superpowers)
 `skills/external-skills.json` liệt kê skill không nằm trong repo: gói `superpowers` (dependency trong `opencode/package.json`, cài bằng `npm install` ở `~/.config/opencode`). Trạng thái: OpenCode `installed`, Claude Code `not installed`. Danh sách lấy từ file đó: `brainstorming`, `writing-plans`, `using-git-worktrees`, `finishing-a-development-branch`, `verification-before-completion`, `requesting-code-review`, `test-driven-development`, `systematic-debugging`, `subagent-driven-development`, `executing-plans`. Khi chạy trên Claude Code, agent không gọi các skill này mà làm theo quy tắc trong chính file agent (ghi trong ghi chú adapter do sync sinh ra).
