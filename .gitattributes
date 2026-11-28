@@ -1,3 +1,5 @@
 # Vendored upstream copies: line endings normalised by git, local edits are recorded in each pin file (localChanges); no whitespace check
 skills/diagram-design/** -whitespace
 skills/ui-ux-pro-max/** -whitespace
+skills/impeccable/scripts/impeccable.cmd text eol=crlf
+skills/impeccable/scripts/impeccable text eol=lf

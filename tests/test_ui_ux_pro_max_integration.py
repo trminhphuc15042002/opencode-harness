@@ -18,6 +18,8 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         self.assertIn("Never pass `--persist`, `--force`, `--page` or `--output-dir`", text)
         self.assertIn("E:\\config_harmess\\skills\\ui-ux-pro-max", text)
         self.assertIn("Skill selection", text)
+        self.assertIn("never `reference/critique.md`", text)
+        self.assertIn("no `concept-seed`", text)
         self.assertIn("Existing approved tokens win", text)
 
 
