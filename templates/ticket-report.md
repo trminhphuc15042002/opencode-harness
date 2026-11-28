@@ -5,7 +5,7 @@
      Viết xong chạy humanizer-vi rồi grammar-checker-vi; giữ nguyên số liệu, mã, đường dẫn.
      Mục "Thiết kế hệ thống" chỉ viết khi ticket đổi cấu trúc: dịch vụ mới/đổi, hợp đồng API, schema/migration,
      hàng đợi/sự kiện, tích hợp, luồng xác thực, hoặc luồng dữ liệu chéo module. Sơ đồ vẽ bằng diagram-design,
-     inline SVG, không dùng Mermaid. Mục kiểm tra không có bằng chứng thì ghi "chưa có bằng chứng" và đưa sang
+     inline SVG, không dùng Mermaid. Mục kiểm tra không có bằng chứng thì ghi `rủi ro — chưa có bằng chứng` và đưa sang
      "Rủi ro còn lại và cần anh làm gì"; không tự suy ra kết quả. -->
 
 ## Tóm tắt

@@ -16,7 +16,7 @@ class TicketReportDesignPageTests(unittest.TestCase):
                        "Không đổi thiết kế hệ thống", "| Lựa chọn | Được | Mất |", "rủi ro — chưa có bằng chứng",
                        "luồng xác thực", "luồng dữ liệu chéo module", "tiêu đề `## Thiết kế hệ thống` vẫn giữ",
                        "kế hoạch đã được duyệt",
-                       "ok` / `không áp dụng` / `rủi ro"):
+                       "Chỉ có ba trạng thái", "Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, t)
         for check in ("Data", "Failure", "Scale", "Security & permissions", "Compatibility", "Observability"):
@@ -47,6 +47,7 @@ class TicketReportDesignPageTests(unittest.TestCase):
         self.assertIn("report-design.svg", dw)
         self.assertIn("diagram-design", dw)
         self.assertIn("rủi ro — chưa có bằng chứng", dw)
+        self.assertIn("one of ok / không áp dụng / rủi ro", dw)
         self.assertIn("## Trade-offs", dw)
         self.assertIn("## Trade-offs", read("agents/forge.md"))
         self.assertNotIn("`rủi ro` > `chưa có bằng chứng`", read("templates/ticket-report.md"))
