@@ -20,13 +20,13 @@
 Sơ đồ ngắn cho luồng người dùng hoặc dữ liệu đã thay đổi: [report-flow.svg](report-flow.svg). Bỏ mục này khi ticket không đổi luồng.
 
 ## Thiết kế hệ thống
-Chỉ ticket có đổi cấu trúc mới có mục này. Ticket không đổi thì thay cả mục bằng đúng một dòng: `Không đổi thiết kế hệ thống`.
+Ticket có đổi cấu trúc mới điền mục này. Đổi cấu trúc là một trong: dịch vụ mới hoặc đổi, hợp đồng API, schema/migration, hàng đợi/sự kiện, tích hợp, luồng xác thực, luồng dữ liệu chéo module. Ticket không đổi thì tiêu đề `## Thiết kế hệ thống` vẫn giữ và nội dung chỉ là đúng một dòng: `Không đổi thiết kế hệ thống`.
 
 ### Sơ đồ sau thay đổi
 Một sơ đồ duy nhất: [report-design.svg](report-design.svg). Phần mới, phần đổi và phần giữ nguyên được đánh dấu khác nhau, kèm chú giải.
 
 ### Design checks
-Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng chứng hoặc lý do. Mục `rủi ro` nêu luôn đề xuất ticket theo sau. Mục chưa có bằng chứng ghi `chưa có bằng chứng`. Mỗi dòng đúng một trạng thái: một dòng gộp nhiều ý thì lấy trạng thái xấu nhất (`rủi ro` > `chưa có bằng chứng` > `ok` > `không áp dụng`) và nêu phần còn thiếu.
+Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng chứng hoặc lý do. Mục `rủi ro` nêu luôn đề xuất ticket theo sau. Chỉ có ba trạng thái. Mục chưa có bằng chứng ghi `rủi ro — chưa có bằng chứng` và đưa vào mục "Rủi ro còn lại và cần anh làm gì". Mỗi dòng đúng một trạng thái: một dòng gộp nhiều ý thì lấy trạng thái xấu nhất (`rủi ro` > `ok` > `không áp dụng`) và nêu phần còn thiếu.
 <!-- Ánh xạ sang tám câu Design checks của brief: Data = Q2 + Q5 + phần rollback của Q8, Failure = Q6, Scale = Q1 + Q4, Security & permissions = Q7, Compatibility = Q3, Observability = Q8. -->
 - **Data:** <ok / không áp dụng / rủi ro> — chủ sở hữu dữ liệu, migration và cách rollback.
 - **Failure:** <ok / không áp dụng / rủi ro> — timeout, retry, chuyện gì xảy ra khi phụ thuộc ngoài ngừng chạy.
@@ -36,7 +36,7 @@ Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng ch
 - **Observability:** <ok / không áp dụng / rủi ro> — log hoặc metric nào cho biết chạy đúng.
 
 ### Trade-off
-Chỉ lấy từ phần Trade-off của brief đã đóng băng. Brief không có thì ghi `Chưa có bằng chứng` ở đây thay cho bảng, và đưa vào mục "Rủi ro còn lại và cần anh làm gì".
+Chỉ lấy từ brief đã đóng băng hoặc từ mục `## Trade-offs` của kế hoạch đã được duyệt khi lệnh viết báo cáo kèm kế hoạch đó. Cả hai đều không có thì ghi `Chưa có bằng chứng` ở đây thay cho bảng, và đưa vào mục "Rủi ro còn lại và cần anh làm gì".
 
 Quyết định đã chọn: <1 câu>.
 

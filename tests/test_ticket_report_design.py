@@ -13,7 +13,9 @@ class TicketReportDesignPageTests(unittest.TestCase):
     def test_template_has_three_parts_six_checks_and_omit_line(self):
         t = read("templates/ticket-report.md")
         for needle in ("## Thiết kế hệ thống", "### Sơ đồ sau thay đổi", "### Design checks", "### Trade-off",
-                       "Không đổi thiết kế hệ thống", "| Lựa chọn | Được | Mất |", "chưa có bằng chứng",
+                       "Không đổi thiết kế hệ thống", "| Lựa chọn | Được | Mất |", "rủi ro — chưa có bằng chứng",
+                       "luồng xác thực", "luồng dữ liệu chéo module", "tiêu đề `## Thiết kế hệ thống` vẫn giữ",
+                       "kế hoạch đã được duyệt",
                        "ok` / `không áp dụng` / `rủi ro"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, t)
@@ -44,7 +46,10 @@ class TicketReportDesignPageTests(unittest.TestCase):
         dw = read("agents/doc-writer.md")
         self.assertIn("report-design.svg", dw)
         self.assertIn("diagram-design", dw)
-        self.assertIn("chưa có bằng chứng", dw)
+        self.assertIn("rủi ro — chưa có bằng chứng", dw)
+        self.assertIn("## Trade-offs", dw)
+        self.assertIn("## Trade-offs", read("agents/forge.md"))
+        self.assertNotIn("`rủi ro` > `chưa có bằng chứng`", read("templates/ticket-report.md"))
         self.assertIn("Rủi ro còn lại và cần anh làm gì", dw)
         self.assertNotIn("Cần bạn làm gì", dw)
         self.assertIn("Chưa có bằng chứng", dw)
