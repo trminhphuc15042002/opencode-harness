@@ -9,9 +9,9 @@ SKILL = ROOT / "skills" / "impeccable"
 class ImpeccableIntegrationTests(unittest.TestCase):
     def test_pinned_skill_and_engine(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("version: 4.6.0\n", text)
+        self.assertIn("version: 4.11.1\n", text)
         self.assertNotIn("Bash(npx impeccable *)", text)
-        self.assertEqual((SKILL / "scripts" / "VERSION").read_text().strip(), "0.1.15")
+        self.assertEqual((SKILL / "scripts" / "VERSION").read_text().strip(), "0.1.31")
         self.assertTrue((SKILL / "scripts" / "impeccable.cmd").is_file())
         self.assertFalse((SKILL / "scripts" / "context.mjs").exists())
 
@@ -23,6 +23,15 @@ class ImpeccableIntegrationTests(unittest.TestCase):
         self.assertIn("read existing PRODUCT.md and DESIGN.md directly", text)
         self.assertIn("Never write production code", text)
         self.assertIn("Browser verification stays with ui-qa", text)
+        self.assertIn("pins skill 4.11.1 and engine 0.1.31", text)
+        self.assertIn("The only engine command this role runs is `context`", text)
+        self.assertIn("IMPECCABLE_NO_TELEMETRY=1", text)
+        self.assertIn("IMPECCABLE_NO_TASTE=1", text)
+        self.assertIn("IMPECCABLE_NO_UPDATE_CHECK=1", text)
+        self.assertIn("IMPECCABLE_NO_SWITCH_SYNC=1", text)
+        self.assertIn("DO_NOT_TRACK=1", text)
+        self.assertIn("the implementer runs no `impeccable` engine command", text)
+        self.assertIn("write nothing into the project", text)
 
 
 if __name__ == "__main__":

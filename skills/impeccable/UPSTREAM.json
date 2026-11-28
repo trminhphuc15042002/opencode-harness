@@ -1,12 +1,25 @@
 {
   "repository": "https://github.com/pbakaus/impeccable",
-  "release": "skill-v4.6.0",
+  "release": "skill-v4.11.1",
   "asset": "universal.zip",
+  "assetSha256": "c0907957a5892b7a0eae6f8d6fb12420ec370a16dfad27115e09e946285e9531",
   "payload": ".opencode/skills/impeccable",
-  "engineRelease": "engine-v0.1.15",
-  "windowsX64Sha256": "981324ea15cc3c107d46b8133b5be77f639dbcd22e671f1eb7d8c69136e9693b",
+  "engineRelease": "engine-v0.1.31",
+  "windowsX64Sha256": "f6606bbf6bd8993e2b0dab98261c27659a865e7dcbc775986d40e8808527ff47",
+  "date": "2026-11-28",
+  "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM), 43 issues",
+  "securityReview": "approved with conditions 2026-11-28",
   "localChanges": [
-    "Removed unpinned npx impeccable from allowed-tools; use the pinned launcher.",
-    "Preserved Apache 2.0 LICENSE from the previous installation."
+    "SKILL.md: removed the unpinned Bash(npx impeccable *) line from allowed-tools; use the pinned launcher.",
+    "LICENSE: kept the Apache 2.0 text from the previous installation (the release asset ships none)."
+  ],
+  "lineEndingNormalised": [
+    "scripts/impeccable.cmd"
+  ],
+  "notInstalled": [
+    "scripts/bin/"
+  ],
+  "droppedFromPreviousInstallation": [
+    "SKILL.md: two bullets (Tokens before taste; Self-review against the five failure modes) added in the previous installation, not recorded in its pin, not upstream, not a safeguard."
   ]
 }
