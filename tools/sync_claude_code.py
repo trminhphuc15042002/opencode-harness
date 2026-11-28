@@ -9,7 +9,12 @@
 Agents: the body of every OpenCode agent is copied verbatim; only the frontmatter is
 translated and a short adapter note is added. Limits that frontmatter cannot express
 (edit only .forge/*, a shell allowlist, which subagents Forge may spawn) become
-PreToolUse hooks run by tools/claude_agent_guard.py.
+PreToolUse hooks run by tools/claude_agent_guard.py. A shell deny rule (after the allow
+rules) becomes a `--deny` flag on that hook, and a hook pattern that would break its command
+line (a double quote, `$`, a backtick or a trailing backslash) is refused. Every tool that
+carries a shell command (Bash, PowerShell, Monitor) is in the shell hook matcher and in
+`disallowedTools` of a role whose shell is denied. The adapter note
+also lists the skills that skills/external-skills.json marks not installed for Claude Code.
 CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
 Generated files carry a GENERATED marker, and nothing without it (or any foreign link) is
@@ -18,6 +23,7 @@ touched.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -36,7 +42,7 @@ MODEL = {
 }
 EFFORT = {"low", "medium", "high", "xhigh", "max"}
 EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"]
-SHELL_TOOLS = ["Bash", "PowerShell"]
+SHELL_TOOLS = ["Bash", "PowerShell", "Monitor"]  # every tool that carries a shell command
 
 ADAPTER = """\
 > {marker} from agents/{name}.md. Do not edit; change the source and rerun the sync.
@@ -48,8 +54,14 @@ ADAPTER = """\
 > OpenChamber-only tools (`openchamber_render`, `openchamber_web`, `openchamber_knowledge`,
 > `question`) do not exist here: ask in plain text, and use `cdp_qa.py` for browser checks.
 > A subagent cannot be resumed by `sessionID`; start a new task and paste the previous report.
-
+{not_installed}
 """
+
+NOT_INSTALLED = (
+    "> Not installed here (OpenCode only, `skills/external-skills.json`): {names}. When this file says to load one, "
+    "do not call Skill for it: follow this file's own rule for that step (workers: the matching card in the brief), "
+    "and say `skill not loaded (OpenCode only)` in the report.\n"
+)
 
 _FM = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?(.*)\Z", re.DOTALL)
 
@@ -87,10 +99,16 @@ def _rule_map(rule: dict, kind: str, defaults: tuple[str, ...], deny_ok: bool = 
     return default, [k for k, v in rest if v == "allow"], [k for k, v in rest if v == "deny"]
 
 
-def _hook(repo: Path, owner: str, matcher: str, mode: str, allow: list[str], otherwise: str | None = None) -> dict:
+def _hook(repo: Path, owner: str, matcher: str, mode: str, allow: list[str], otherwise: str | None = None,
+          deny: list[str] = ()) -> dict:
+    for pattern in [*allow, *deny]:
+        if re.search(r'["$`]', pattern) or pattern.endswith("\\"):
+            raise SyncError(f"hook pattern {pattern!r} has a double quote, $, a backtick or a trailing backslash; the hook command line cannot carry it")
     script = (repo / "tools" / "claude_agent_guard.py").as_posix()
     flag = "--deny" if mode == "path-denylist" else "--allow"
     command = f'python "{script}" {mode} ' + " ".join(f'{flag} "{p}"' for p in allow)
+    if deny:
+        command += " " + " ".join(f'--deny "{p}"' for p in deny)
     if otherwise:
         command += f" --otherwise {otherwise}"
     command += f' --owner "{owner}"'
@@ -132,8 +150,8 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     if shell == "deny":
         disallowed += SHELL_TOOLS
     elif isinstance(shell, dict):
-        default, patterns, _ = _rule_map(shell, "shell", ("deny", "ask"))
-        entries.append(_hook(repo, name, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None))
+        default, patterns, denied = _rule_map(shell, "shell", ("deny", "ask"), deny_ok=True)
+        entries.append(_hook(repo, name, "|".join(SHELL_TOOLS), "bash-allowlist", patterns, default if default == "ask" else None, denied))
     elif shell != "allow":
         raise SyncError(f"shell rule {shell!r} not supported")
 
@@ -157,7 +175,24 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     if hooks:
         out["hooks"] = hooks
     head = yaml.safe_dump(out, allow_unicode=True, sort_keys=False, width=100000).rstrip()
-    return f"---\n{head}\n---\n\n{ADAPTER.format(marker=MARKER, name=name)}{body.lstrip(chr(10))}"
+    adapter = ADAPTER.format(marker=MARKER, name=name, not_installed=_not_installed_line(repo))
+    return f"---\n{head}\n---\n\n{adapter}{body.lstrip(chr(10))}"
+
+
+def _not_installed_line(repo: Path) -> str:
+    """The adapter line naming skills that the manifest marks not installed for Claude Code, or ''."""
+    path = repo / "skills" / "external-skills.json"
+    if not path.is_file():
+        return ""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SyncError(f"{path.name} is not valid JSON: {e}") from None
+    names: list[str] = []
+    for entry in data.values():
+        if (entry.get("runtimes") or {}).get("claude-code") != "installed":
+            names += [n for n in entry.get("skills", []) if n not in names]
+    return NOT_INSTALLED.format(names=", ".join(f"`{n}`" for n in names)) if names else ""
 
 
 def build(source: Path, repo: Path = REPO) -> dict[str, str]:

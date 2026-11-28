@@ -4,7 +4,7 @@
 Claude Code agent frontmatter cannot express the per-agent limits that OpenCode declares
 in `permission:`. These hooks enforce the same limits.
 
-    claude_agent_guard.py bash-allowlist  --allow "git show*" [--otherwise deny|ask]
+    claude_agent_guard.py bash-allowlist  --allow "git show*" [--deny "*bad*"] [--otherwise deny|ask]
     claude_agent_guard.py path-allowlist  --allow ".forge/*"
     claude_agent_guard.py path-denylist   --deny ".forge/ui-qa.md"
     claude_agent_guard.py agent-allowlist --allow worker-low --allow arbiter
@@ -23,6 +23,22 @@ A subagent's own hooks keep applying, because there `agent_type` is the owner.
 The shell check is stricter than OpenCode on purpose: a command line is split on shell
 control operators and EVERY part must match a pattern, and substitutions and
 redirections are refused, so `git show x; rm y` cannot ride on the `git show*` pattern.
+
+A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is refused in every
+bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
+(an odd number of `"` or of `'`) is not read as a definition.
+
+`--deny PATTERN` (repeatable) makes a hook "strict", and a strict hook does not guess what bash,
+cmd.exe and the called program will make of raw text. It accepts only the Bash tool (PowerShell,
+Monitor and every other tool that carries a command are refused) and only a command made of a
+positive character set: ASCII letters, digits, space and `_ . / : = , " &`, plus `-`. It splits the
+command only on ` && `, tokenises each piece the way the shell will (an unbalanced quote is
+refused), refuses a piece whose program ends in `.cmd` or `.bat` while the piece holds a double
+quote (cmd.exe reads quoted text again), refuses a piece whose tokens match a deny pattern, and
+allows a piece only when its tokens match one allow pattern token for token: a `*` in the pattern
+is exactly one token that does not start with `-`, every other token must be equal, so no flag
+outside the template is reachable. Every strict refusal exits 2 even with `--otherwise ask`.
+Any unreadable payload or internal error also exits 2.
 """
 from __future__ import annotations
 
@@ -31,10 +47,50 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import sys
 
 _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
+_FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
+_STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
+
+
+def _balanced(text: str) -> bool:
+    return text.count('"') % 2 == 0 and text.count("'") % 2 == 0
+
+
+def _template_matches(pattern: str, tokens: list[str]) -> bool:
+    want = pattern.split(" ")
+    return len(want) == len(tokens) and all(
+        w == t or (w == "*" and t != "" and not t.startswith("-")) for w, t in zip(want, tokens))
+
+
+def _strict_refusal(command: str, allow: list[str], deny: list[str], tool_name: str) -> str:
+    """Why a hook with deny patterns refuses this command, or ''."""
+    if tool_name != "Bash":
+        return "this role runs commands only through Bash"
+    if not _STRICT_CHARS.fullmatch(command):
+        bad = next((ch for ch in command if not _STRICT_CHARS.fullmatch(ch)), "")
+        return f"the character {bad!r} is not allowed" if bad else "an empty command"
+    pieces = command.split(" && ")
+    if any(not piece.strip() or "&" in piece for piece in pieces):
+        return "a separator other than ' && ', or an empty command between separators"
+    for piece in pieces:
+        try:
+            tokens = shlex.split(piece, comments=False, posix=True)
+        except ValueError:
+            return f"'{piece}' has an unbalanced quote"
+        if not tokens:
+            return "an empty command between separators"
+        if '"' in piece and any(t.lower().endswith((".cmd", ".bat")) for t in tokens):
+            return f"'{piece}' passes quoted text to a batch file, which cmd.exe reads again"
+        joined = " ".join(tokens)
+        if any(fnmatch.fnmatchcase(joined, pat) for pat in deny):
+            return f"'{piece}' matches a denied form"
+        if not any(_template_matches(pat, tokens) for pat in allow):
+            return f"'{piece}' matches no allowed command form"
+    return ""
 
 
 _GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
@@ -59,24 +115,40 @@ def _powershell_literal(command: str) -> bool:
     return not quote
 
 
-def command_allowed(command: str, patterns: list[str], powershell: bool = False) -> tuple[bool, str]:
+def check_command(command: str, patterns: list[str], powershell: bool = False,
+                  deny: list[str] = (), tool_name: str = "") -> tuple[bool, str, bool]:
+    """Return (allowed, reason, final). `final` marks a refusal that `--otherwise ask` must not turn into a prompt."""
+    if deny:  # a strict hook: positive character set and token templates, nothing else decides
+        why = _strict_refusal(command, patterns, list(deny), tool_name)
+        if why:
+            return False, f"'{command}' is not permitted for this role ({why})", True
+        return True, "", False
     command = command.strip()
     if not command:
-        return False, "empty command"
+        return False, "empty command", False
+    parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
+    for part in parts:  # a refusal that no prompt can lift
+        if _balanced(part) and _FUNCTION_DEF.match(part):
+            return False, f"'{part}' defines a shell function", True
     if powershell and not _powershell_literal(command):
-        return False, "an expression is not allowed"
+        return False, "an expression is not allowed", False
     for token in _FORBIDDEN:
         if token in command:
-            return False, f"'{token}' is not allowed (substitution or redirection)"
-    parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
+            return False, f"'{token}' is not allowed (substitution or redirection)", False
     for part in parts:
         # Quotes, escapes and braces change what git receives, so look at the option without them.
         if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
                                         or "$'" in part):
-            return False, f"'{part}' writes a file or runs an external program"
+            return False, f"'{part}' writes a file or runs an external program", False
         if not any(fnmatch.fnmatchcase(part, pat) for pat in patterns):
-            return False, f"'{part}' does not match an allowed pattern"
-    return True, ""
+            return False, f"'{part}' does not match an allowed pattern", False
+    return True, "", False
+
+
+def command_allowed(command: str, patterns: list[str], powershell: bool = False, deny: list[str] = (),
+                    tool_name: str = "") -> tuple[bool, str]:
+    ok, reason, _ = check_command(command, patterns, powershell, deny, tool_name)
+    return ok, reason
 
 
 def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
@@ -140,10 +212,11 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
         command = tool_input.get("command")
         if not isinstance(command, str):
             return 2, "", "guard: no command in tool input, refusing"
-        ok, reason = command_allowed(command, allow, event.get("tool_name") == "PowerShell")
+        tool_name = event.get("tool_name")
+        ok, reason, final = check_command(command, allow, tool_name == "PowerShell", deny, tool_name if isinstance(tool_name, str) else "")
         if ok:
             return 0, (_decision("allow", "listed command") if otherwise == "ask" else ""), ""
-        if otherwise == "ask":
+        if otherwise == "ask" and not final:
             return 0, _decision("ask", reason), ""
         return 2, "", f"Blocked by agent policy: {reason}. Allowed command patterns: {', '.join(allow)}"
     if mode == "path-allowlist":
@@ -173,22 +246,34 @@ def main(argv: list[str]) -> int:
         p = sub.add_parser(name)
         p.add_argument("--deny" if name == "path-denylist" else "--allow", action="append", default=[], metavar="PATTERN")
         if name == "bash-allowlist":
+            p.add_argument("--deny", action="append", default=[], metavar="PATTERN")
             p.add_argument("--otherwise", choices=("deny", "ask"), default="deny")
         p.add_argument("--owner", default="", metavar="AGENT")
     args = ap.parse_args(argv)
 
     try:
         event = json.load(sys.stdin)
-    except json.JSONDecodeError:
+        if not isinstance(event, dict):
+            raise ValueError("hook input is not an object")
+    except Exception:
         print("guard: unreadable hook input, refusing", file=sys.stderr)
         return 2
-    code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
-                              getattr(args, "deny", []), args.owner)
-    if out:
-        print(out)
-    if err:
-        print(err, file=sys.stderr)
-    return code
+    try:
+        code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
+                                  getattr(args, "deny", []), args.owner)
+        if out:
+            print(out)
+        if err:
+            print(err, file=sys.stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        return code
+    except Exception as e:
+        try:
+            print(f"guard: internal error ({type(e).__name__}), refusing", file=sys.stderr)
+        except Exception:
+            pass
+        return 2
 
 
 if __name__ == "__main__":

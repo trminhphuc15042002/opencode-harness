@@ -1,4 +1,5 @@
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,7 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(fm_out["model"], "claude-opus-5-5")
         self.assertEqual(fm_out["effort"], "medium")
         self.assertEqual(
-            fm_out["disallowedTools"], "Edit, Write, NotebookEdit, Bash, PowerShell, Agent"
+            fm_out["disallowedTools"], "Edit, Write, NotebookEdit, Bash, PowerShell, Monitor, Agent"
         )
         self.assertNotIn("hooks", fm_out)
         self.assertTrue(body_out.rstrip().endswith("BODY LINE"))
@@ -46,7 +47,7 @@ class TranslateTest(unittest.TestCase):
         cmd = fm_out["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         self.assertIn('--allow "git show*"', cmd)
         self.assertIn('--allow "git diff*"', cmd)
-        self.assertEqual(fm_out["hooks"]["PreToolUse"][0]["matcher"], "Bash|PowerShell")
+        self.assertEqual(fm_out["hooks"]["PreToolUse"][0]["matcher"], "Bash|PowerShell|Monitor")
 
     def test_unmapped_model_is_an_error(self):
         fm, body = sync.split_frontmatter(READ_ONLY.replace("claude-agent/opus", "other/x"))
@@ -72,10 +73,46 @@ class TranslateTest(unittest.TestCase):
         with self.assertRaisesRegex(sync.SyncError, "after the allow"):
             sync.translate("x", *sync.split_frontmatter(text))
 
-    def test_shell_deny_rules_stay_unsupported(self):
-        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  shell:\n    '*': ask\n    'rm *': deny\n---\nB\n"
+    @staticmethod
+    def shell_hook(rules, name="x"):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": rules}}
+        return parse_out(sync.translate(name, fm, "B"))[0]["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+
+    def test_shell_deny_rules_become_deny_flags_before_owner(self):
+        cmd = self.shell_hook({"*": "deny", "tool *": "allow", "tool x*": "allow", "*bad*": "deny", "*worse*": "deny"})
+        self.assertIn('bash-allowlist --allow "tool *" --allow "tool x*" --deny "*bad*" --deny "*worse*" --owner "x"', cmd)
+        self.assertTrue(cmd.endswith('--owner "x"'))
+
+    def test_shell_deny_rules_keep_otherwise_ask_before_owner(self):
+        cmd = self.shell_hook({"*": "ask", "tool *": "allow", "*bad*": "deny"})
+        self.assertIn('--allow "tool *" --deny "*bad*" --otherwise ask --owner "x"', cmd)
+
+    def test_shell_deny_rule_before_allow_rule_is_refused(self):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": {"*": "deny", "*bad*": "deny", "tool *": "allow"}}}
+        with self.assertRaisesRegex(sync.SyncError, "after the allow"):
+            sync.translate("x", fm, "B")
+
+    def test_shell_rules_other_than_allow_and_deny_are_still_refused(self):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": {"*": "deny", "a *": "ask"}}}
         with self.assertRaises(sync.SyncError):
-            sync.translate("x", *sync.split_frontmatter(text))
+            sync.translate("x", fm, "B")
+
+    def test_hook_patterns_that_break_the_command_line_are_refused(self):
+        for bad in ('a"b', "a$b", "a`b", "a\\", "tool \\"):
+            for action in ("allow", "deny"):
+                rules = {"*": "deny", "ok *": "allow"}
+                rules[bad] = action
+                fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": rules}}
+                with self.subTest(pattern=bad, action=action):
+                    with self.assertRaisesRegex(sync.SyncError, "pattern"):
+                        sync.translate("x", fm, "B")
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"edit": {"*": "deny", "a$b": "allow"}}}
+        with self.assertRaisesRegex(sync.SyncError, "pattern"):
+            sync.translate("x", fm, "B")
+
+    def test_hook_patterns_with_inner_backslash_question_mark_and_star_are_kept(self):
+        cmd = self.shell_hook({"*": "deny", "tool ?E:\\a\\b? *": "allow", "*a.py* *-o*": "deny"})
+        self.assertIn('--allow "tool ?E:\\a\\b? *" --deny "*a.py* *-o*"', cmd)
 
     def test_only_reviewers_may_write_their_verdict_files(self):
         for name, text in sync.build(REPO / "agents").items():
@@ -102,16 +139,58 @@ class TranslateTest(unittest.TestCase):
         entries = fm["hooks"]["PreToolUse"]
         edits = [e["hooks"][0]["command"] for e in entries if e["matcher"] == "Edit|Write|NotebookEdit"]
         by_matcher = {e["matcher"]: e["hooks"][0]["command"] for e in entries}
-        self.assertEqual(set(by_matcher), {"Edit|Write|NotebookEdit", "Bash|PowerShell", "Agent|Task"})
+        self.assertEqual(set(by_matcher), {"Edit|Write|NotebookEdit", "Bash|PowerShell|Monitor", "Agent|Task"})
         self.assertEqual(len(edits), 2)
         self.assertIn('path-allowlist --allow ".forge/*"', edits[0])
         self.assertIn('path-denylist --deny "**/.forge/ui-qa.md" --deny "**/.forge/arbiter.md" --deny "**/.forge/checks.md"', edits[1])
-        self.assertIn("--otherwise ask", by_matcher["Bash|PowerShell"])
+        self.assertIn("--otherwise ask", by_matcher["Bash|PowerShell|Monitor"])
         agents = by_matcher["Agent|Task"]
         for name in ("worker-low", "arbiter", "ui-qa", "sentinel"):
             self.assertIn(f'--allow "{name}"', agents)
         for name in ("forge", "general", "explore"):
             self.assertNotIn(f'--allow "{name}"', agents)
+
+    def test_every_tool_that_carries_a_shell_command_is_hooked_or_denied(self):
+        self.assertEqual(sync.SHELL_TOOLS, ["Bash", "PowerShell", "Monitor"])
+        hooked = denied = 0
+        for name, text in sync.build(REPO / "agents").items():
+            fm, _ = parse_out(text)
+            with self.subTest(agent=name):
+                tools = (fm.get("disallowedTools") or "").split(", ")
+                if "Bash" in tools:
+                    denied += 1
+                    self.assertIn("PowerShell", tools)
+                    self.assertIn("Monitor", tools)
+                for entry in (fm.get("hooks") or {}).get("PreToolUse", []):
+                    if "bash-allowlist" in entry["hooks"][0]["command"]:
+                        hooked += 1
+                        self.assertEqual(entry["matcher"], "Bash|PowerShell|Monitor")
+        self.assertGreater(denied, 3)
+        self.assertGreaterEqual(hooked, 3)
+
+    def test_adapter_lists_skills_that_are_not_installed_for_claude_code(self):
+        for name, text in sync.build(REPO / "agents").items():
+            with self.subTest(agent=name):
+                _, body = parse_out(text)
+                self.assertIn("Not installed here (OpenCode only, `skills/external-skills.json`)", body)
+                self.assertIn("`systematic-debugging`", body)
+                self.assertIn("skill not loaded (OpenCode only)", body)
+                self.assertEqual(body.count("Not installed here"), 1)
+
+    def test_adapter_line_is_omitted_when_every_skill_is_installed_or_there_is_no_manifest(self):
+        fm, body = sync.split_frontmatter(READ_ONLY)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.assertNotIn("Not installed here", sync.translate("x", fm, body, repo))
+            (repo / "skills").mkdir()
+            manifest = repo / "skills" / "external-skills.json"
+            manifest.write_text(json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": "installed"}, "skills": ["a-skill"]}}), encoding="utf-8")
+            self.assertNotIn("Not installed here", sync.translate("x", fm, body, repo))
+            manifest.write_text(json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": "not installed"}, "skills": ["a-skill", "b-skill"]},
+                                            "q": {"provider": "pkg", "runtimes": {"claude-code": "installed"}, "skills": ["c-skill"]}}), encoding="utf-8")
+            text = sync.translate("x", fm, body, repo)
+            self.assertIn("`a-skill`, `b-skill`", text)
+            self.assertNotIn("c-skill", text)
 
     def test_body_is_verbatim(self):
         src = (REPO / "agents" / "arbiter.md").read_text(encoding="utf-8")
@@ -402,6 +481,147 @@ class GuardTest(unittest.TestCase):
         ):
             self.assertFalse(guard.command_allowed(cmd, self.ALLOW)[0], cmd)
 
+    def bash(self, command, allow, deny=(), otherwise="deny", tool="Bash"):
+        return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, allow, otherwise, list(deny))
+
+    STRICT_ALLOW = ["cd *", "tool *", "tool * --mode *", "run a b", "tool * --design-system -f markdown"]
+    STRICT_DENY = ["*--mode bad*", "*tool* *-o*"]
+
+    def strict(self, command, otherwise="deny", tool="Bash", allow=None, deny=None):
+        return self.bash(command, self.STRICT_ALLOW if allow is None else allow, self.STRICT_DENY if deny is None else deny, otherwise, tool)
+
+    def test_strict_hook_allows_a_command_that_matches_a_template_token_for_token(self):
+        for cmd in ("tool x", 'tool "a b"', "tool x --mode fast", "cd x && tool y", "run a b", 'cd "E:/my project" && tool x --mode fast',
+                    "tool x --design-system -f markdown", "tool  x", "tool x &&  cd y"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd)[0], 0)
+                code, out, _ = self.strict(cmd, "ask")
+                self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "allow"))
+
+    def test_strict_hook_deny_pattern_wins_over_a_matching_template(self):
+        self.assertEqual(self.strict("tool x --mode fast")[0], 0)
+        for cmd in ("tool x --mode bad", 'tool x --mode ba""d', 'tool x --mo""de bad', 'tool x "--mode" bad', 'tool x --mode "bad"', "cd y && tool x --mode bad",
+                    "tool x --mode  bad", "tool pop-over"):
+            with self.subTest(cmd=cmd):
+                code, _, err = self.strict(cmd)
+                self.assertEqual(code, 2)
+                self.assertIn("not permitted for this role", err)
+                self.assertNotIn("written only by its reviewer", err)
+                self.assertEqual(self.strict(cmd, "ask")[0], 2)
+
+    def test_strict_hook_matches_deny_patterns_per_piece_never_on_the_whole_command(self):
+        allow = ["tool *", "cd *"]
+        self.assertEqual(self.strict("tool x && cd y", allow=allow, deny=["*tool x && cd*"])[0], 0)
+        self.assertEqual(self.strict("tool x && cd y", allow=allow, deny=["*tool x*"])[0], 2)
+
+    def test_strict_hook_has_no_free_flag_and_a_star_is_one_token_not_starting_with_a_dash(self):
+        for cmd in ("tool", "tool -x", "tool --x", "tool x extra", "tool x --mode", "tool x --mode -y", "tool x --mode fast extra", 'tool ""', "tool x --other y",
+                    "tool x --Mode fast", "run a c", "RUN a b", "run a", "run a b c", "tool x --design-system", "tool x --design-system -f json",
+                    "tool x --design-system -f markdown --persist", "cd", "cd -x", "cd --", "tool=1 tool x", "x tool y"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd)[0], 2)
+                self.assertEqual(self.strict(cmd, "ask")[0], 2)
+
+    def test_strict_hook_accepts_only_the_positive_character_set(self):
+        for ch in "$`'\\~*?[]{}()!%^<>|;#+@\t\r\n\x0b\x0c\u00a0\u2028\uff06\u2013\u0441\u00e9\x00":
+            cmd = f"tool a{ch}b"
+            with self.subTest(char=ch):
+                code, _, err = self.strict(cmd)
+                self.assertEqual(code, 2)
+                self.assertIn("not permitted for this role", err)
+                self.assertEqual(self.strict(cmd, "ask")[0], 2)
+        for ch in "_./:=,-":
+            self.assertEqual(self.strict(f"tool a{ch}b")[0], 0, ch)
+        self.assertEqual(self.strict("")[0], 2)
+        self.assertEqual(self.strict("   ")[0], 2)
+
+    def test_strict_hook_splits_only_on_and_and_with_a_space_each_side(self):
+        for cmd in ("cd x;cd y", "cd x|cd y", "cd x & cd y", "cd x&&cd y", "cd x &&cd y", "cd x&& cd y", "cd x &&", "cd x && ", "&& cd x", "cd x && && cd y",
+                    "cd x &&& cd y", "cd x || cd y", "cd x\ncd y", "cd x\r\ncd y", 'tool "x && cd " --mode fast', 'tool "x & cd " --mode fast', "tool x &"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd)[0], 2)
+
+    def test_strict_hook_refuses_an_unbalanced_quote_and_reads_quotes_like_the_shell(self):
+        for cmd in ('tool "a', 'tool a"', 'tool "a" "b', 'tool "a && cd b"', 'cd x && tool "a'):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd)[0], 2)
+        self.assertEqual(self.strict('tool "a""b"')[0], 0)
+        self.assertEqual(self.strict('tool a"b c"d')[0], 0)
+
+    def test_strict_hook_refuses_quoted_text_passed_to_a_batch_file(self):
+        allow = ["E:/x/run.cmd go *", "E:/x/run.bat go *", "E:/X/RUN.CMD go *", "cd *"]
+        self.assertEqual(self.strict("E:/x/run.cmd go a", allow=allow)[0], 0)
+        for cmd in ('E:/x/run.cmd go "a"', 'E:/x/run.bat go "a b"', 'E:/X/RUN.CMD go "a"', 'cd "q" && E:/x/run.cmd go "a"'):
+            with self.subTest(cmd=cmd):
+                code, _, err = self.strict(cmd, allow=allow)
+                self.assertEqual(code, 2)
+                self.assertIn("batch file", err)
+        self.assertEqual(self.strict('cd "q" && E:/x/run.cmd go a', allow=allow)[0], 0)
+
+    def test_strict_hook_accepts_only_the_bash_tool(self):
+        self.assertEqual(self.strict("tool x", tool="Bash")[0], 0)
+        for tool in ("PowerShell", "Monitor", "bash", "BASH", "", "Task", "Edit", None, 5):
+            with self.subTest(tool=tool):
+                code, _, err = self.strict("tool x", tool=tool)
+                self.assertEqual(code, 2)
+                self.assertIn("only through Bash", err)
+                self.assertEqual(self.strict("tool x", "ask", tool)[0], 2)
+        code, _, _ = guard.evaluate("bash-allowlist", {"tool_input": {"command": "tool x"}}, self.STRICT_ALLOW, "deny", self.STRICT_DENY)
+        self.assertEqual(code, 2)
+        code, _, _ = guard.evaluate("bash-allowlist", {"tool_name": "Monitor", "tool_input": {}}, self.STRICT_ALLOW, "deny", self.STRICT_DENY)
+        self.assertEqual(code, 2)
+        self.assertEqual(self.bash("tool x", ["tool *"], [], "deny", "Monitor")[0], 0)
+
+    def test_function_definitions_are_refused_with_and_without_deny_patterns(self):
+        allow = ["cd *", "git *"]
+        for cmd in ("cd () ( calc.exe ) && cd x", "cd() ( calc.exe ); cd x", "cd ( ) ( calc.exe )\ncd x", "function cd { calc.exe; } ; cd x", "function cd ( calc.exe )",
+                    "git () ( calc.exe ) && git x"):
+            for deny in ([], ["*never*"]):
+                for otherwise in ("deny", "ask"):
+                    with self.subTest(cmd=cmd, deny=deny, otherwise=otherwise):
+                        self.assertEqual(self.bash(cmd, allow, deny, otherwise)[0], 2)
+        self.assertEqual(self.bash("cd x && git log", allow)[0], 0)
+        self.assertEqual(self.bash("git log --format=(x)", allow)[0], 0)
+
+    def test_function_refusal_skips_a_piece_cut_inside_quotes(self):
+        allow = ["python *", "cd *"]
+        for cmd in ('python -c "import x; f()"', "python -c 'import x; f()'"):
+            code, out, _ = self.bash(cmd, allow, [], "ask")
+            self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "ask"), cmd)
+            code, _, err = self.bash(cmd, allow, [], "deny")
+            self.assertEqual(code, 2)
+            self.assertNotIn("defines a shell function", err)
+        self.assertEqual(self.bash("cd () ( calc.exe ) && cd x", allow, [], "ask")[0], 2)
+        self.assertEqual(self.bash("cd () ( calc.exe ) && cd x", allow, [], "deny")[0], 2)
+
+    def test_every_mode_exits_2_on_a_payload_it_cannot_read(self):
+        script = REPO / "tools" / "claude_agent_guard.py"
+        modes = (("bash-allowlist", "--allow", "tool *"), ("bash-allowlist", "--deny", "*x*"), ("path-allowlist", "--allow", ".forge/*"),
+                 ("path-denylist", "--deny", ".forge/a"), ("agent-allowlist", "--allow", "arbiter"))
+        payloads = ("null", "[]", '"x"', "5", "true", '{"tool_input": "x"}', '{"tool_input": []}', '{"tool_input": 5}', '{"tool_input": {"command": ["a"]}}',
+                    '{"tool_input": {"file_path": 5}}', '{"tool_input": {"subagent_type": []}}', '{"agent_id": 5, "agent_type": [], "tool_input": 5}', "", "{", "\xff", '{"tool_input": {"command": "\\ud800 x"}}')
+        for mode in modes:
+            for payload in payloads:
+                with self.subTest(mode=mode, payload=payload):
+                    r = subprocess.run([sys.executable, str(script), *mode, "--owner", "x"], input=payload, capture_output=True, text=True)
+                    self.assertEqual(r.returncode, 2, r.stderr)
+                    self.assertTrue(r.stderr.strip())
+
+    def test_hook_command_line_takes_deny_patterns(self):
+        def run(command, tool="Bash"):
+            event = {"tool_input": {"command": command}}
+            if tool:
+                event["tool_name"] = tool
+            return subprocess.run([sys.executable, str(REPO / "tools" / "claude_agent_guard.py"), "bash-allowlist", "--allow", "tool *", "--deny", "*--bad*",
+                                   "--otherwise", "ask", "--owner", "x"], input=json.dumps(event), capture_output=True, text=True)
+        self.assertEqual(run("tool a").returncode, 0)
+        blocked = run('tool "a')
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("not permitted for this role", blocked.stderr)
+        self.assertEqual(run("tool a --bad").returncode, 2)
+        self.assertEqual(run("tool a", "").returncode, 2)
+        self.assertEqual(run("tool a", "Monitor").returncode, 2)
+
     def test_hook_exit_codes(self):
         def run(event):
             return subprocess.run(
@@ -413,6 +633,256 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(blocked.returncode, 2)
         self.assertIn("Blocked", blocked.stderr)
         self.assertEqual(run({"tool_input": {}}).returncode, 2)
+
+
+ENV = "IMPECCABLE_NO_TELEMETRY=1 DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1 IMPECCABLE_NO_SWITCH_SYNC=1"
+LAUNCHER = "E:/config_harmess/skills/impeccable/scripts/impeccable.cmd"
+CONTEXT = f"{ENV} {LAUNCHER} context"
+SEARCH = "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py"
+RECALL = "python E:/config_harmess/tools/recall.py"
+OLD_SEARCH = r'python -B "E:\config_harmess\skills\ui-ux-pro-max\scripts\search.py"'
+OLD_LAUNCHER = r'"E:\config_harmess\skills\impeccable\scripts\impeccable.cmd"'
+SEPARATORS = (";", "&&", "||", "|", "&", "\n")
+WRITE_FLAGS = ("--persist", "-o .", "--page home", "--force")
+
+
+def hook_flags(command):
+    argv = shlex.split(command)
+    assert argv[2] == "bash-allowlist", argv[:3]
+    flags = {"--allow": [], "--deny": [], "--otherwise": ["deny"], "--owner": [""]}
+    for flag, value in zip(argv[3::2], argv[4::2]):
+        flags[flag].append(value)
+    return argv, flags
+
+
+def quoted_separator_rows():
+    rows = []
+    for quote in ('"', "'"):
+        for sep in SEPARATORS:
+            for flag in WRITE_FLAGS:
+                rows.append(f"{SEARCH} {quote}x{sep} cd {quote} {flag}")
+                rows.append(f"{SEARCH} {quote}x{sep}cd {quote} {flag}")
+            rows.append(f"{CONTEXT} --target {quote}x{sep}cd {quote} detect")
+            rows.append(f"{CONTEXT} --target {quote}x{sep} cd {quote}")
+    return rows
+
+
+class UxUiShellPolicyTest(unittest.TestCase):
+    """The real ux-ui frontmatter, translated to its hook, run against the commands the role may and may not issue."""
+
+    ALLOWED = [
+        CONTEXT,
+        CONTEXT + " --target src/app.tsx",
+        CONTEXT + " --target E:/p/src/app.tsx",
+        'cd "E:/p" && ' + CONTEXT,
+        "cd E:/p && " + CONTEXT + " --target src/app.tsx",
+        "cd x && cd y",
+        'cd "E:/my project"',
+        "cd x",
+        SEARCH + ' "fintech dashboard" --design-system -f markdown',
+        SEARCH + ' "saas analytics" --domain ux',
+        SEARCH + ' "time series comparison" --domain chart',
+        SEARCH + " fintech --stack nextjs",
+        RECALL + ' --repo E:/p --rules "quy tac thiet ke"',
+        "cd E:/p && " + RECALL + ' --repo E:/p --rules "ui tokens"',
+        'python  -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py "x" --domain ux',
+        'cd E:/p &&  ' + SEARCH + ' "x" --stack react',
+    ]
+    SHELL_ROWS = [
+        "cd x;cd y", "cd x|cd y", "cd x & cd y", "cd x&&cd y", "cd x\ncd y", "cd x\r\ncd y",
+        SEARCH + ' "x && cd " --domain ux', SEARCH + ' "x --domain ux', SEARCH + " 'x' --domain ux", SEARCH + " x\\ y --domain ux",
+        SEARCH + ' "x"" --persist ""y" --domain ux',
+        "cd () ( calc.exe ) && cd x", "function cd { x; } && cd x", "cd () ( calc.exe )", "cd x &&", "&& cd x", "cd x && && cd y", "cd x || cd y",
+    ]
+    EXPANSION_FRAGMENTS = ["$HOME", "$(x)", "`x`", "${x}", "~/x", "*", "?", "[a]", "{a,b}", "!!", "<(x)", "> f", "< f", "2>&1", "#comment"]
+    CMD_ROWS = [
+        CONTEXT + " --target x%PROGRAMFILES:~10,1%detect", CONTEXT + " --target x%PROGRAMFILES:~10,1%--json", CONTEXT + " --target %USERPROFILE%",
+        CONTEXT + " --target %0", CONTEXT + " --target x^&calc", CONTEXT + " --target !x!", CONTEXT + " --target x(y)", CONTEXT + ' --target "a b"',
+        CONTEXT + ' --target "x"', CONTEXT + " --target x detect", CONTEXT + " detect", CONTEXT + " --target=x", CONTEXT + " --target -x",
+        CONTEXT + " --target", 'cd "E:/p" && ' + CONTEXT + ' --target "x"', CONTEXT + " --target x%COMSPEC:~-1%y", CONTEXT + " --target -",
+        CONTEXT + " --target --flag", CONTEXT + " --target E:/x/*", CONTEXT + " --target x --persist", CONTEXT + " --target x\tdetect",
+        CONTEXT + " --target  x   detect",
+    ]
+    ARGPARSE_ROWS = [
+        SEARCH + ' "x" --domain ux --pers', SEARCH + ' "x" --domain ux --pa home', SEARCH + ' "x" --domain ux --forc', SEARCH + ' "x" --domain ux -o .',
+        SEARCH + ' "x" --domain ux -o.', SEARCH + ' "x" --domain ux --output-dir=x', SEARCH + ' "x" --domain ux --o x', SEARCH + ' "x" --domain ux --ou=x',
+        SEARCH + ' "x" --domain=ux', SEARCH + ' "x" -d ux', SEARCH + ' "x" --dom ux', SEARCH + " --persist --domain ux", SEARCH + " -- --domain ux",
+        SEARCH + ' "x" -ds -f markdown', SEARCH + ' "x" --design-system -f markdown --persist', SEARCH + ' "x" --design-system -f json',
+        SEARCH + ' "x" --design-system', SEARCH + ' "x" --domain ux -n 5', SEARCH + ' "x" --stack react --json', SEARCH + ' "x"',
+        SEARCH + ' "x" --domain ux --json', SEARCH + ' "x" --domain ux -p name', SEARCH + ' "x" --domain ux --full', SEARCH + ' "x" --domain -o',
+        SEARCH + ' "x" --stack --persist', SEARCH + ' -x --domain ux', SEARCH + ' "-x" --domain ux', SEARCH + ' "x" --design-system -f markdown extra',
+        SEARCH + ' "x" --stack react --stack vue', SEARCH + ' "x" --domain ux --domain chart',
+        RECALL + " --re E:/p --ru q", RECALL + " --repo -x --rules q", RECALL + " --repo E:/p --rules -h", RECALL + " --repo E:/p",
+        RECALL + " --repo E:/p --rules q --json", RECALL + " --rules q --repo E:/p", RECALL + " --repo E:/p --rules q extra",
+    ]
+    FLAG_ROWS = [
+        SEARCH + ' "x" --persist', SEARCH + ' "x" --pers', SEARCH + ' "x" --page home', SEARCH + ' "x" --pa home',
+        SEARCH + ' "x" --force', SEARCH + ' "x" --forc', SEARCH + ' "x" -o .', SEARCH + ' "x" -o.',
+        SEARCH + ' "x" --output-dir=x', SEARCH + ' "x" --o x', SEARCH + ' "x" --ou x',
+        SEARCH + ' "x" --p""ersist', SEARCH + """ "x" --p'ersist'""", SEARCH + r' "x" --p\ersist',
+        SEARCH + ' "x" -""o .', SEARCH + """ "x" '-'o .""", SEARCH + ' "x" --fo""rce',
+        SEARCH + """ "x" --p$'e'rsist""", SEARCH + r""" "x" $'\055o' .""",
+        SEARCH + ' "x" --design-system --persist --page home',
+        SEARCH + ' "x" --domain ux --p""ersist', SEARCH + ' "x" --domain ux --fo""rce', SEARCH + ' "x" --domain ux -""o .',
+        SEARCH + ' "x"\t-o .', SEARCH + ' "x"\t--persist', SEARCH + ' "x" \t --pa home',
+        SEARCH + ' "x" --pers\\\nist', SEARCH + ' "x" -\\\no .',
+    ]
+    PROGRAM_ROWS = [
+        LAUNCHER + " detect --json --changed",
+        LAUNCHER + " context",
+        ENV + " " + LAUNCHER + " detect --json --changed",
+        "IMPECCABLE_BIN=x " + CONTEXT,
+        ENV + " IMPECCABLE_HOME=x " + LAUNCHER + " context",
+        "DO_NOT_TRACK=1 " + LAUNCHER + " context",
+        "IMPECCABLE_NO_TELEMETRY=1 DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1 " + LAUNCHER + " context",
+        "DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1 IMPECCABLE_NO_SWITCH_SYNC=1 " + LAUNCHER + " context",
+        "PYTHONPATH=x " + SEARCH + ' "x" --domain ux',
+        "python -B other.py",
+        "python -B x.py " + SEARCH,
+        "node x.mjs",
+        "git status",
+        "cd x && PYTHON -B x.py",
+        RECALL + " && rm x",
+        RECALL + " --repo E:/p --rules x && rm -rf y",
+        RECALL + " --repo E:/p --rules x > out.txt",
+        "python E:/config_harmess/tools/other.py --repo E:/p --rules q",
+        "python -B E:/config_harmess/tools/recall.py --repo E:/p --rules q",
+    ]
+    TRAVERSAL_ROWS = [
+        r'python -B "E:\config_harmess\skills\ui-ux-pro-max\scripts\search.py\ \..\..\..\..\..\tmp\evil.py" hi',
+        ENV + " " + OLD_LAUNCHER[:-1] + r'\ \..\..\..\..\tmp\evil.cmd" context',
+        OLD_SEARCH + ' "x" --domain ux',
+        ENV + " " + OLD_LAUNCHER + " context",
+        'python -B "E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py" "x"',
+        ENV + ' "E:/config_harmess/skills/impeccable/scripts/impeccable.cmd" context',
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py/../../../../tools/sync_claude_code.py",
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.pyc x --domain ux",
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py\\ ../x.py",
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/../scripts/search.py x --domain ux",
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py/../x.py x --domain ux",
+        "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py\tx --domain ux",
+        f"{ENV} {LAUNCHER}/../evil.cmd context",
+        f"{ENV} {LAUNCHER}\\ context",
+        f"{ENV} {LAUNCHER}x context",
+        f"{ENV} E:/config_harmess/skills/impeccable/scripts/../scripts/impeccable.cmd context",
+        f"{ENV} {LAUNCHER}\tcontext",
+        f"{ENV}  {LAUNCHER} context --x",
+    ]
+    UNICODE_ROWS = [
+        SEARCH + ' "x" --domain ux\u00a0--persist', "cd x\u2028cd y", "cd x \uff06\uff06 cd y", SEARCH + ' "x" --domain ux \u2013persist',
+        "\u0441d x", "cd x\x00", "cd x\tcd y", "cd x\x0bcd y", "cd x\x0ccd y", "cd\tx", "cd x\x0b&&\x0bcd y",
+        RECALL + ' --repo E:/p --rules "thi\u1ebft k\u1ebf"', SEARCH + ' "caf\u00e9" --domain ux', "cd \u202ex",
+    ]
+    GLOB_ROWS = [
+        SEARCH + ' "x" --p[e]rsist', SEARCH + ' "x" --?utput-dir x', SEARCH + ' "x" -[o] .', SEARCH + ' "x" --per*',
+        SEARCH + ' "x" -?', SEARCH + " x*", "cd *", "cd [a]", RECALL + " --repo E:/p* --rules ui",
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        fm, _ = parse_out(sync.build(REPO / "agents")["ux-ui.md"])
+        (entry,) = fm["hooks"]["PreToolUse"]
+        cls.matcher = entry["matcher"]
+        cls.command = entry["hooks"][0]["command"]
+        cls.argv, cls.flags = hook_flags(cls.command)
+        expansions = [f'{SEARCH} "x {frag}" --domain ux' for frag in cls.EXPANSION_FRAGMENTS]
+        expansions += [f"cd {frag}" for frag in cls.EXPANSION_FRAGMENTS] + [f"{CONTEXT} --target {frag}" for frag in cls.EXPANSION_FRAGMENTS]
+        cls.expansion_rows = expansions
+        cls.blocked = [*cls.SHELL_ROWS, *cls.expansion_rows, *cls.CMD_ROWS, *cls.ARGPARSE_ROWS, *cls.FLAG_ROWS, *cls.PROGRAM_ROWS,
+                       *cls.TRAVERSAL_ROWS, *cls.UNICODE_ROWS, *cls.GLOB_ROWS, *quoted_separator_rows()]
+
+    def evaluate(self, command, tool="Bash"):
+        return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, self.flags["--allow"],
+                              self.flags["--otherwise"][-1], self.flags["--deny"], self.flags["--owner"][-1])
+
+    def test_hook_covers_every_shell_tool_and_has_deny_flags_before_owner(self):
+        self.assertEqual(self.matcher, "Bash|PowerShell|Monitor")
+        self.assertEqual(len(self.flags["--allow"]), 7)
+        self.assertEqual(len(self.flags["--deny"]), 6)
+        self.assertEqual(self.flags["--owner"][-1], "ux-ui")
+        self.assertTrue(self.command.endswith('--owner "ux-ui"'))
+        self.assertLess(self.command.index("--deny"), self.command.index("--owner"))
+
+    def test_no_pattern_of_the_role_has_a_wildcard_that_can_stand_for_a_quote_or_a_path_separator(self):
+        for pattern in [*self.flags["--allow"], *self.flags["--deny"]]:
+            with self.subTest(pattern=pattern):
+                self.assertNotIn("?", pattern)
+                self.assertNotIn('"', pattern)
+                self.assertNotIn("[", pattern)
+        for pattern in self.flags["--allow"]:
+            with self.subTest(allow=pattern):
+                self.assertTrue(all(token == "*" or "*" not in token for token in pattern.split(" ")))
+                self.assertNotIn("  ", pattern)
+
+    def test_frontmatter_shell_map_is_the_agreed_one(self):
+        text = (REPO / "agents" / "ux-ui.md").read_text(encoding="utf-8")
+        fm, _ = sync.split_frontmatter(text)
+        self.assertEqual(fm["permission"]["edit"], "deny")
+        self.assertEqual(fm["permission"]["subagent"], "deny")
+        shell = fm["permission"]["shell"]
+        self.assertEqual(list(shell)[0], "*")
+        self.assertEqual(shell["*"], "deny")
+        self.assertEqual(list(shell.values()), ["deny"] + ["allow"] * 7 + ["deny"] * 6)
+        self.assertEqual([k for k, v in shell.items() if v == "deny"][1:],
+                         ["*search.py* *--pe*", "*search.py* *--pa*", "*search.py* *--forc*", "*search.py* *-o*",
+                          "*impeccable.cmd* context --target * *", "*impeccable.cmd* context --target -*"])
+        script = "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py"
+        self.assertEqual([k for k, v in shell.items() if v == "allow"], [
+            "cd *", "python E:/config_harmess/tools/recall.py --repo * --rules *", CONTEXT, CONTEXT + " --target *",
+            script + " * --design-system -f markdown", script + " * --domain *", script + " * --stack *"])
+
+    def test_allowed_commands_exit_0(self):
+        for command in self.ALLOWED:
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 0, self.evaluate(command)[2])
+
+    def test_blocked_commands_exit_2(self):
+        for command in self.blocked:
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 2)
+
+    def test_the_table_covers_every_layer(self):
+        self.assertGreaterEqual(len(quoted_separator_rows()), 6 * 2 * (4 * 2 + 2))
+        self.assertGreaterEqual(len(self.expansion_rows), 45)
+        self.assertGreaterEqual(len(self.blocked), 300)
+
+    def test_no_command_is_allowed_through_any_other_shell_tool(self):
+        for tool in ("PowerShell", "Monitor", "Task", "", "bash"):
+            for command in self.ALLOWED:
+                with self.subTest(tool=tool, command=command):
+                    code, _, err = self.evaluate(command, tool)
+                    self.assertEqual(code, 2)
+                    self.assertIn("only through Bash", err)
+        code, _, _ = guard.evaluate("bash-allowlist", {"tool_name": "Monitor", "tool_input": {"description": "x"}}, self.flags["--allow"], "deny",
+                                    self.flags["--deny"], "ux-ui")
+        self.assertEqual(code, 2)
+
+    def test_real_hook_command_agrees_through_a_subprocess(self):
+        argv = [sys.executable, *self.argv[1:]]
+
+        def run(command, tool="Bash"):
+            return subprocess.run(argv, input=json.dumps({"tool_name": tool, "tool_input": {"command": command}}), capture_output=True, text=True)
+        for command in (CONTEXT, CONTEXT + " --target src/app.tsx", SEARCH + ' "fintech dashboard" --design-system -f markdown', "cd x && " + CONTEXT,
+                        RECALL + ' --repo E:/p --rules "ui tokens"', SEARCH + " fintech --stack nextjs"):
+            with self.subTest(command=command):
+                self.assertEqual(run(command).returncode, 0)
+        sample = [SEARCH + ' "x" --p""ersist', SEARCH + ' "x" --persist', CONTEXT + " --target x detect", "git status",
+                  SEARCH + ' "x; cd " --persist', SEARCH + " 'x && cd ' -o .", SEARCH + ' "x | cd " --page home', SEARCH + ' "x\ncd " --force',
+                  CONTEXT + ' --target "x;cd " detect', CONTEXT + " --target 'x && cd ' detect",
+                  r'python -B "E:\config_harmess\skills\ui-ux-pro-max\scripts\search.py\ \..\..\..\..\..\tmp\evil.py" hi',
+                  "python -B E:/config_harmess/skills/ui-ux-pro-max/scripts/search.py/../../../../tools/sync_claude_code.py",
+                  SEARCH + ' "x" --p[e]rsist', CONTEXT + " --target -x", CONTEXT + " --target x%PROGRAMFILES:~10,1%detect",
+                  CONTEXT + " --target %USERPROFILE%", SEARCH + ' "x" --domain ux --pers', SEARCH + ' "x" --domain=ux']
+        for command in sample:
+            with self.subTest(command=command):
+                self.assertEqual(run(command).returncode, 2)
+        for tool in ("PowerShell", "Monitor"):
+            self.assertEqual(run(CONTEXT, tool).returncode, 2, tool)
+        monitor = subprocess.run(argv, input=json.dumps({"tool_name": "Monitor", "tool_input": {"description": "d"}}), capture_output=True, text=True)
+        self.assertEqual(monitor.returncode, 2)
+        owned = subprocess.run(argv, input=json.dumps({"agent_id": "a1", "agent_type": "forge", "tool_input": {"command": "git status"}}),
+                               capture_output=True, text=True)
+        self.assertEqual(owned.returncode, 0)
 
 
 if __name__ == "__main__":
