@@ -25,7 +25,15 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         self.assertNotIn('"<skill-base-dir>\\scripts\\search.py"', text)
         self.assertNotIn('"E:\\config_harmess\\skills\\ui-ux-pro-max\\scripts\\search.py"', text)
         self.assertIn("no quotes around the path", text)
-        self.assertIn("no `;`, `&`, `|`, `*`, `?`, `[`, `]` or `$` inside it", text)
+        self.assertIn("Run only these three `search.py` forms, through Bash (PowerShell and Monitor are refused)", text)
+        self.assertIn("No other flag is accepted (not `-n`, `-p`, `--json`, `--full`, `--variance`, `--motion`, `--density`)", text)
+        self.assertIn('search.py "<query>" --design-system -f markdown`', text)
+        self.assertIn('search.py "<query>" --domain <domain>`', text)
+        self.assertIn('search.py "<concern>" --stack <stack>`', text)
+        self.assertIn('recall.py --repo <path> --rules "<question>"', text)
+        self.assertIn("only ASCII letters, digits, spaces and `_ . / : = , -`", text)
+        self.assertIn("write Vietnamese without diacritics", text)
+        self.assertIn("return a blocker instead of changing the command", text)
 
 
 if __name__ == "__main__":

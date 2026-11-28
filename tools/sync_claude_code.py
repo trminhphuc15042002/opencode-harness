@@ -11,7 +11,9 @@ translated and a short adapter note is added. Limits that frontmatter cannot exp
 (edit only .forge/*, a shell allowlist, which subagents Forge may spawn) become
 PreToolUse hooks run by tools/claude_agent_guard.py. A shell deny rule (after the allow
 rules) becomes a `--deny` flag on that hook, and a hook pattern that would break its command
-line (a double quote, `$`, a backtick or a trailing backslash) is refused. The adapter note
+line (a double quote, `$`, a backtick or a trailing backslash) is refused. Every tool that
+carries a shell command (Bash, PowerShell, Monitor) is in the shell hook matcher and in
+`disallowedTools` of a role whose shell is denied. The adapter note
 also lists the skills that skills/external-skills.json marks not installed for Claude Code.
 CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
@@ -40,7 +42,7 @@ MODEL = {
 }
 EFFORT = {"low", "medium", "high", "xhigh", "max"}
 EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"]
-SHELL_TOOLS = ["Bash", "PowerShell"]
+SHELL_TOOLS = ["Bash", "PowerShell", "Monitor"]  # every tool that carries a shell command
 
 ADAPTER = """\
 > {marker} from agents/{name}.md. Do not edit; change the source and rerun the sync.
@@ -149,7 +151,7 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
         disallowed += SHELL_TOOLS
     elif isinstance(shell, dict):
         default, patterns, denied = _rule_map(shell, "shell", ("deny", "ask"), deny_ok=True)
-        entries.append(_hook(repo, name, "Bash|PowerShell", "bash-allowlist", patterns, default if default == "ask" else None, denied))
+        entries.append(_hook(repo, name, "|".join(SHELL_TOOLS), "bash-allowlist", patterns, default if default == "ask" else None, denied))
     elif shell != "allow":
         raise SyncError(f"shell rule {shell!r} not supported")
 

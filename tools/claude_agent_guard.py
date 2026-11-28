@@ -26,15 +26,19 @@ redirections are refused, so `git show x; rm y` cannot ride on the `git show*` p
 
 A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is refused in every
 bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
-(an odd number of `"` or of `'`) is not read as a definition. `--deny PATTERN` (repeatable) adds
-a block list for one role, and a hook with at least one deny pattern is "strict": it refuses a
-command with an unbalanced quote in the command or in any part (a separator can hide inside
-quotes), a backslash before a quote or a line break, `$`, `{` or `}`, or any of `*?[]` (the shell
-would expand them); and it refuses a command or part that matches a deny pattern, compared with
-every quote and backslash character removed from both sides (and every run of blanks read as one
-space) so `--p""ersist`, `-'o'` and a tab before a word are still caught. These checks run on
-the whole command and on each part, before the allow list. A function, strict or deny refusal
-exits 2 even with `--otherwise ask`. Any unreadable payload or internal error also exits 2.
+(an odd number of `"` or of `'`) is not read as a definition.
+
+`--deny PATTERN` (repeatable) makes a hook "strict", and a strict hook does not guess what bash,
+cmd.exe and the called program will make of raw text. It accepts only the Bash tool (PowerShell,
+Monitor and every other tool that carries a command are refused) and only a command made of a
+positive character set: ASCII letters, digits, space and `_ . / : = , " &`, plus `-`. It splits the
+command only on ` && `, tokenises each piece the way the shell will (an unbalanced quote is
+refused), refuses a piece whose program ends in `.cmd` or `.bat` while the piece holds a double
+quote (cmd.exe reads quoted text again), refuses a piece whose tokens match a deny pattern, and
+allows a piece only when its tokens match one allow pattern token for token: a `*` in the pattern
+is exactly one token that does not start with `-`, every other token must be equal, so no flag
+outside the template is reachable. Every strict refusal exits 2 even with `--otherwise ask`.
+Any unreadable payload or internal error also exits 2.
 """
 from __future__ import annotations
 
@@ -43,40 +47,49 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import sys
 
 _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
-_QUOTING = re.compile(r"[\"'\\]")
-_BLANKS = re.compile(r"\s+")
-_GLOB_CHARS = "*?[]"
-_ESCAPED_QUOTE_OR_BREAK = re.compile(r"\\[\"'\r\n]")
-
-
-def _plain(text: str) -> str:
-    """The text without quote and backslash characters, every run of blanks as one space (a tab separates words too)."""
-    return _BLANKS.sub(" ", _QUOTING.sub("", text))
+_STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
 
 
 def _balanced(text: str) -> bool:
     return text.count('"') % 2 == 0 and text.count("'") % 2 == 0
 
 
-def _strict_refusal(command: str, parts: list[str], deny: list[str]) -> str:
+def _template_matches(pattern: str, tokens: list[str]) -> bool:
+    want = pattern.split(" ")
+    return len(want) == len(tokens) and all(
+        w == t or (w == "*" and t != "" and not t.startswith("-")) for w, t in zip(want, tokens))
+
+
+def _strict_refusal(command: str, allow: list[str], deny: list[str], tool_name: str) -> str:
     """Why a hook with deny patterns refuses this command, or ''."""
-    if not all(_balanced(text) for text in (command, *parts)):
-        return "an unbalanced quote (a separator can hide inside quotes)"
-    if _ESCAPED_QUOTE_OR_BREAK.search(command):
-        return "a backslash before a quote or a line break"
-    if any(ch in command for ch in "${}"):
-        return "$, { or }, which build words the check cannot see"
-    if any(ch in command for ch in _GLOB_CHARS):
-        return "a * ? [ or ], which the shell would expand"
-    for text in (command, *parts):
-        bare = _plain(text)
-        if any(fnmatch.fnmatchcase(bare, _plain(pat)) for pat in deny):
-            return "a denied form"
+    if tool_name != "Bash":
+        return "this role runs commands only through Bash"
+    if not _STRICT_CHARS.fullmatch(command):
+        bad = next((ch for ch in command if not _STRICT_CHARS.fullmatch(ch)), "")
+        return f"the character {bad!r} is not allowed" if bad else "an empty command"
+    pieces = command.split(" && ")
+    if any(not piece.strip() or "&" in piece for piece in pieces):
+        return "a separator other than ' && ', or an empty command between separators"
+    for piece in pieces:
+        try:
+            tokens = shlex.split(piece, comments=False, posix=True)
+        except ValueError:
+            return f"'{piece}' has an unbalanced quote"
+        if not tokens:
+            return "an empty command between separators"
+        if '"' in piece and any(t.lower().endswith((".cmd", ".bat")) for t in tokens):
+            return f"'{piece}' passes quoted text to a batch file, which cmd.exe reads again"
+        joined = " ".join(tokens)
+        if any(fnmatch.fnmatchcase(joined, pat) for pat in deny):
+            return f"'{piece}' matches a denied form"
+        if not any(_template_matches(pat, tokens) for pat in allow):
+            return f"'{piece}' matches no allowed command form"
     return ""
 
 
@@ -103,19 +116,20 @@ def _powershell_literal(command: str) -> bool:
 
 
 def check_command(command: str, patterns: list[str], powershell: bool = False,
-                  deny: list[str] = ()) -> tuple[bool, str, bool]:
+                  deny: list[str] = (), tool_name: str = "") -> tuple[bool, str, bool]:
     """Return (allowed, reason, final). `final` marks a refusal that `--otherwise ask` must not turn into a prompt."""
+    if deny:  # a strict hook: positive character set and token templates, nothing else decides
+        why = _strict_refusal(command, patterns, list(deny), tool_name)
+        if why:
+            return False, f"'{command}' is not permitted for this role ({why})", True
+        return True, "", False
     command = command.strip()
     if not command:
         return False, "empty command", False
     parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
-    for part in parts:  # refusals that no prompt can lift come first
+    for part in parts:  # a refusal that no prompt can lift
         if _balanced(part) and _FUNCTION_DEF.match(part):
             return False, f"'{part}' defines a shell function", True
-    if deny:
-        why = _strict_refusal(command, parts, list(deny))
-        if why:
-            return False, f"'{command}' is not permitted for this role ({why})", True
     if powershell and not _powershell_literal(command):
         return False, "an expression is not allowed", False
     for token in _FORBIDDEN:
@@ -131,8 +145,9 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
     return True, "", False
 
 
-def command_allowed(command: str, patterns: list[str], powershell: bool = False, deny: list[str] = ()) -> tuple[bool, str]:
-    ok, reason, _ = check_command(command, patterns, powershell, deny)
+def command_allowed(command: str, patterns: list[str], powershell: bool = False, deny: list[str] = (),
+                    tool_name: str = "") -> tuple[bool, str]:
+    ok, reason, _ = check_command(command, patterns, powershell, deny, tool_name)
     return ok, reason
 
 
@@ -197,7 +212,8 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
         command = tool_input.get("command")
         if not isinstance(command, str):
             return 2, "", "guard: no command in tool input, refusing"
-        ok, reason, final = check_command(command, allow, event.get("tool_name") == "PowerShell", deny)
+        tool_name = event.get("tool_name")
+        ok, reason, final = check_command(command, allow, tool_name == "PowerShell", deny, tool_name if isinstance(tool_name, str) else "")
         if ok:
             return 0, (_decision("allow", "listed command") if otherwise == "ask" else ""), ""
         if otherwise == "ask" and not final:
