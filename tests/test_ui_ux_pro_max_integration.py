@@ -15,7 +15,9 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         self.assertIn('scripts\\search.py"', text)
         self.assertIn("Fetch stack guidance separately", text)
         self.assertIn("Do not combine `--stack` with `--design-system`", text)
-        self.assertIn("Do not use `--persist` or `--force` without approval", text)
+        self.assertIn("Never pass `--persist`, `--force`, `--page` or `--output-dir`", text)
+        self.assertIn("E:\\config_harmess\\skills\\ui-ux-pro-max", text)
+        self.assertIn("Skill selection", text)
         self.assertIn("Existing approved tokens win", text)
 
 
