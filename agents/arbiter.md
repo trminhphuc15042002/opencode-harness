@@ -45,6 +45,12 @@ When the ticket worktree has `.forge/task.md`, write `<ticket worktree>/.forge/a
 - Failed items: a `FAIL` row under `## Duplication` that no `duplicate-ok:` line in `## Reuse` clears; an added function, component, hook, query, validator or block whose body duplicates a candidate listed in `## Reuse` or an existing symbol you find by searching its name and its behaviour (cite the `path:line` of both); a `reuse` row the diff never calls, or an `extend` row answered with a parallel copy; a `new` decision whose reason is false (cite the existing path that does the job).
 - Advisory rows (8-11 lines) are failed items only when they copy real logic. A clean `## Duplication` proves little (renamed or reshaped copies slip past it), so search for each `new` row yourself.
 
+## API evidence
+- A brief with `- API-first: on` lists `API ACs`; the evidence is `<ticket worktree>/.forge/api-evidence.md` (format `templates/api-evidence.md`, checked by `python E:/config_harmess/tools/api_evidence.py --repo <ticket worktree>`: `API_EVIDENCE_PASS`).
+- Failed items: an API AC with no matching case (request and raw response) in the evidence; front-end code that reads, sends or shows a field, status code or error shape absent from the evidence cases; a `## Mock data` FAIL in `.forge/checks.md` that no `Mock-ok:` line in the Mandate clears; evidence that is not live (`Source:` other than `live`, a mock or stub Base URL, responses that look retyped or tidied, a `Commit:` older than the API code) or edited by hand after capture.
+- `API_EVIDENCE_PASS` proves only the format and a self-declared `Source: live`; a well-formed file written by hand passes. Compare the worker's reported curl commands and their raw output with the file case by case: a case with no reported command, or with a response that differs from the reported output, is a failed item.
+- A front-end diff that adds a hard-coded sample array, `msw`, `faker` or a mock service in non-test code is a failed item even when verify stayed green. Cite the evidence case (`AC<n> case <m>`) for every field you accept.
+
 ## Skills (load on demand, max 2 per run)
 - `verification-before-completion` - every verdict cites the command and output that prove it.
 - `contract-first-workflow` - only when the brief has a `Contract: <path>@<SHA>`: check the SHA matches, verify output covers the contract's ok/error/edge examples, and no field outside the contract was added (sections 6 to 8).
