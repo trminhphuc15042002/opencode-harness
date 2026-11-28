@@ -13,7 +13,11 @@ PreToolUse hooks run by tools/claude_agent_guard.py. A shell deny rule (after th
 rules) becomes a `--deny` flag on that hook, and a hook pattern that would break its command
 line (a double quote, `$`, a backtick or a trailing backslash) is refused. Every tool that
 carries a shell command (Bash, PowerShell, Monitor) is in the shell hook matcher and in
-`disallowedTools` of a role whose shell is denied. The adapter note
+`disallowedTools` of a role whose shell is denied. `permission.tools` (a map: `"*": deny` and one
+`Name: allow` per tool) becomes the generated agent's `tools:` allowlist, so every tool it does not
+name, MCP tools included, is unreachable; OpenCode sees it as a rule for a tool that does not exist.
+A role that keeps Read, Grep or Glob also gets a `path-no-network` hook on them.
+The adapter note
 also lists the skills that skills/external-skills.json marks not installed for Claude Code.
 CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
@@ -41,8 +45,10 @@ MODEL = {
     "claude-agent/haiku": "claude-haiku-5-5",
 }
 EFFORT = {"low", "medium", "high", "xhigh", "max"}
+TOOL_ENTRY = re.compile(r"[A-Z][A-Za-z]*|mcp__[A-Za-z0-9_-]+__(?:[A-Za-z0-9_-]+|\*)")
 EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"]
 SHELL_TOOLS = ["Bash", "PowerShell", "Monitor"]  # every tool that carries a shell command
+READ_TOOLS = ["Read", "Grep", "Glob"]  # every tool that opens a path given by the model
 
 ADAPTER = """\
 > {marker} from agents/{name}.md. Do not edit; change the source and rerun the sync.
@@ -130,7 +136,7 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     disallowed: list[str] = []
     entries: list[dict] = []
     perm = fm.get("permission") or {}
-    unknown = set(perm) - {"edit", "shell", "subagent", "webfetch", "websearch"}
+    unknown = set(perm) - {"edit", "shell", "subagent", "webfetch", "websearch", "tools"}
     if unknown:
         raise SyncError(f"unknown permission keys {sorted(unknown)}")
 
@@ -159,7 +165,6 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
         # Only a main-thread agent can pin which subagents it spawns (`Agent(a, b)` in tools),
         # and that would also drop MCP tools from an allowlist, so a hook does it instead.
         entries.append(_hook(repo, name, "Agent|Task", "agent-allowlist", subagents))
-    hooks = {"PreToolUse": entries} if entries else None
 
     if perm.get("subagent") == "deny":
         disallowed.append("Agent")
@@ -167,9 +172,29 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
         if perm.get(key) == "deny":
             disallowed.append(tool)
 
+    allowed_tools: list[str] = []
+    if "tools" in perm:
+        if not isinstance(perm["tools"], dict):
+            raise SyncError("tools rule must be a map")
+        _, allowed_tools, _ = _rule_map(perm["tools"], "tools", ("deny",))
+        if not allowed_tools:
+            raise SyncError("tools rule allows no tool")
+        for entry in allowed_tools:
+            if not TOOL_ENTRY.fullmatch(entry):
+                raise SyncError(f"tools entry {entry!r} is not a tool name or an mcp__server__tool / mcp__server__* name")
+        clash = sorted(set(allowed_tools) & set(disallowed))
+        if clash:
+            raise SyncError(f"tools allows {clash} but another permission denies them")
+        if set(allowed_tools) & set(READ_TOOLS):
+            # Read, Grep and Glob would reach a network share (and send credentials to it) when asked.
+            entries.append(_hook(repo, name, "|".join(READ_TOOLS), "path-no-network", []))
+    hooks = {"PreToolUse": entries} if entries else None
+
     out: dict = {"name": name, "description": fm["description"], "model": MODEL[fm["model"]]}
     if effort:
         out["effort"] = effort
+    if allowed_tools:
+        out["tools"] = ", ".join(allowed_tools)
     if disallowed:
         out["disallowedTools"] = ", ".join(disallowed)
     if hooks:

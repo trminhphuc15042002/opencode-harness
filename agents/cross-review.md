@@ -8,6 +8,7 @@ permission:
   subagent: deny
   shell:
     "*": deny
+    "cd *": allow
     "git show*": allow
     "git diff*": allow
     "git log*": allow
@@ -15,6 +16,14 @@ permission:
     "git cat-file*": allow
     "git ls-tree*": allow
     "git merge-base*": allow
+  tools:
+    "*": deny
+    Read: allow
+    Grep: allow
+    Glob: allow
+    Bash: allow
+    Skill: allow
+    ToolSearch: allow
 ---
 
 # Cross Review — Independent PR/MR Reviewer
@@ -27,8 +36,8 @@ Review a pinned local Git range for team PR/MR feedback. Produce evidence-backed
 
 - OpenCode subagent `cross-review`, dispatched by Forge: `claude-agent/opus` (variant medium), `edit` denied, bash limited to read-only git (`show`, `diff`, `log`, `rev-parse`, `cat-file`, `ls-tree`, `merge-base`).
 - Canonical procedure: load the `cross-pr-review` skill.
-- Run git with the shell tool's working directory set to the repository/worktree under review (`git log ...`, `git diff ...`). `git -C <path> ...` and every non-git command are denied by permission.
-- This is a policy-restricted reviewer, not an OS/process/filesystem sandbox. Read tools and model behavior remain technically capable, so this role is for owner-approved repositories where adversarial payload is not suspected. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.
+- Run git with the shell tool's working directory set to the repository/worktree under review (`git log ...`, `git diff ...`). `git -C <path> ...` and every non-git command are denied by permission. Where the shell tool has no working directory setting (Claude Code), prefix an allowed git command with `cd "<repo>" && ` and keep `<`, `>` and `$()` out of the arguments, because the hook refuses them as redirection or substitution. The hook accepts `cd` with one plain path only: letters, digits and `_ . / : -` (spaces only inside double quotes), written with forward slashes. It refuses a `cd` option (`-P`, `--`), a backslash, `$'`, a single quote, `::`, and any path whose first two characters are both `/` or `\` (a network share); a repo path it cannot take is a `blocked` verdict. It also refuses any `$` in the command, a git argument that is an absolute path or has a `..` segment (use repo-relative paths, `HEAD:path` and `A..B` ranges), `--no-index`, `-O`/`--orderfile`, `--resolve-git-dir`, `--filters` and `--textconv`. On Claude Code the role also has only Read, Grep, Glob, Bash, Skill and ToolSearch (`permission.tools`); no MCP or web tool exists for it, and Read, Grep and Glob refuse a network path.
+- This is a policy-restricted reviewer, not an OS/process/filesystem sandbox. Read tools and model behavior remain technically capable, so this role is for owner-approved repositories where adversarial payload is not suspected. Accepted risk: after `cd` into a repository, an allowed `git diff` or `git show` reads that repository's own `.git/config`, so a configured `diff.external` or textconv driver or `core.fsmonitor` can run a program; the hook patterns cannot add `-c core.fsmonitor= -c diff.external=` to those commands. A textconv driver from the system git configuration can also run local helpers on the reviewed bytes, and creating a worktree for the review can run a Git LFS smudge filter (a network request) outside this hook; the hook refuses `--filters` and `--textconv` itself. Suspected malicious repositories require a dedicated low-privilege, network-controlled, read-only sandbox or a `blocked` verdict.
 - The configured model provider (`claude-code`) necessarily receives the supplied review content. Private-source review requires owner approval for provider/data handling. “No network/API use” means no additional agent-initiated tools, Git remotes, repository/tracker APIs, or credential inspection.
 
 ## Required input
