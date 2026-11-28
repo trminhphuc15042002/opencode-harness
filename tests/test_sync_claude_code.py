@@ -620,6 +620,19 @@ class GuardTest(unittest.TestCase):
         for fine in ("", "/", "\\", "/a//b", "E://a", "E:\\\\a", "a/\\b", "./\\a", "x", *LOCAL_PATHS):
             self.assertFalse(guard.is_network_path(fine), repr(fine))
 
+    def test_strict_hook_refuses_a_file_url_token_or_token_part(self):
+        loose = ["tool *", "tool * *", "tool * --target *"]
+        for cmd in ("tool file://h/s/x", "tool file:x", "tool FILE:///x", "tool File:C:/x", "tool a,file:x", "tool a=file://h/s", 'tool "file:x"', "tool x --target file:x",
+                    "tool x --target a,File://h/s"):
+            for otherwise in ("deny", "ask"):
+                with self.subTest(cmd=cmd, otherwise=otherwise):
+                    code, _, err = self.strict(cmd, otherwise, allow=loose)
+                    self.assertEqual(code, 2)
+                    self.assertIn("file: URL", err)
+        for cmd in ("tool profile:x", "tool a,profile:x", "tool x --target src/file.ts", "tool x --target src/file:x", "tool file", "tool a-file:x"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.strict(cmd, allow=loose)[0], 0, cmd)
+
     def test_strict_hook_refuses_nt_and_padded_spellings_and_the_parts_of_a_token(self):
         loose = ["tool *", "tool * *", "tool * --repo *", "tool * --target *"]
         for cmd in ('tool " //h/s/x"', 'tool "//h/s/x "', 'tool "x "', 'tool " x"', "tool a,//h/s", "tool a=//h/s", 'tool "a, //h/s"', "tool x --repo=//h/s",
@@ -948,6 +961,8 @@ class UxUiShellPolicyTest(unittest.TestCase):
         RECALL + ' --repo E:/p --rules "a, //h/s"', 'cd " E:/p"', 'cd "E:/p "', 'cd "//h/s "', SEARCH + ' "x, //h/s" --domain ux', SEARCH + ' "x " --domain ux',
         RECALL + " --repo /??/UNC/h/s/x --rules q", RECALL + " --repo /??/C:/x --rules q", "cd /??/UNC/h/s", "cd /??/C:/x", RECALL + " --repo //?/C:/x --rules q",
         RECALL + " --repo //./C:/x --rules q", RECALL + " --repo \\??\\UNC\\h\\s --rules q", "cd \\??\\UNC\\h\\s",
+        CONTEXT + " --target file://h/s/x", CONTEXT + " --target file:x", CONTEXT + " --target FILE:///x", CONTEXT + " --target File:C:/x", CONTEXT + " --target a,file:x",
+        CONTEXT + " --target a=file://h/s", RECALL + " --repo file://h/s --rules q", "cd file://h/s", 'cd "file:x"',
     ]
 
     @classmethod
@@ -1179,6 +1194,60 @@ class CrossReviewShellPolicyTest(unittest.TestCase):
         "git diff --no-index \\\\h\\s\\a b", "git diff a ?\\b", "git diff -- ?/x",
     ]
 
+    VARIABLE_DODGES = [
+        "cd C:/x && git diff --stat $LOGONSERVER/C$/Windows/win.ini $LOGONSERVER/C$/Windows/system.ini", "git diff --stat $LOGONSERVER/C$/Windows/win.ini a",
+        "git diff $LOGONSERVER.attacker.example/s/a b", "git show $CLAUDE_CODE_MESSAGING_SOCKET", 'git diff "$LOGONSERVER/C$/Windows/win.ini" a',
+        'cd "C:/x" && git diff "$LOGONSERVER"/s/a b', "git log $HOME", "git diff a$b", "git log --format=%H$", "cd C:/x && git show $X:a", "git diff $", "git diff $'//h/s' a",
+    ]
+    FILTER_DODGES = [
+        "git cat-file --filters HEAD:x", "git cat-file --filters=x HEAD:x", "git cat-file --textconv HEAD:x", "git cat-file --textconv=x HEAD:x", "git cat-file --text HEAD:x",
+        "git cat-file --te HEAD:x", "git cat-file --tex HEAD:x", "git cat-file --textc HEAD:x", "git cat-file --textco HEAD:x", "git cat-file --textcon HEAD:x",
+        "git cat-file --fi HEAD:x", "git cat-file --fil HEAD:x", "git cat-file --filt HEAD:x", "git cat-file --filter HEAD:x", "git cat-file --filte HEAD:x",
+        "git show --textconv HEAD:x", "git diff --textconv A B", "git diff --text A B", "git log -p --textconv", "cd C:/x && git cat-file --filters HEAD:x",
+    ]
+    OUTSIDE_PATH_DODGES = [
+        "git diff A B -- ../x", "git diff -- ../../x", "git diff -- a/../../x", "git diff -- a\\..\\x", "git diff -- /etc/passwd", "git diff -- E:/x", "git diff -- C:\\x",
+        "git diff -- ~/x", "git show /e/x", "git show HEAD:../x", "git log -- /x", "git diff -- ..", "git ls-tree HEAD ../x", "git cat-file -p /x", "git merge-base ../x a",
+    ]
+
+    def test_a_variable_is_refused_in_every_command_of_a_hook_that_allows_cd(self):
+        for tool in ("Bash", "PowerShell"):
+            for command in self.VARIABLE_DODGES:
+                for otherwise in ("deny", "ask"):
+                    with self.subTest(tool=tool, command=command, otherwise=otherwise):
+                        code, out, err = self.evaluate(command, otherwise, tool)
+                        self.assertEqual((code, out), (2, ""))
+                        self.assertIn("Blocked by agent policy", err)
+
+    def test_filter_and_conversion_options_are_refused_with_their_abbreviations(self):
+        for tool in ("Bash", "PowerShell"):
+            for command in self.FILTER_DODGES:
+                with self.subTest(tool=tool, command=command):
+                    self.assertEqual(self.evaluate(command, tool=tool)[0], 2)
+                    self.assertEqual(self.evaluate(command, "ask", tool)[0], 2)
+
+    def test_an_absolute_path_or_a_dot_dot_segment_is_refused_but_a_range_and_a_tree_path_are_not(self):
+        for command in self.OUTSIDE_PATH_DODGES:
+            for tool in ("Bash", "PowerShell"):
+                with self.subTest(tool=tool, command=command):
+                    self.assertEqual(self.evaluate(command, tool=tool)[0], 2)
+        for command in ("git diff A..B", "git diff A...B -- src/a.ts", "git log HEAD~3..HEAD", "git diff origin/main...HEAD", "git show HEAD:src/a.ts", "git show HEAD~1:a",
+                        "git diff -- src/a..b.ts", "git log --format=%H", "git log --format=%H A..B", "git diff --no-textconv A B", "git cat-file -p abc", "git cat-file -t abc",
+                        "git cat-file -s abc", "git cat-file -e abc", "git diff -- a/b/c", "git ls-tree -r HEAD src"):
+            with self.subTest(command=command):
+                code, _, err = self.evaluate(command)
+                self.assertEqual(code, 0, err)
+
+    def test_the_commands_the_role_file_names_contain_no_dollar_sign(self):
+        import re
+        found = 0
+        for rel in ("agents/cross-review.md", "skills/cross-pr-review/SKILL.md", "workflows/cross-pr-review.md", "templates/cross-pr-review-verdict.md"):
+            for command in re.findall(r"`(git [^`]+)`", (REPO / rel).read_text(encoding="utf-8")):
+                found += 1
+                with self.subTest(file=rel, command=command):
+                    self.assertNotIn("$", command)
+        self.assertGreater(found, 0)
+
     def test_git_arguments_that_open_a_path_outside_the_repository_are_refused(self):
         for tool in ("Bash", "PowerShell"):
             for command in self.GIT_PATH_DODGES:
@@ -1242,6 +1311,9 @@ class CrossReviewShellPolicyTest(unittest.TestCase):
         self.assertIn("one plain path only", text)
         self.assertIn("both `/` or `\\`", text)
         self.assertIn("Accepted risk: after `cd` into a repository", text)
+        self.assertIn("A textconv driver from the system git configuration can also run local helpers on the reviewed bytes", text)
+        self.assertIn("creating a worktree for the review can run a Git LFS smudge filter (a network request) outside this hook", text)
+        self.assertIn("It also refuses any `$` in the command", text)
 
 
 if __name__ == "__main__":

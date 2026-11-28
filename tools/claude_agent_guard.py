@@ -33,8 +33,10 @@ whitespace (the tools trim it) and one that, with every `/` read as a backslash,
 (`//h/s` in any mix of the two separators, and the `?` and `.` device forms) or with a backslash and `?` (the NT
 forms `/??/UNC/h/s` and `??` after a backslash).
 A bash-allowlist hook that allows `cd` accepts a `cd` with one plain path only (letters, digits, `_ . / : -`, spaces
-only inside double quotes; no option, backslash, `$'`, `::` or network path) and refuses a `git` part that names a
-network path anywhere, or uses `--no-index`, `-O`, `--orderfile` or `--resolve-git-dir`; path-allowlist refuses a
+only inside double quotes; no option, backslash, `$'`, `::` or network path), refuses any `$` in the command (a
+variable can expand to a network path) and refuses a `git` part that names a network path anywhere, uses
+`--no-index`, `-O`, `--orderfile`, `--resolve-git-dir`, `--filters` or `--textconv` (or an abbreviation of the last
+two), or has an absolute path or a `..` segment as an argument; path-allowlist refuses a
 network path before it resolves anything; `path-no-network` (Read, Grep, Glob) refuses a network path in `file_path`,
 `path`, `notebook_path`, `glob` and a Glob `pattern`. A strict hook also checks each part of a token split at `,` or `=`.
 
@@ -67,6 +69,7 @@ _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
 _STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
 _PLAIN_CD_ARG = re.compile(r'"[A-Za-z0-9_./:-][A-Za-z0-9 _./:-]*"|[A-Za-z0-9_./:-]+')
+_ABSOLUTE = re.compile(r"[/\\~]|[A-Za-z]:[/\\]")
 _GIT_PATH_OPTION = re.compile(r"--no-index|--or[a-z-]*|-[A-Za-z0-9]*O|--resolve-git-dir")
 
 
@@ -99,6 +102,12 @@ def _git_part_refusal(part: str) -> str:
             return "it names a network path"
         if _GIT_PATH_OPTION.match(token):
             return f"'{token}' reads a path outside the repository"
+        name = token.split("=", 1)[0]
+        if len(name) >= 4 and name.startswith("--") and ("--filters".startswith(name) or "--textconv".startswith(name)):
+            return f"'{token}' runs a filter or conversion program"
+    for word in [*tokens, *(w.strip("\"'") for w in part.split())]:  # the raw words too: the shell eats backslashes, PowerShell does not
+        if not word.startswith("-") and (_ABSOLUTE.match(word) or ".." in re.split(r"[/\\:]", word)):
+            return f"'{word}' is an absolute path or has a '..' segment, and this role reviews the current repository only"
     return ""
 
 
@@ -150,6 +159,8 @@ def _strict_refusal(command: str, allow: list[str], deny: list[str], tool_name: 
             return "an empty command between separators"
         if any(is_network_path(t) or any(is_network_path(p.strip()) for p in re.split(r"[,=]", t)) for t in tokens):
             return f"'{piece}' has a token, or a part of one split at , or =, that is a network path"
+        if any(p.strip().lower().startswith("file:") for t in tokens for p in [t, *re.split(r"[,=]", t)]):
+            return f"'{piece}' has a file: URL, which can name a network path"
         if '"' in piece and any(t.lower().endswith((".cmd", ".bat")) for t in tokens):
             return f"'{piece}' passes quoted text to a batch file, which cmd.exe reads again"
         joined = " ".join(tokens)
@@ -198,6 +209,8 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
         if _balanced(part) and _FUNCTION_DEF.match(part):
             return False, f"'{part}' defines a shell function", True
     if any(p == "cd" or p.startswith("cd ") for p in patterns):  # a hook that allows `cd` allows one plain path only
+        if "$" in command:  # a variable can expand to a network path (`$LOGONSERVER/C$/...`), quoted or not
+            return False, "'$' is not allowed (variable expansion)", True
         for part in parts:
             why = _cd_refusal(part) or (_git_part_refusal(part) if part.split(None, 1)[0] == "git" else "")
             if why:
