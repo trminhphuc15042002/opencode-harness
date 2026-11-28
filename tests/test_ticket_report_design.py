@@ -28,6 +28,12 @@ class TicketReportDesignPageTests(unittest.TestCase):
         self.assertIsNone(re.search(r"(?i)arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b", output))
         self.assertIsNone(re.search(r"\bAI\b", output))
 
+    def test_open_items_heading_and_forge_trigger_point_at_template(self):
+        t = read("templates/ticket-report.md")
+        self.assertIn("## Rủi ro còn lại và cần anh làm gì", t)
+        self.assertIn("Chưa có bằng chứng", t)
+        self.assertIn("## Thiết kế hệ thống", read("agents/forge.md"))
+
     def test_diagram_instruction_points_at_inline_svg(self):
         t = read("templates/ticket-report.md")
         self.assertIn("report-design.svg", t)
@@ -39,6 +45,9 @@ class TicketReportDesignPageTests(unittest.TestCase):
         self.assertIn("report-design.svg", dw)
         self.assertIn("diagram-design", dw)
         self.assertIn("chưa có bằng chứng", dw)
-        self.assertIn("Cần bạn làm gì", dw)
+        self.assertIn("Rủi ro còn lại và cần anh làm gì", dw)
+        self.assertNotIn("Cần bạn làm gì", dw)
+        self.assertIn("Chưa có bằng chứng", dw)
+        self.assertIn("frozen brief", dw)
         self.assertIn("shell: deny", dw)
         self.assertIn("report-design.svg", read("agents/forge.md"))

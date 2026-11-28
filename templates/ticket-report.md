@@ -26,7 +26,8 @@ Chỉ ticket có đổi cấu trúc mới có mục này. Ticket không đổi t
 Một sơ đồ duy nhất: [report-design.svg](report-design.svg). Phần mới, phần đổi và phần giữ nguyên được đánh dấu khác nhau, kèm chú giải.
 
 ### Design checks
-Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng chứng hoặc lý do. Mục `rủi ro` nêu luôn đề xuất ticket theo sau. Mục chưa có bằng chứng ghi `chưa có bằng chứng`.
+Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng chứng hoặc lý do. Mục `rủi ro` nêu luôn đề xuất ticket theo sau. Mục chưa có bằng chứng ghi `chưa có bằng chứng`. Mỗi dòng đúng một trạng thái: một dòng gộp nhiều ý thì lấy trạng thái xấu nhất (`rủi ro` > `chưa có bằng chứng` > `ok` > `không áp dụng`) và nêu phần còn thiếu.
+<!-- Ánh xạ sang tám câu Design checks của brief: Data = Q2 + Q5 + phần rollback của Q8, Failure = Q6, Scale = Q1 + Q4, Security & permissions = Q7, Compatibility = Q3, Observability = Q8. -->
 - **Data:** <ok / không áp dụng / rủi ro> — chủ sở hữu dữ liệu, migration và cách rollback.
 - **Failure:** <ok / không áp dụng / rủi ro> — timeout, retry, chuyện gì xảy ra khi phụ thuộc ngoài ngừng chạy.
 - **Scale:** <ok / không áp dụng / rủi ro> — tải dự kiến, truy vấn hoặc index quan trọng.
@@ -35,6 +36,8 @@ Mỗi mục một dòng: `ok` / `không áp dụng` / `rủi ro`, kèm bằng ch
 - **Observability:** <ok / không áp dụng / rủi ro> — log hoặc metric nào cho biết chạy đúng.
 
 ### Trade-off
+Chỉ lấy từ phần Trade-off của brief đã đóng băng. Brief không có thì ghi `Chưa có bằng chứng` ở đây thay cho bảng, và đưa vào mục "Rủi ro còn lại và cần anh làm gì".
+
 Quyết định đã chọn: <1 câu>.
 
 | Lựa chọn | Được | Mất |
