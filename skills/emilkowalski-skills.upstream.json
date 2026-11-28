@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/emilkowalski/skills",
+  "channel": "default branch HEAD, no release tag",
+  "revision": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
+  "date": "2026-11-28",
+  "source": [
+    "skills/apple-design",
+    "skills/emil-design-eng"
+  ],
+  "installedDirectory": "E:/config_harmess/skills/{apple-design,emil-design-eng}",
+  "skillspectorVerdict": "SAFE for both (static, no LLM): apple-design risk 0; emil-design-eng risk 8 with 2 MEDIUM Memory Poisoning (MP2) findings at SKILL.md lines 70 and 672 of upstream",
+  "localChanges": [
+    "SKILL.md of both skills: harness frontmatter keys version, author, license, metadata (source, tags), related_skills inserted after description; not present upstream"
+  ],
+  "excluded": [
+    "repo-root LICENSE (MIT; recorded in SKILL.md frontmatter)",
+    "README.md",
+    "other bundled skills",
+    "cheatsheets",
+    "CI and git metadata"
+  ]
+}

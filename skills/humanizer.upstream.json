@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/blader/humanizer",
+  "tag": "v4.0.0",
+  "revision": "b48c832f0f809c1b5658edbb838c2521b72f2413",
+  "date": "2026-11-28",
+  "previousVersion": "2.9.1",
+  "source": [
+    "skills/humanizer"
+  ],
+  "installedDirectory": "E:/config_harmess/skills/humanizer",
+  "skillspectorVerdict": "CAUTION (static, no LLM), risk 37, 8 issues, all classified false positive",
+  "securityReview": "approved with named exclusions 2026-11-28",
+  "localChanges": "none",
+  "excluded": [
+    "README.md",
+    "AGENTS.md",
+    "agents/",
+    "scripts/",
+    ".claude-plugin/",
+    ".cursor-plugin/",
+    "package.json",
+    ".github/",
+    "CHANGELOG.md"
+  ]
+}
