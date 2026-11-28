@@ -28,13 +28,18 @@ A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is ref
 bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
 (an odd number of `"` or of `'`) is not read as a definition.
 
+A `cd` to a path that starts with `//` or two backslashes (a network share) is refused in every bash-allowlist
+hook, and so is a file path of that form in a path-allowlist hook.
+
 `--deny PATTERN` (repeatable) makes a hook "strict", and a strict hook does not guess what bash,
 cmd.exe and the called program will make of raw text. It accepts only the Bash tool (PowerShell,
 Monitor and every other tool that carries a command are refused) and only a command made of a
 positive character set: ASCII letters, digits, space and `_ . / : = , " &`, plus `-`. It splits the
 command only on ` && `, tokenises each piece the way the shell will (an unbalanced quote is
-refused), refuses a piece whose program ends in `.cmd` or `.bat` while the piece holds a double
-quote (cmd.exe reads quoted text again), refuses a piece whose tokens match a deny pattern, and
+refused), refuses a piece with a token that starts with `//` or two backslashes (a network share written
+with forward slashes, which the character set allows), refuses a piece whose program ends in
+`.cmd` or `.bat` while the piece holds a double quote (cmd.exe reads quoted text again), refuses
+a piece whose tokens match a deny pattern, and
 allows a piece only when its tokens match one allow pattern token for token: a `*` in the pattern
 is exactly one token that does not start with `-`, every other token must be equal, so no flag
 outside the template is reachable. Every strict refusal exits 2 even with `--otherwise ask`.
@@ -54,6 +59,11 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
 _STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
+_UNC_PREFIX = ("//", "\\\\")
+
+
+def _is_unc(path: str) -> bool:
+    return path.startswith(_UNC_PREFIX)
 
 
 def _balanced(text: str) -> bool:
@@ -83,6 +93,8 @@ def _strict_refusal(command: str, allow: list[str], deny: list[str], tool_name: 
             return f"'{piece}' has an unbalanced quote"
         if not tokens:
             return "an empty command between separators"
+        if any(_is_unc(t) for t in tokens):
+            return f"'{piece}' has a token that starts with // or \\\\ (a network share)"
         if '"' in piece and any(t.lower().endswith((".cmd", ".bat")) for t in tokens):
             return f"'{piece}' passes quoted text to a batch file, which cmd.exe reads again"
         joined = " ".join(tokens)
@@ -135,6 +147,10 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
     for token in _FORBIDDEN:
         if token in command:
             return False, f"'{token}' is not allowed (substitution or redirection)", False
+    for part in parts:  # a `cd` to a network share is refused whatever the patterns say
+        words = part.split(None, 1)
+        if len(words) == 2 and words[0] == "cd" and _is_unc(words[1].lstrip("\"'")):
+            return False, f"'{part}' changes to a network share", True
     for part in parts:
         # Quotes, escapes and braces change what git receives, so look at the option without them.
         if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
@@ -160,6 +176,8 @@ def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
     """
     if not path:
         return False, "no file path"
+    if _is_unc(path):
+        return False, f"'{path}' is a network path"
     base = cwd or os.getcwd()
     full = os.path.normpath(os.path.join(base, path))
     try:

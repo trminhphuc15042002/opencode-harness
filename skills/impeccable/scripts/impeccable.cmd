@@ -1,5 +1,10 @@
 @echo off
 setlocal
+rem Local patch (UPSTREAM.json localPatches): system programs run by full path under
+rem %SystemRoot%\System32, and cmd skips the current directory when it looks for a program, so a
+rem planted curl.exe or certutil.exe in the project folder cannot run.
+set "NoDefaultCurrentDirectoryInExePath=1"
+if not defined SystemRoot goto no_system_root
 rem Impeccable launcher (Windows). Runs bin\windows-<arch>\impeccable.exe next
 rem to this file, else a cached or freshly downloaded engine binary.
 rem
@@ -102,7 +107,7 @@ rem where also lists npm's extensionless POSIX shim, which cmd cannot run:
 rem take the first match with a runnable extension.
 rem Loop letters c and k are not path modifiers, so %%~xc reads as the
 rem extension of c and never as a loop variable followed by text.
-for /f "delims=" %%c in ('where impeccable 2^>nul') do if not defined path_bin for %%k in (.exe .com .cmd .bat) do if /I "%%~xc"=="%%k" set "path_bin=%%c"
+for /f "delims=" %%c in ('"%SystemRoot%\System32\where.exe" impeccable 2^>nul') do if not defined path_bin for %%k in (.exe .com .cmd .bat) do if /I "%%~xc"=="%%k" set "path_bin=%%c"
 if not defined path_bin goto download
 call :probe "%path_bin%"
 if not "%probe_ok%"=="1" goto download
@@ -123,8 +128,7 @@ if defined IMPECCABLE_LAUNCHER_PROBE exit /b 127
 if not defined version goto fail
 call :read_expected
 if not defined expected if not defined expected_x64 goto no_checksum
-where curl.exe >nul 2>nul
-if errorlevel 1 goto curl_missing
+if not exist "%SystemRoot%\System32\curl.exe" goto curl_missing
 if not defined IMPECCABLE_DOWNLOAD_BASE set "IMPECCABLE_DOWNLOAD_BASE=https://github.com/pbakaus/impeccable/releases/download"
 if exist "%IMPECCABLE_HOME%\bin\%version%\" goto cache_ready
 mkdir "%IMPECCABLE_HOME%\bin\%version%" >nul 2>nul
@@ -132,7 +136,7 @@ if errorlevel 1 goto cache_directory_failed
 :cache_ready
 rem Remove staging directories killed runs left in any version's cache, once
 rem two days idle (forfiles /d counts days; a live curl's open file stays).
-forfiles /p "%IMPECCABLE_HOME%\bin" /s /m .impeccable.part.* /d -2 /c "cmd /c if @isdir==TRUE rd /s /q @path" >nul 2>nul
+"%SystemRoot%\System32\forfiles.exe" /p "%IMPECCABLE_HOME%\bin" /s /m .impeccable.part.* /d -2 /c "%SystemRoot%\System32\cmd.exe /c if @isdir==TRUE rd /s /q @path" >nul 2>nul
 rem Stage the download in a directory only this run owns, as the sh launcher
 rem does with .impeccable.part.$$: concurrent first runs (parallel hooks, two
 rem agents) must never write, hash or move each other's files. mkdir fails
@@ -195,7 +199,7 @@ set "http_status="
 set "effective_url="
 set "download_host="
 set "curl_error="
-curl.exe -fsSL --retry 2 -w "%%{http_code} %%{url_effective} %%{errormsg}" -o "%part%" "%url%" >"%staging%\http.txt" 2>nul
+"%SystemRoot%\System32\curl.exe" -fsSL --retry 2 -w "%%{http_code} %%{url_effective} %%{errormsg}" -o "%part%" "%url%" >"%staging%\http.txt" 2>nul
 set "fetch_result=%errorlevel%"
 for /f "usebackq tokens=1" %%a in ("%staging%\http.txt") do set "http_status=%%a"
 for /f "usebackq tokens=2" %%a in ("%staging%\http.txt") do set "effective_url=%%a"
@@ -232,7 +236,7 @@ rem Sets actual to the sha256 of %~1, empty when certutil fails. %~2 is the
 rem scratch file for its output. Check certutil's status before parsing: its
 rem error text on stdout is not a digest.
 set "actual="
-certutil -hashfile "%~1" SHA256 >"%~2" 2>nul
+"%SystemRoot%\System32\certutil.exe" -hashfile "%~1" SHA256 >"%~2" 2>nul
 if errorlevel 1 goto sha256_done
 for /f "usebackq skip=1 delims=" %%h in ("%~2") do if not defined actual set "actual=%%h"
 if not defined actual goto sha256_done
@@ -304,7 +308,7 @@ call "%~1" engine-probe >"%probe_tmp%" 2>nul
 set "probe_err=%ERRORLEVEL%"
 set "IMPECCABLE_LAUNCHER_PROBE="
 if not "%probe_err%"=="0" goto probe_done
-findstr /b /c:"impeccable-engine" "%probe_tmp%" >nul 2>nul
+"%SystemRoot%\System32\findstr.exe" /b /c:"impeccable-engine" "%probe_tmp%" >nul 2>nul
 if errorlevel 1 goto probe_done
 set "probe_ok=1"
 for /f "usebackq tokens=2" %%v in ("%probe_tmp%") do if not defined probe_version set "probe_version=%%v"
@@ -360,4 +364,8 @@ exit /b 127
 :fail
 echo impeccable: no engine binary found (looked in %bin%, %cached%, PATH). 1>&2
 echo Download impeccable-windows-%arch%.exe from https://github.com/pbakaus/impeccable/releases (tag engine-v%version%) and save it as %cached%, or set IMPECCABLE_BIN to a preinstalled engine binary. Docs: https://impeccable.style 1>&2
+exit /b 127
+
+:no_system_root
+echo impeccable: SystemRoot is not set; refusing to look for system programs elsewhere 1>&2
 exit /b 127

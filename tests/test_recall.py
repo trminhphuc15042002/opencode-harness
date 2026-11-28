@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -185,6 +186,79 @@ class RecallTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_main("--repo", str(self.repo), " ")
         self.assertEqual(Daemon.seen, [])
+
+
+class RecallRunsGitByFullPath(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = Path(self.tmp.name, "work")
+        self.work.mkdir()
+        self.marker = Path(self.tmp.name, "ran")
+        for planted in ("git.exe", "git.cmd", "git"):
+            (self.work / planted).write_text(f"@echo off\r\necho x> \"{self.marker}\"\r\n", encoding="utf-8")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.work)
+
+    def path_env(self, *entries):
+        return mock.patch.dict(os.environ, {"PATH": os.pathsep.join(entries)})
+
+    def test_git_is_found_only_in_absolute_existing_folders_that_are_not_the_current_one(self):
+        real = Path(recall.git_exe()).parent
+        bins = Path(self.tmp.name, "bin")
+        bins.mkdir()
+        (bins / ("git.exe" if os.name == "nt" else "git")).write_text("x", encoding="utf-8")
+        with self.path_env("", ".", "work", str(self.work), str(Path(self.tmp.name, "missing")), str(bins), str(real)):
+            found = Path(recall.git_exe())
+        self.assertEqual(found.parent, bins)
+        self.assertTrue(found.is_absolute())
+        with self.path_env(str(self.work), ".", "work", str(self.work) + os.sep):
+            with self.assertRaises(FileNotFoundError):
+                recall.git_exe()
+        with self.path_env(str(real)):
+            self.assertTrue(os.path.isabs(recall.git_exe()))
+
+    def test_repo_name_never_runs_a_bare_git_or_the_one_planted_in_the_current_folder(self):
+        with mock.patch.object(recall.subprocess, "run", side_effect=AssertionError("ran")) as run, self.path_env(str(self.work)):
+            self.assertEqual(recall.repo_name(str(self.work)), "work")
+            run.assert_not_called()
+        real = str(Path(recall.git_exe()).parent)
+        calls = []
+        real_run = subprocess.run
+        with mock.patch.object(recall.subprocess, "run", side_effect=lambda argv, **kw: calls.append(argv) or real_run(argv, **kw)), \
+                self.path_env(str(self.work), real):
+            recall.repo_name(str(self.work))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(os.path.isabs(calls[0][0]), calls[0][0])
+        self.assertNotEqual(os.path.dirname(calls[0][0]), str(self.work))
+        self.assertFalse(self.marker.exists())
+
+    def test_no_bare_git_call_is_left_in_the_script(self):
+        text = (ROOT / "tools" / "recall.py").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"""\[\s*["']git["']""")
+
+
+class RecallRefusesNetworkPaths(unittest.TestCase):
+    def test_a_repo_that_starts_with_two_slashes_or_two_backslashes_is_exit_2_and_touches_nothing(self):
+        for repo in ("//evil/share", "//evil/share/x", "///x", "\\\\evil\\share", "\\\\evil\\share\\x", "//"):
+            with self.subTest(repo=repo), mock.patch.object(recall.os.path, "isdir") as isdir, \
+                    mock.patch.object(recall.subprocess, "run") as run, mock.patch.object(recall, "ask") as ask:
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = recall.main(["--repo", repo, "--rules", "x"])
+                self.assertEqual((code, out.getvalue()), (2, ""))
+                self.assertIn("network path", err.getvalue())
+                isdir.assert_not_called()
+                run.assert_not_called()
+                ask.assert_not_called()
+
+    def test_a_local_path_with_a_slash_inside_is_not_refused_as_a_network_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch.object(recall, "ask", return_value=[]):
+                code = recall.main(["--repo", Path(tmp).as_posix(), "x"])
+            self.assertNotIn("network path", err.getvalue())
+            self.assertIn(code, (0, 2))
 
 
 class RecallRulesAreTheSameEverywhere(unittest.TestCase):

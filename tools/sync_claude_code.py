@@ -13,7 +13,10 @@ PreToolUse hooks run by tools/claude_agent_guard.py. A shell deny rule (after th
 rules) becomes a `--deny` flag on that hook, and a hook pattern that would break its command
 line (a double quote, `$`, a backtick or a trailing backslash) is refused. Every tool that
 carries a shell command (Bash, PowerShell, Monitor) is in the shell hook matcher and in
-`disallowedTools` of a role whose shell is denied. The adapter note
+`disallowedTools` of a role whose shell is denied. `permission.tools` (a map: `"*": deny` and one
+`Name: allow` per tool) becomes the generated agent's `tools:` allowlist, so every tool it does not
+name, MCP tools included, is unreachable; OpenCode sees it as a rule for a tool that does not exist.
+The adapter note
 also lists the skills that skills/external-skills.json marks not installed for Claude Code.
 CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
@@ -41,6 +44,7 @@ MODEL = {
     "claude-agent/haiku": "claude-haiku-5-5",
 }
 EFFORT = {"low", "medium", "high", "xhigh", "max"}
+TOOL_ENTRY = re.compile(r"[A-Z][A-Za-z]*|mcp__[A-Za-z0-9_-]+__(?:[A-Za-z0-9_-]+|\*)")
 EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"]
 SHELL_TOOLS = ["Bash", "PowerShell", "Monitor"]  # every tool that carries a shell command
 
@@ -130,7 +134,7 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
     disallowed: list[str] = []
     entries: list[dict] = []
     perm = fm.get("permission") or {}
-    unknown = set(perm) - {"edit", "shell", "subagent", "webfetch", "websearch"}
+    unknown = set(perm) - {"edit", "shell", "subagent", "webfetch", "websearch", "tools"}
     if unknown:
         raise SyncError(f"unknown permission keys {sorted(unknown)}")
 
@@ -167,9 +171,25 @@ def translate(name: str, fm: dict, body: str, repo: Path = REPO, subagents: list
         if perm.get(key) == "deny":
             disallowed.append(tool)
 
+    allowed_tools: list[str] = []
+    if "tools" in perm:
+        if not isinstance(perm["tools"], dict):
+            raise SyncError("tools rule must be a map")
+        _, allowed_tools, _ = _rule_map(perm["tools"], "tools", ("deny",))
+        if not allowed_tools:
+            raise SyncError("tools rule allows no tool")
+        for entry in allowed_tools:
+            if not TOOL_ENTRY.fullmatch(entry):
+                raise SyncError(f"tools entry {entry!r} is not a tool name or an mcp__server__tool / mcp__server__* name")
+        clash = sorted(set(allowed_tools) & set(disallowed))
+        if clash:
+            raise SyncError(f"tools allows {clash} but another permission denies them")
+
     out: dict = {"name": name, "description": fm["description"], "model": MODEL[fm["model"]]}
     if effort:
         out["effort"] = effort
+    if allowed_tools:
+        out["tools"] = ", ".join(allowed_tools)
     if disallowed:
         out["disallowedTools"] = ", ".join(disallowed)
     if hooks:

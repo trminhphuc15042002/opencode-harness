@@ -13,6 +13,13 @@
     "SKILL.md: removed the unpinned Bash(npx impeccable *) line from allowed-tools; use the pinned launcher.",
     "LICENSE: kept the Apache 2.0 text from the previous installation (the release asset ships none)."
   ],
+  "localPatches": [
+    {
+      "file": "scripts/impeccable.cmd",
+      "reapplyOnRevendor": true,
+      "change": "Calls certutil, curl.exe, where, findstr, forfiles and cmd by full path under %SystemRoot%\\System32 (curl.exe is checked with `if not exist` instead of `where curl.exe`), sets NoDefaultCurrentDirectoryInExePath=1 after setlocal, and stops with exit 127 when SystemRoot is not defined (label :no_system_root). Reason: a curl.exe or certutil.exe planted in the project folder must not run. Engine pinning and checksum logic are untouched. Guarded by tests/test_impeccable_integration.py (bare calls fail the test)."
+    }
+  ],
   "lineEndingNormalised": [
     "scripts/impeccable.cmd"
   ],

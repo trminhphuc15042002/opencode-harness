@@ -114,6 +114,36 @@ class TranslateTest(unittest.TestCase):
         cmd = self.shell_hook({"*": "deny", "tool ?E:\\a\\b? *": "allow", "*a.py* *-o*": "deny"})
         self.assertIn('--allow "tool ?E:\\a\\b? *" --deny "*a.py* *-o*"', cmd)
 
+    @staticmethod
+    def with_tools(rules, **perm):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"tools": rules, **perm}}
+        return parse_out(sync.translate("x", fm, "B"))[0]
+
+    def test_tools_map_becomes_the_tools_allowlist_in_order(self):
+        fm = self.with_tools({"*": "deny", "Read": "allow", "Bash": "allow", "mcp__srv__*": "allow", "mcp__srv__one": "allow"}, edit="deny", subagent="deny")
+        self.assertEqual(fm["tools"], "Read, Bash, mcp__srv__*, mcp__srv__one")
+        self.assertEqual(fm["disallowedTools"], "Edit, Write, NotebookEdit, Agent")
+        self.assertEqual(list(fm)[:5], ["name", "description", "model", "tools", "disallowedTools"])
+        self.assertNotIn("tools", parse_out(sync.translate("x", {"description": "d", "model": "claude-agent/opus"}, "B"))[0])
+
+    def test_tools_rule_that_cannot_be_a_safe_allowlist_is_refused(self):
+        bad_rules = [
+            ("a list", ["Read"]), ("allow by default", {"*": "allow", "Read": "allow"}), ("no default", {"Read": "allow"}), ("nothing allowed", {"*": "deny"}),
+            ("a deny rule", {"*": "deny", "Read": "allow", "Bash": "deny"}), ("ask", {"*": "deny", "Read": "ask"}),
+        ]
+        for label, rules in bad_rules:
+            with self.subTest(label), self.assertRaises(sync.SyncError):
+                self.with_tools(rules)
+        for entry in ("mcp__*", "mcp__x", "mcp__x__", "mcp__x__a*", "read", "Bash(git *)", "Re*", "a b", "Read,Write", "mcp__x__*,Bash", ""):
+            with self.subTest(entry=entry), self.assertRaisesRegex(sync.SyncError, "tools entry"):
+                self.with_tools({"*": "deny", entry: "allow"})
+
+    def test_tools_allowlist_cannot_name_a_tool_that_another_permission_denies(self):
+        for perm, tool in (({"shell": "deny"}, "Bash"), ({"shell": "deny"}, "Monitor"), ({"edit": "deny"}, "Write"), ({"subagent": "deny"}, "Agent"), ({"webfetch": "deny"}, "WebFetch")):
+            with self.subTest(tool=tool), self.assertRaisesRegex(sync.SyncError, "denies"):
+                self.with_tools({"*": "deny", tool: "allow"}, **perm)
+        self.assertEqual(self.with_tools({"*": "deny", "Read": "allow"}, shell="deny")["tools"], "Read")
+
     def test_only_reviewers_may_write_their_verdict_files(self):
         for name, text in sync.build(REPO / "agents").items():
             fm, _ = parse_out(text)
@@ -558,6 +588,47 @@ class GuardTest(unittest.TestCase):
                 self.assertIn("batch file", err)
         self.assertEqual(self.strict('cd "q" && E:/x/run.cmd go a', allow=allow)[0], 0)
 
+    def test_strict_hook_refuses_any_token_that_starts_with_two_slashes(self):
+        loose = ["cd *", "tool * *", "tool * --repo *"]
+        self.assertEqual(self.strict("tool E:/ok E:/ok/x", allow=loose)[0], 0)
+        self.assertEqual(self.strict("tool a//b --repo E:/ok//x", allow=loose)[0], 0)
+        for cmd in ("cd //evil/share", 'cd "//evil/share"', "cd //evil/share && tool x", "cd //evil/share && cd E:/ok", "cd E:/ok && cd //evil/share",
+                    "tool x --repo //host/share/x", 'tool x --repo "//host/share/x"', "tool E:/ok //evil/x", "tool //evil/x E:/ok", "cd ///x", "cd //", "tool x //"):
+            for otherwise in ("deny", "ask"):
+                with self.subTest(cmd=cmd, otherwise=otherwise):
+                    code, _, err = self.strict(cmd, otherwise, allow=loose)
+                    self.assertEqual(code, 2)
+                    self.assertIn("network share", err)
+        for cmd in ("cd \\\\evil\\share", 'cd "\\\\evil\\share"'):
+            self.assertEqual(self.strict(cmd, allow=loose)[0], 2, cmd)
+        self.assertTrue(guard._is_unc("//a") and guard._is_unc("\\\\a") and not guard._is_unc("/a//b") and not guard._is_unc("E://a") and not guard._is_unc(""))
+
+    def test_a_cd_to_a_network_share_is_refused_by_a_hook_without_deny_patterns_even_when_asking(self):
+        allow = ["cd *", "git show*"]
+        for cmd in ("cd //evil/share && git show a", 'cd "//evil/share" && git show a', "cd '//evil/share' && git show a", "cd //evil/share", "cd  //evil/share",
+                    "cd \\\\evil\\share && git show a", 'cd "\\\\evil\\share"', "git show a && cd //evil/share"):
+            for otherwise in ("deny", "ask"):
+                with self.subTest(cmd=cmd, otherwise=otherwise):
+                    code, out, err = self.bash(cmd, allow, otherwise=otherwise)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn("network share", err)
+        for cmd in ('cd "C:/x" && git show a', "cd C:/x//y && git show a", "cd x"):
+            self.assertEqual(self.bash(cmd, allow)[0], 0, cmd)
+
+    def test_path_allowlist_refuses_a_network_path_before_resolving_it(self):
+        cwd = str(Path(tempfile.gettempdir()) / "ticket")
+        pats = [".forge/*", "**/.forge/*"]
+        for bad in ("//evil/share/.forge/x", "//evil/share/anything/.forge/x", "\\\\evil\\share\\.forge\\x", "//", "///x/.forge/a"):
+            with self.subTest(path=bad):
+                ok, reason = guard.path_allowed(bad, cwd, pats)
+                self.assertFalse(ok)
+                self.assertIn("network path", reason)
+                code, _, err = guard.evaluate("path-allowlist", {"cwd": cwd, "tool_input": {"file_path": bad}}, pats)
+                self.assertEqual(code, 2)
+                self.assertIn("network path", err)
+        self.assertTrue(guard.path_allowed(".forge/a", cwd, pats)[0])
+        self.assertTrue(guard.path_allowed(str(Path(cwd, "x") / ".forge" / "a"), cwd, pats)[0])
+
     def test_strict_hook_accepts_only_the_bash_tool(self):
         self.assertEqual(self.strict("tool x", tool="Bash")[0], 0)
         for tool in ("PowerShell", "Monitor", "bash", "BASH", "", "Task", "Edit", None, 5):
@@ -778,6 +849,14 @@ class UxUiShellPolicyTest(unittest.TestCase):
         SEARCH + ' "x" -?', SEARCH + " x*", "cd *", "cd [a]", RECALL + " --repo E:/p* --rules ui",
     ]
 
+    UNC_ROWS = [
+        "cd //evil/share", 'cd "//evil/share"', "cd //evil/share && " + CONTEXT, "cd E:/p && cd //evil/share", "cd ///evil/share", "cd //",
+        RECALL + " --repo //host/share/x --rules q", RECALL + ' --repo "//host/share/x" --rules "ui tokens"', "cd E:/p && " + RECALL + " --repo //evil/x --rules q",
+        CONTEXT + " --target //host/share/x", 'cd "//host/x" && ' + CONTEXT + " --target src/app.tsx",
+        SEARCH + ' "x" --stack //host/x', SEARCH + ' "//x" --domain ux', "cd E:/ok //evil/x", "cd //evil/x E:/ok",
+        r"cd \\evil\share", r'cd "\\evil\share"', "cd \\\\evil/share",
+    ]
+
     @classmethod
     def setUpClass(cls):
         fm, _ = parse_out(sync.build(REPO / "agents")["ux-ui.md"])
@@ -789,7 +868,7 @@ class UxUiShellPolicyTest(unittest.TestCase):
         expansions += [f"cd {frag}" for frag in cls.EXPANSION_FRAGMENTS] + [f"{CONTEXT} --target {frag}" for frag in cls.EXPANSION_FRAGMENTS]
         cls.expansion_rows = expansions
         cls.blocked = [*cls.SHELL_ROWS, *cls.expansion_rows, *cls.CMD_ROWS, *cls.ARGPARSE_ROWS, *cls.FLAG_ROWS, *cls.PROGRAM_ROWS,
-                       *cls.TRAVERSAL_ROWS, *cls.UNICODE_ROWS, *cls.GLOB_ROWS, *quoted_separator_rows()]
+                       *cls.TRAVERSAL_ROWS, *cls.UNICODE_ROWS, *cls.GLOB_ROWS, *cls.UNC_ROWS, *quoted_separator_rows()]
 
     def evaluate(self, command, tool="Bash"):
         return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, self.flags["--allow"],
@@ -883,6 +962,102 @@ class UxUiShellPolicyTest(unittest.TestCase):
         owned = subprocess.run(argv, input=json.dumps({"agent_id": "a1", "agent_type": "forge", "tool_input": {"command": "git status"}}),
                                capture_output=True, text=True)
         self.assertEqual(owned.returncode, 0)
+
+
+# Tools that start another session, agent, thread, workflow or scheduled job (or reach one that does).
+T3 = "mcp__t3-code__"
+LAUNCH_TOOLS = [
+    *(T3 + n for n in ("delegate_task", "t3_thread_launch", "create_threads", "t3_thread_send", "t3_thread_send_attachments", "t3_thread_transfer",
+                       "t3_worktree_handoff", "schedule_task", "run_scheduled_task_now", "t3_thread_configure", "t3_thread_interrupt", "t3_workflow_stop",
+                       "t3_queue", "t3_pending_request", "pull_request_respond", "t3_project_create", "t3_project_clone")),
+    "CronCreate", "CronDelete", "RemoteTrigger", "SendMessage", "SendToProject", "SendToProjectThread", "Workflow", "EnterWorktree", "ExitWorktree", "Agent", "Task",
+    "TaskStop", "Monitor", "PowerShell", "Edit", "Write", "NotebookEdit", "mcp__hindsight__retain", "mcp__miro__board_create", "mcp__claude_ai_Claude_Docs__create",
+]
+UX_UI_TOOLS = ["Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "WebFetch", "WebSearch", "mcp__figwright__*"]
+
+
+class UxUiToolAllowlistTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fm, _ = parse_out(sync.build(REPO / "agents")["ux-ui.md"])
+        cls.tools = cls.fm["tools"].split(", ")
+
+    def test_the_generated_agent_has_exactly_the_agreed_tools_allowlist(self):
+        self.assertEqual(self.tools, UX_UI_TOOLS)
+        source, _ = sync.split_frontmatter((REPO / "agents" / "ux-ui.md").read_text(encoding="utf-8"))
+        self.assertEqual(list(source["permission"]["tools"].items()), [("*", "deny"), *((t, "allow") for t in UX_UI_TOOLS)])
+
+    def test_no_tool_that_starts_a_session_agent_thread_workflow_or_scheduled_job_is_reachable(self):
+        import fnmatch
+        for launch in LAUNCH_TOOLS:
+            for entry in self.tools:
+                with self.subTest(tool=launch, entry=entry):
+                    self.assertFalse(fnmatch.fnmatchcase(launch, entry), f"{entry} reaches {launch}")
+
+    def test_every_entry_is_a_known_built_in_or_the_figwright_server_and_nothing_else(self):
+        for entry in self.tools:
+            self.assertTrue(entry in {"Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "WebFetch", "WebSearch"} or entry == "mcp__figwright__*", entry)
+        self.assertNotIn("*", self.tools)
+        self.assertFalse([t for t in self.tools if t.startswith("mcp__") and not t.startswith("mcp__figwright__")])
+
+    def test_the_other_limits_of_the_role_stay(self):
+        self.assertEqual(self.fm["disallowedTools"], "Edit, Write, NotebookEdit, Agent")
+        (entry,) = self.fm["hooks"]["PreToolUse"]
+        self.assertEqual(entry["matcher"], "Bash|PowerShell|Monitor")
+        self.assertTrue({"Edit", "Write", "NotebookEdit", "Agent"}.isdisjoint(self.tools))
+
+    def test_no_other_agent_got_a_tools_allowlist(self):
+        for name, text in sync.build(REPO / "agents").items():
+            if name != "ux-ui.md":
+                self.assertNotIn("tools", parse_out(text)[0], name)
+
+    def test_the_role_file_tells_the_role_which_tools_exist(self):
+        text = (REPO / "agents" / "ux-ui.md").read_text(encoding="utf-8")
+        self.assertIn("Start no other session, agent, thread, workflow or scheduled job", text)
+        self.assertIn("`permission.tools`", text)
+
+
+class CrossReviewShellPolicyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fm, _ = parse_out(sync.build(REPO / "agents")["cross-review.md"])
+        (entry,) = fm["hooks"]["PreToolUse"]
+        cls.argv, cls.flags = hook_flags(entry["hooks"][0]["command"])
+
+    def evaluate(self, command, otherwise=None):
+        return guard.evaluate("bash-allowlist", {"tool_name": "Bash", "tool_input": {"command": command}}, self.flags["--allow"],
+                              otherwise or self.flags["--otherwise"][-1], self.flags["--deny"], self.flags["--owner"][-1])
+
+    def test_cd_comes_first_among_the_allow_rules(self):
+        source, _ = sync.split_frontmatter((REPO / "agents" / "cross-review.md").read_text(encoding="utf-8"))
+        shell = source["permission"]["shell"]
+        self.assertEqual(list(shell)[:2], ["*", "cd *"])
+        self.assertEqual([k for k, v in shell.items() if v == "allow"][0], "cd *")
+        self.assertEqual(self.flags["--allow"][0], "cd *")
+        self.assertEqual(len(self.flags["--allow"]), 8)
+        self.assertEqual(self.flags["--deny"], [])
+
+    def test_a_git_read_after_cd_to_the_repo_is_allowed(self):
+        for command in ('cd "C:/x" && git diff A B', "cd C:/x && git log --oneline", 'cd "E:/my repo" && git show abc:src/a.py', "git show HEAD", "git diff a..b -- f",
+                        'cd "C:/x" && git rev-parse HEAD && git merge-base A B', 'cd "C:/x" && git cat-file -p abc', 'cd "C:/x" && git ls-tree -r HEAD'):
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 0, self.evaluate(command)[2])
+
+    def test_everything_else_after_cd_is_still_refused(self):
+        for command in ("cd x && rm -rf y", "cd x && git -C y show", "git show A; rm y", "cd x; rm y", "cd x && git push", "cd x && git status", "cd x || rm y",
+                        "cd x && git show a | sh", 'cd x && git diff $(whoami)', "cd x && git diff `id`", "cd x && git show a > f", "cd x && git log < f",
+                        "cd x && git diff --output=f", "cd x && git diff --ext-diff", "cd () ( calc.exe ) && git show a", "cd x\nrm y", "cd x & rm y",
+                        "cd //evil/share && git show a", 'cd "//evil/share" && git diff a b', r"cd \\evil\share && git show a", "rm y", "python x.py", "cd x && python y.py"):
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 2)
+        for command in ("cd //evil/share && git show a", 'cd "//evil/share" && git diff a b', r"cd \\evil\share && git show a", "cd () ( calc.exe ) && git show a"):
+            with self.subTest(command=command, otherwise="ask"):
+                self.assertEqual(self.evaluate(command, "ask")[0], 2)  # a refusal no prompt can lift
+
+    def test_the_role_file_tells_the_reviewer_how_to_reach_the_repo(self):
+        text = (REPO / "agents" / "cross-review.md").read_text(encoding="utf-8")
+        self.assertIn('prefix an allowed git command with `cd "<repo>" && `', text)
+        self.assertIn("keep `<`, `>` and `$()` out of the arguments", text)
 
 
 if __name__ == "__main__":
