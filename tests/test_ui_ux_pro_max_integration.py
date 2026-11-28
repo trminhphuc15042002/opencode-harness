@@ -21,6 +21,9 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         self.assertIn("never `reference/critique.md`", text)
         self.assertIn("no `concept-seed`", text)
         self.assertIn("Existing approved tokens win", text)
+        self.assertIn("keep `-o` out of query words", text)
+        self.assertIn('scripts\\search.py"', text)
+        self.assertNotIn('"<skill-base-dir>\\scripts\\search.py"', text)
 
 
 if __name__ == "__main__":

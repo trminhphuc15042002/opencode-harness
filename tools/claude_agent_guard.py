@@ -4,7 +4,7 @@
 Claude Code agent frontmatter cannot express the per-agent limits that OpenCode declares
 in `permission:`. These hooks enforce the same limits.
 
-    claude_agent_guard.py bash-allowlist  --allow "git show*" [--otherwise deny|ask]
+    claude_agent_guard.py bash-allowlist  --allow "git show*" [--deny "*bad*"] [--otherwise deny|ask]
     claude_agent_guard.py path-allowlist  --allow ".forge/*"
     claude_agent_guard.py path-denylist   --deny ".forge/ui-qa.md"
     claude_agent_guard.py agent-allowlist --allow worker-low --allow arbiter
@@ -23,6 +23,15 @@ A subagent's own hooks keep applying, because there `agent_type` is the owner.
 The shell check is stricter than OpenCode on purpose: a command line is split on shell
 control operators and EVERY part must match a pattern, and substitutions and
 redirections are refused, so `git show x; rm y` cannot ride on the `git show*` pattern.
+
+A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is refused in every
+bash-allowlist hook, because it would let an allowed word run anything. `--deny PATTERN`
+(repeatable) adds a block list for one role. Per part, in this order: with at least one deny
+pattern, a part containing `$`, `{` or `}` is refused (they build words the text match cannot
+see); then a part that matches a deny pattern, compared with every quote and backslash
+character removed from both sides (and every run of blanks read as one space) so `--p""ersist`,
+`-'o'` and a tab before a word are still caught, is refused; only then does the allow list
+apply. A function, `$`/brace or deny refusal exits 2 even with `--otherwise ask`.
 """
 from __future__ import annotations
 
@@ -35,6 +44,14 @@ import sys
 
 _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
+_FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
+_QUOTING = re.compile(r"[\"'\\]")
+_BLANKS = re.compile(r"\s+")
+
+
+def _plain(text: str) -> str:
+    """The text without quote and backslash characters, every run of blanks as one space (a tab separates words too)."""
+    return _BLANKS.sub(" ", _QUOTING.sub("", text))
 
 
 _GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
@@ -59,24 +76,40 @@ def _powershell_literal(command: str) -> bool:
     return not quote
 
 
-def command_allowed(command: str, patterns: list[str], powershell: bool = False) -> tuple[bool, str]:
+def check_command(command: str, patterns: list[str], powershell: bool = False,
+                  deny: list[str] = ()) -> tuple[bool, str, bool]:
+    """Return (allowed, reason, final). `final` marks a refusal that `--otherwise ask` must not turn into a prompt."""
     command = command.strip()
     if not command:
-        return False, "empty command"
+        return False, "empty command", False
+    parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
+    for part in parts:  # refusals that no prompt can lift come first
+        if _FUNCTION_DEF.match(part):
+            return False, f"'{part}' defines a shell function", True
+        if deny:
+            if any(ch in part for ch in "${}"):
+                return False, f"'{part}' uses $, {{ or }}, which this role may not use", True
+            bare = _plain(part)
+            if any(fnmatch.fnmatchcase(bare, _plain(pat)) for pat in deny):
+                return False, f"'{part}' is not permitted for this role", True
     if powershell and not _powershell_literal(command):
-        return False, "an expression is not allowed"
+        return False, "an expression is not allowed", False
     for token in _FORBIDDEN:
         if token in command:
-            return False, f"'{token}' is not allowed (substitution or redirection)"
-    parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
+            return False, f"'{token}' is not allowed (substitution or redirection)", False
     for part in parts:
         # Quotes, escapes and braces change what git receives, so look at the option without them.
         if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
                                         or "$'" in part):
-            return False, f"'{part}' writes a file or runs an external program"
+            return False, f"'{part}' writes a file or runs an external program", False
         if not any(fnmatch.fnmatchcase(part, pat) for pat in patterns):
-            return False, f"'{part}' does not match an allowed pattern"
-    return True, ""
+            return False, f"'{part}' does not match an allowed pattern", False
+    return True, "", False
+
+
+def command_allowed(command: str, patterns: list[str], powershell: bool = False, deny: list[str] = ()) -> tuple[bool, str]:
+    ok, reason, _ = check_command(command, patterns, powershell, deny)
+    return ok, reason
 
 
 def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
@@ -140,10 +173,10 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
         command = tool_input.get("command")
         if not isinstance(command, str):
             return 2, "", "guard: no command in tool input, refusing"
-        ok, reason = command_allowed(command, allow, event.get("tool_name") == "PowerShell")
+        ok, reason, final = check_command(command, allow, event.get("tool_name") == "PowerShell", deny)
         if ok:
             return 0, (_decision("allow", "listed command") if otherwise == "ask" else ""), ""
-        if otherwise == "ask":
+        if otherwise == "ask" and not final:
             return 0, _decision("ask", reason), ""
         return 2, "", f"Blocked by agent policy: {reason}. Allowed command patterns: {', '.join(allow)}"
     if mode == "path-allowlist":
@@ -173,6 +206,7 @@ def main(argv: list[str]) -> int:
         p = sub.add_parser(name)
         p.add_argument("--deny" if name == "path-denylist" else "--allow", action="append", default=[], metavar="PATTERN")
         if name == "bash-allowlist":
+            p.add_argument("--deny", action="append", default=[], metavar="PATTERN")
             p.add_argument("--otherwise", choices=("deny", "ask"), default="deny")
         p.add_argument("--owner", default="", metavar="AGENT")
     args = ap.parse_args(argv)

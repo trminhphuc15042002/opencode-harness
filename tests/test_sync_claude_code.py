@@ -1,4 +1,5 @@
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -72,10 +73,46 @@ class TranslateTest(unittest.TestCase):
         with self.assertRaisesRegex(sync.SyncError, "after the allow"):
             sync.translate("x", *sync.split_frontmatter(text))
 
-    def test_shell_deny_rules_stay_unsupported(self):
-        text = "---\ndescription: d\nmode: subagent\nmodel: claude-agent/opus\npermission:\n  shell:\n    '*': ask\n    'rm *': deny\n---\nB\n"
+    @staticmethod
+    def shell_hook(rules, name="x"):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": rules}}
+        return parse_out(sync.translate(name, fm, "B"))[0]["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+
+    def test_shell_deny_rules_become_deny_flags_before_owner(self):
+        cmd = self.shell_hook({"*": "deny", "tool *": "allow", "tool x*": "allow", "*bad*": "deny", "*worse*": "deny"})
+        self.assertIn('bash-allowlist --allow "tool *" --allow "tool x*" --deny "*bad*" --deny "*worse*" --owner "x"', cmd)
+        self.assertTrue(cmd.endswith('--owner "x"'))
+
+    def test_shell_deny_rules_keep_otherwise_ask_before_owner(self):
+        cmd = self.shell_hook({"*": "ask", "tool *": "allow", "*bad*": "deny"})
+        self.assertIn('--allow "tool *" --deny "*bad*" --otherwise ask --owner "x"', cmd)
+
+    def test_shell_deny_rule_before_allow_rule_is_refused(self):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": {"*": "deny", "*bad*": "deny", "tool *": "allow"}}}
+        with self.assertRaisesRegex(sync.SyncError, "after the allow"):
+            sync.translate("x", fm, "B")
+
+    def test_shell_rules_other_than_allow_and_deny_are_still_refused(self):
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": {"*": "deny", "a *": "ask"}}}
         with self.assertRaises(sync.SyncError):
-            sync.translate("x", *sync.split_frontmatter(text))
+            sync.translate("x", fm, "B")
+
+    def test_hook_patterns_that_break_the_command_line_are_refused(self):
+        for bad in ('a"b', "a$b", "a`b", "a\\", "tool \\"):
+            for action in ("allow", "deny"):
+                rules = {"*": "deny", "ok *": "allow"}
+                rules[bad] = action
+                fm = {"description": "d", "model": "claude-agent/opus", "permission": {"shell": rules}}
+                with self.subTest(pattern=bad, action=action):
+                    with self.assertRaisesRegex(sync.SyncError, "pattern"):
+                        sync.translate("x", fm, "B")
+        fm = {"description": "d", "model": "claude-agent/opus", "permission": {"edit": {"*": "deny", "a$b": "allow"}}}
+        with self.assertRaisesRegex(sync.SyncError, "pattern"):
+            sync.translate("x", fm, "B")
+
+    def test_hook_patterns_with_inner_backslash_question_mark_and_star_are_kept(self):
+        cmd = self.shell_hook({"*": "deny", "tool ?E:\\a\\b? *": "allow", "*a.py* *-o*": "deny"})
+        self.assertIn('--allow "tool ?E:\\a\\b? *" --deny "*a.py* *-o*"', cmd)
 
     def test_only_reviewers_may_write_their_verdict_files(self):
         for name, text in sync.build(REPO / "agents").items():
@@ -112,6 +149,30 @@ class TranslateTest(unittest.TestCase):
             self.assertIn(f'--allow "{name}"', agents)
         for name in ("forge", "general", "explore"):
             self.assertNotIn(f'--allow "{name}"', agents)
+
+    def test_adapter_lists_skills_that_are_not_installed_for_claude_code(self):
+        for name, text in sync.build(REPO / "agents").items():
+            with self.subTest(agent=name):
+                _, body = parse_out(text)
+                self.assertIn("Not installed here (OpenCode only, `skills/external-skills.json`)", body)
+                self.assertIn("`systematic-debugging`", body)
+                self.assertIn("skill not loaded (OpenCode only)", body)
+                self.assertEqual(body.count("Not installed here"), 1)
+
+    def test_adapter_line_is_omitted_when_every_skill_is_installed_or_there_is_no_manifest(self):
+        fm, body = sync.split_frontmatter(READ_ONLY)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.assertNotIn("Not installed here", sync.translate("x", fm, body, repo))
+            (repo / "skills").mkdir()
+            manifest = repo / "skills" / "external-skills.json"
+            manifest.write_text(json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": "installed"}, "skills": ["a-skill"]}}), encoding="utf-8")
+            self.assertNotIn("Not installed here", sync.translate("x", fm, body, repo))
+            manifest.write_text(json.dumps({"p": {"provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": "not installed"}, "skills": ["a-skill", "b-skill"]},
+                                            "q": {"provider": "pkg", "runtimes": {"claude-code": "installed"}, "skills": ["c-skill"]}}), encoding="utf-8")
+            text = sync.translate("x", fm, body, repo)
+            self.assertIn("`a-skill`, `b-skill`", text)
+            self.assertNotIn("c-skill", text)
 
     def test_body_is_verbatim(self):
         src = (REPO / "agents" / "arbiter.md").read_text(encoding="utf-8")
@@ -402,6 +463,66 @@ class GuardTest(unittest.TestCase):
         ):
             self.assertFalse(guard.command_allowed(cmd, self.ALLOW)[0], cmd)
 
+    def bash(self, command, allow, deny=(), otherwise="deny", tool="Bash"):
+        return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, allow, otherwise, list(deny))
+
+    def test_deny_pattern_blocks_a_command_the_allow_list_would_pass(self):
+        allow, deny = ["tool *"], ["*tool* *--bad*"]
+        self.assertEqual(self.bash("tool run --fine", allow, deny)[0], 0)
+        code, _, err = self.bash("tool run --bad", allow, deny)
+        self.assertEqual(code, 2)
+        self.assertIn("not permitted for this role", err)
+        self.assertNotIn("written only by its reviewer", err)
+        self.assertEqual(self.bash("tool run --bad", allow, [])[0], 0)
+
+    def test_deny_hit_exits_2_even_when_otherwise_is_ask(self):
+        allow, deny = ["tool *"], ["*tool* *--bad*"]
+        code, out, err = self.bash("tool run --bad", allow, deny, "ask")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("not permitted for this role", err)
+        code, out, _ = self.bash("tool run --fine", allow, deny, "ask")
+        self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "allow"))
+        code, out, _ = self.bash("other run", allow, deny, "ask")
+        self.assertEqual((code, json.loads(out)["hookSpecificOutput"]["permissionDecision"]), (0, "ask"))
+
+    def test_deny_matching_ignores_quotes_and_backslashes(self):
+        allow, deny = ["tool *"], ["*tool* *--persist*", "*tool* *-o*", "*tool* run --target * *"]
+        for cmd in ('tool x --persist', 'tool x --p""ersist', "tool x --p'ersist'", r"tool x --p\ersist", 'tool x -""o .', "tool x '-'o .",
+                    'tool x "--persist"', r"tool x --pers\ist", "tool x\t--persist", "tool run --target a\tb", "tool run --target a  b"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.bash(cmd, allow, deny)[0], 2)
+        self.assertEqual(self.bash('tool x --fine "a b"', allow, deny)[0], 0)
+        self.assertEqual(guard.evaluate("bash-allowlist", {"tool_input": {"command": 'tool x --p""ersist'}}, allow, "ask", ["*tool* *--p'ersist'*"])[0], 2)
+
+    def test_dollar_and_braces_are_refused_only_when_deny_patterns_are_configured(self):
+        allow, deny = ["tool *"], ["*tool* *--bad*"]
+        for cmd in ("tool $'x'", "tool $X", "tool {a,b}", "tool a}", "tool ${X}", "tool x{"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.bash(cmd, allow, deny)[0], 2)
+                self.assertEqual(self.bash(cmd, allow, deny, "ask")[0], 2)
+        self.assertEqual(self.bash("tool $X", ["tool *"], [])[0], 0)
+        self.assertEqual(self.bash("tool {a,b}", ["tool *"], [])[0], 0)
+
+    def test_function_definitions_are_refused_with_and_without_deny_patterns(self):
+        allow = ["cd *", "git *"]
+        for cmd in ("cd () ( calc.exe ) && cd x", "cd() ( calc.exe ); cd x", "cd ( ) ( calc.exe )\ncd x", "function cd { calc.exe; } ; cd x", "function cd ( calc.exe )",
+                    "git () ( calc.exe ) && git x"):
+            for deny in ([], ["*never*"]):
+                for otherwise in ("deny", "ask"):
+                    with self.subTest(cmd=cmd, deny=deny, otherwise=otherwise):
+                        self.assertEqual(self.bash(cmd, allow, deny, otherwise)[0], 2)
+        self.assertEqual(self.bash("cd x && git log", allow)[0], 0)
+        self.assertEqual(self.bash("git log --format=(x)", allow)[0], 0)
+
+    def test_hook_command_line_takes_deny_patterns(self):
+        def run(command):
+            return subprocess.run([sys.executable, str(REPO / "tools" / "claude_agent_guard.py"), "bash-allowlist", "--allow", "tool *", "--deny", "*tool* *--bad*",
+                                   "--otherwise", "ask", "--owner", "x"], input=json.dumps({"tool_input": {"command": command}}), capture_output=True, text=True)
+        self.assertEqual(run("tool a --fine").returncode, 0)
+        blocked = run("tool a --b\"\"ad")
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("not permitted for this role", blocked.stderr)
+
     def test_hook_exit_codes(self):
         def run(event):
             return subprocess.run(
@@ -413,6 +534,126 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(blocked.returncode, 2)
         self.assertIn("Blocked", blocked.stderr)
         self.assertEqual(run({"tool_input": {}}).returncode, 2)
+
+
+ENV = "IMPECCABLE_NO_TELEMETRY=1 DO_NOT_TRACK=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TASTE=1 IMPECCABLE_NO_SWITCH_SYNC=1"
+LAUNCHER = r'"E:\config_harmess\skills\impeccable\scripts\impeccable.cmd"'
+CONTEXT = f"{ENV} {LAUNCHER} context"
+SEARCH = r'python -B "E:\config_harmess\skills\ui-ux-pro-max\scripts\search.py"'
+RECALL = "python E:/config_harmess/tools/recall.py"
+
+
+def hook_flags(command):
+    argv = shlex.split(command)
+    assert argv[2] == "bash-allowlist", argv[:3]
+    flags = {"--allow": [], "--deny": [], "--otherwise": ["deny"], "--owner": [""]}
+    for flag, value in zip(argv[3::2], argv[4::2]):
+        flags[flag].append(value)
+    return argv, flags
+
+
+class UxUiShellPolicyTest(unittest.TestCase):
+    """The real ux-ui frontmatter, translated to its hook, run against the commands the role may and may not issue."""
+
+    ALLOWED = [
+        CONTEXT,
+        CONTEXT + " --target src/app.tsx",
+        r'cd "E:\p" && ' + CONTEXT,
+        r'cd "E:\p" && ' + CONTEXT + " --target src/app.tsx",
+        "cd x",
+        SEARCH + ' "fintech dashboard" --design-system -f markdown',
+        SEARCH + ' "x" --stack react -n 5 --json',
+        SEARCH + ' "x" --domain ux -p "Acme Dash" --variance 3 --motion 4 --density 5 --full',
+        RECALL + ' --repo E:/p --rules "ui"',
+    ]
+    BLOCKED = [
+        SEARCH + ' "x" --persist', SEARCH + ' "x" --pers', SEARCH + ' "x" --page home', SEARCH + ' "x" --pa home',
+        SEARCH + ' "x" --force', SEARCH + ' "x" --forc', SEARCH + ' "x" -o .', SEARCH + ' "x" -o.',
+        SEARCH + ' "x" --output-dir=x', SEARCH + ' "x" --o x', SEARCH + ' "x" --ou x',
+        SEARCH + ' "x" --p""ersist', SEARCH + """ "x" --p'ersist'""", SEARCH + r' "x" --p\ersist',
+        SEARCH + ' "x" -""o .', SEARCH + """ "x" '-'o .""", SEARCH + ' "x" --fo""rce',
+        SEARCH + """ "x" --p$'e'rsist""", SEARCH + r""" "x" $'\055o' .""",
+        SEARCH + ' "x"\t-o .', SEARCH + ' "x"\t--persist', SEARCH + ' "x" \t --pa home',
+        CONTEXT + " --target x\tdetect", CONTEXT + " --target  x   detect",
+        SEARCH + ' "x" --design-system --persist --page home',
+        LAUNCHER + " detect --json --changed",
+        LAUNCHER + " context",
+        CONTEXT + " --target x detect",
+        CONTEXT + " --target x --persist",
+        CONTEXT + " detect",
+        CONTEXT + " --target",
+        "IMPECCABLE_BIN=x " + CONTEXT,
+        ENV + " IMPECCABLE_HOME=x " + LAUNCHER + " context",
+        'PYTHONPATH=x ' + SEARCH + ' "x"',
+        "python -B other.py",
+        "python -B x.py " + SEARCH,
+        "node x.mjs",
+        "git status",
+        "cd () ( calc.exe ) && cd x",
+        "function cd { calc.exe; } ; cd x",
+        RECALL + " --repo E:/p --rules x && rm -rf y",
+        RECALL + " --repo E:/p --rules x > out.txt",
+        "cd x && PYTHON -B x.py",
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        fm, _ = parse_out(sync.build(REPO / "agents")["ux-ui.md"])
+        (entry,) = fm["hooks"]["PreToolUse"]
+        cls.matcher = entry["matcher"]
+        cls.command = entry["hooks"][0]["command"]
+        cls.argv, cls.flags = hook_flags(cls.command)
+
+    def evaluate(self, command, tool="Bash"):
+        return guard.evaluate("bash-allowlist", {"tool_name": tool, "tool_input": {"command": command}}, self.flags["--allow"],
+                              self.flags["--otherwise"][-1], self.flags["--deny"], self.flags["--owner"][-1])
+
+    def test_hook_covers_both_shell_tools_and_has_deny_flags_before_owner(self):
+        self.assertEqual(self.matcher, "Bash|PowerShell")
+        self.assertEqual(len(self.flags["--deny"]), 5)
+        self.assertEqual(self.flags["--owner"][-1], "ux-ui")
+        self.assertTrue(self.command.endswith('--owner "ux-ui"'))
+        self.assertLess(self.command.index("--deny"), self.command.index("--owner"))
+
+    def test_frontmatter_shell_map_is_the_agreed_one(self):
+        text = (REPO / "agents" / "ux-ui.md").read_text(encoding="utf-8")
+        fm, _ = sync.split_frontmatter(text)
+        self.assertEqual(fm["permission"]["edit"], "deny")
+        self.assertEqual(fm["permission"]["subagent"], "deny")
+        shell = fm["permission"]["shell"]
+        self.assertEqual(list(shell)[0], "*")
+        self.assertEqual(shell["*"], "deny")
+        self.assertEqual(list(shell.values()), ["deny"] + ["allow"] * 5 + ["deny"] * 5)
+        self.assertEqual([k for k, v in shell.items() if v == "deny"][1:],
+                         ["*search.py* *--pe*", "*search.py* *--pa*", "*search.py* *--forc*", "*search.py* *-o*", "*impeccable.cmd* context --target * *"])
+
+    def test_allowed_commands_exit_0(self):
+        for command in self.ALLOWED:
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 0, self.evaluate(command)[2])
+
+    def test_blocked_commands_exit_2(self):
+        for command in self.BLOCKED:
+            with self.subTest(command=command):
+                self.assertEqual(self.evaluate(command)[0], 2)
+
+    def test_powershell_tool_gets_the_same_verdicts_on_plain_commands(self):
+        self.assertEqual(self.evaluate("cd x", "PowerShell")[0], 0)
+        self.assertEqual(self.evaluate(SEARCH + ' "x" --persist', "PowerShell")[0], 2)
+        self.assertEqual(self.evaluate("git status", "PowerShell")[0], 2)
+
+    def test_real_hook_command_agrees_through_a_subprocess(self):
+        argv = [sys.executable, *self.argv[1:]]
+        run = lambda command: subprocess.run(argv, input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}),  # noqa: E731
+                                             capture_output=True, text=True)
+        self.assertEqual(run(CONTEXT).returncode, 0)
+        self.assertEqual(run(SEARCH + ' "fintech dashboard" --design-system -f markdown').returncode, 0)
+        for command in (SEARCH + ' "x" --p""ersist', SEARCH + ' "x" --persist', CONTEXT + " --target x detect", "git status"):
+            with self.subTest(command=command):
+                self.assertEqual(run(command).returncode, 2)
+        owned = subprocess.run(argv, input=json.dumps({"agent_id": "a1", "agent_type": "forge", "tool_input": {"command": "git status"}}),
+                               capture_output=True, text=True)
+        self.assertEqual(owned.returncode, 0)
 
 
 if __name__ == "__main__":
