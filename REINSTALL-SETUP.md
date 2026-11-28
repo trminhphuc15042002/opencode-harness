@@ -20,12 +20,11 @@
 graph TD
     subgraph LAYER1["LIVE CONFIG (đang chạy)"]
         OC[".config/opencode — OpenCode global config"]
-        OCP[".opencode — skills junction + ~60 specialist agents"]
+        OCP[".opencode — ~60 specialist agents"]
         OCB[".local/share/opencode — runtime, auth.json"]
         CHA[".config/openchamber — OpenChamber"]
         AM[".hindsight / .pg0 — Hindsight memory"]
         CLAUD[".claude — Claude Code config"]
-        AGSK[".agents/skills — diagram-design"]
     end
     subgraph LAYER2["SOURCE OF TRUTH / DOCS"]
         HARNESS["E:\config_harmess — Forge Harness repo"]
@@ -45,14 +44,13 @@ graph TD
 | Khu vực | Vai trò | Backup | Push Git |
 |---|---|---|---|
 | `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` là symlink tới `rules/global-AGENTS.md`) |
-| `C:\Users\trmin\.opencode\` | `skills/` (junction tới `E:\config_harmess\skills`), `agents/` (~60 specialist), `node_modules` | ✅ | ✅ |
+| `C:\Users\trmin\.opencode\` | `agents/` (~60 specialist), `commands/`, `node_modules`; không còn `skills/` (skill nằm trong repo) | ✅ | ✅ |
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
 | `C:\Users\trmin\.hindsight\` + `~/.pg0` | Hindsight daemon + DB (bank: backup qua `hermes/sync_backup.py`) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
-| `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp) | ⚠️ | một phần |
-| `C:\Users\trmin\.agents\skills\` | `diagram-design` | ✅ | ✅ |
+| `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp, `skills/` là các link từng skill do `tools/sync_claude_code.py` tạo, cài lại bằng lệnh đó) | ⚠️ | một phần |
 | `C:\Users\trmin\.local\bin\` | Binary (skillspector, …) | cài lại | ❌ |
 | `E:\tools\` | Repo tham chiếu không được quét: `awesome-design-md`, `vietnamese-humanizer` | clone lại | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
@@ -105,15 +103,14 @@ flowchart LR
 # Các thứ cần giữ:
 #  - E:\config_harmess            (repo tài liệu nguồn — QUAN TRỌNG NHẤT)
 #  - C:\Users\trmin\.config\opencode\   (opencode.json, agent/, commands/, plugins/, AGENTS.md, package.json)
-#  - C:\Users\trmin\.opencode\           (skills junctions + agents)
+#  - C:\Users\trmin\.opencode\           (agents + commands)
 #  - C:\Users\trmin\.local\share\opencode\auth.json   (OAuth/API keys)
 #  - C:\Users\trmin\.config\openchamber\
 #  - C:\Users\trmin\.hindsight\ (bank được backup bởi hermes/sync_backup.py -> hermes-state)
 #  - C:\Users\trmin\.claude\             (nếu dùng)
-#  - C:\Users\trmin\.agents\skills\
 #  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
 # Trong .config/opencode: opencode.json, agent/ và skills/ (junction, chỉ cần repo), commands/ (11), plugins/*.js, docs/**, AGENTS.md, package.json
-# Trong .opencode: opencode.json, agents/*.md (~60 agent bổ sung), skills/** (7 skill bộ ui-ux-pro-max)
+# Trong .opencode: opencode.json, agents/*.md (~60 agent bổ sung); skill đã nằm trong repo, không backup riêng
 # Backup riêng, KHÔNG push Git: auth.json, .claude/plugins/marketplaces/**
 # Cài lại, không cần backup: node_modules, .runtime (venv), opencode.db/storage/snapshot, binary (.local/bin, codegraph)
 # E:\config_harmess là git repo (trừ .runtime, .git.partial-*, backups lớn)
@@ -128,20 +125,20 @@ flowchart LR
 6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho codegraph (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
 ### Bước 3 — Phục hồi config
-1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.agents/skills`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
+1. Clone repo về `E:\config_harmess`. Copy riêng (không nằm trong repo): `~/.config/openchamber`, `~/.local/share/opencode/auth.json`, `~/.ssh`.
 2. Dựng OpenCode từ repo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencode.ps1
 ```
 
-   Script tạo junction `agent`, `skills`, `commands`, `plugins` trỏ vào repo, copy `opencode/opencode.json` (+ `opencode.jsonc`, `cli.json`, `package.json`, `AGENTS.md`), chạy `npm install`, và clone `skills/ponytail` nếu thiếu. Sau khi sửa config trên máy đang dùng, chạy `tools/sync-opencode-config.ps1` rồi commit. `service.json` (mật khẩu server local) cố ý không đưa vào git.
+   Script tạo junction `agent`, `skills`, `commands`, `plugins` trỏ vào repo, copy `opencode/opencode.json` (+ `opencode.jsonc`, `cli.json`, `package.json`, `AGENTS.md`), chạy `npm install`, rồi kiểm tra skill: mọi thư mục dưới `skills/` phải có mặt (kể cả `skills/ponytail`, đã vendored trong repo, không clone) và đủ pack volt. Thiếu pack volt thì script báo và chỉ lệnh `skills/volt/download-all.ps1`. Thêm `-DryRun` để chỉ in việc sẽ làm; thiếu git, npm hoặc thư mục trong repo thì script dừng và nói rõ thiếu gì. Sau khi sửa config trên máy đang dùng, chạy `tools/sync-opencode-config.ps1` rồi commit. `service.json` (mật khẩu server local) cố ý không đưa vào git.
 3. Login Claude CLI (`claude`, rồi `/login`). Agent Claude chạy qua provider `claude-code`.
 4. Login Claude CLI (`claude`) cho provider `claude-code`, hoặc copy lại `auth.json`.
-5. Cài lại skill bên thứ ba:
-   ```powershell
-   npx skills add cathrynlavery/diagram-design -g   # → ~/.agents/skills/diagram-design
-   ```
+5. Skill: tất cả nằm trong repo `skills/` (vendored kèm file ghi nguồn, bản ghim và giấy phép `skills/*.upstream.json`, `skills/impeccable/UPSTREAM.json`), không cần cài lại từng cái. Không còn `npx skills add cathrynlavery/diagram-design` hay clone ponytail.
+   - OpenCode: junction `~/.config/opencode/skills` (do `install-opencode.ps1` tạo). Skill `superpowers` (danh sách ở `skills/external-skills.json`) đến từ `npm install` trong `~/.config/opencode`, chỉ có trên OpenCode.
+   - Bộ volt: thiếu hoặc muốn tải lại thì chạy `skills/volt/download-all.ps1` (xem `OPENCODE-SETUP.md` mục 6).
+   - Claude Code: `python E:/config_harmess/tools/sync_claude_code.py` tạo link từng skill vào `~/.claude/skills` (kiểm tra bằng `--check`). Pack volt không được link.
    `ppt-master` đã gỡ (2026-10-23): slide dùng `slides` của bộ ui-ux-pro-max (HTML), file .pptx dùng skill `pptx`.
 
 ### Bước 4 — Kiểm tra hoạt động
@@ -205,7 +202,7 @@ E:\config_harmess\
 ├── agents\            # 17 agent contracts: 12 doc-contract (canonical rich) + 5 loadable (worker*, ui-qa)
 ├── workflows\         # 11 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, pr-review-learning, recall, remember, continuous-learning-usage)
 ├── rules\             # core.md, security.md, working-principles.md
-├── skills\            # 27 skill dirs (impeccable, huly, ponytail, forge-fullstack, ui-ux-pro-max junction targets...)
+├── skills\            # skill vendored và skill harness (mỗi thư mục có SKILL.md), volt\ (bộ bên thứ ba), *.upstream.json (nguồn, bản ghim, giấy phép), external-skills.json (superpowers: chỉ OpenCode)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
 ├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md

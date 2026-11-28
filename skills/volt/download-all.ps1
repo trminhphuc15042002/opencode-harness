@@ -1,53 +1,48 @@
-$base = "$env:USERPROFILE\.config\opencode\skills\volt"
+# Fetch the volt skill packs into this directory (skills\volt, inside the repo; OpenCode reaches it through the skills junction).
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File <repo>\skills\volt\download-all.ps1 [-DryRun] [-OnlyMissing]
+# -DryRun prints the plan and writes nothing. -OnlyMissing skips packs that already have a SKILL.md.
+# Each pack is downloaded to a temp file first, so a failed download never replaces an existing SKILL.md.
+param([switch]$DryRun, [switch]$OnlyMissing)
+$ErrorActionPreference = 'Stop'
+$base = $PSScriptRoot
+if ((Split-Path (Split-Path $base -Parent) -Leaf) -ne 'skills') { throw "Expected this script inside <repo>\skills\volt, found it in $base" }
 
 $skills = @(
-    # Microsoft Azure
-    @{ Name = "azure-identity-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-identity-dotnet/SKILL.md" }
-    @{ Name = "azure-ai-openai-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-ai-openai-dotnet/SKILL.md" }
-    @{ Name = "azure-ai-projects-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-ai-projects-dotnet/SKILL.md" }
-    @{ Name = "azure-servicebus-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-servicebus-dotnet/SKILL.md" }
-    @{ Name = "azure-resource-manager-postgresql-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-resource-manager-postgresql-dotnet/SKILL.md" }
-    @{ Name = "azure-search-documents-dotnet"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/azure-search-documents-dotnet/SKILL.md" }
-    @{ Name = "frontend-ui-dark-ts"; Url = "https://raw.githubusercontent.com/Azure/azure-skills/main/skills/frontend-ui-dark-ts/SKILL.md" }
-    # OpenAI
     @{ Name = "aspnet-core"; Url = "https://raw.githubusercontent.com/openai/agent-skills/main/skills/aspnet-core/SKILL.md" }
-    # Sentry
     @{ Name = "sentry-nextjs-sdk"; Url = "https://raw.githubusercontent.com/getsentry/sentry-agent-skills/main/skills/sentry-nextjs-sdk/SKILL.md" }
-    # Trail of Bits
-    @{ Name = "insecure-defaults"; Url = "https://raw.githubusercontent.com/trailofbits/skills/main/skills/insecure-defaults/SKILL.md" }
-    @{ Name = "differential-review"; Url = "https://raw.githubusercontent.com/trailofbits/skills/main/skills/differential-review/SKILL.md" }
-    # Supabase
     @{ Name = "supabase-postgres-best-practices"; Url = "https://raw.githubusercontent.com/supabase/agent-skills/main/skills/supabase-postgres-best-practices/SKILL.md" }
-    # Cloudflare
     @{ Name = "cloudflare"; Url = "https://raw.githubusercontent.com/cloudflare/agent-skills/main/skills/cloudflare/SKILL.md" }
-    # Auth0
     @{ Name = "auth0-aspnetcore-api"; Url = "https://raw.githubusercontent.com/auth0/agent-skills/main/plugins/auth0/skills/auth0-aspnetcore-api/SKILL.md" }
     @{ Name = "auth0-nextjs"; Url = "https://raw.githubusercontent.com/auth0/agent-skills/main/plugins/auth0/skills/auth0-nextjs/SKILL.md" }
-    # Trail of Bits (static analysis sub-skills)
     @{ Name = "codeql"; Url = "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/static-analysis/skills/codeql/SKILL.md" }
-    @{ Name = "semgrep"; Url = "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/static-analysis/skills/semgrep/SKILL.md" }
     @{ Name = "sarif-parsing"; Url = "https://raw.githubusercontent.com/trailofbits/skills/main/plugins/static-analysis/skills/sarif-parsing/SKILL.md" }
-    # Vercel
     @{ Name = "next-cache-components-adoption"; Url = "https://raw.githubusercontent.com/vercel/next.js/canary/skills/next-cache-components-adoption/SKILL.md" }
     @{ Name = "next-cache-components-optimizer"; Url = "https://raw.githubusercontent.com/vercel/next.js/canary/skills/next-cache-components-optimizer/SKILL.md" }
     @{ Name = "next-dev-loop"; Url = "https://raw.githubusercontent.com/vercel/next.js/canary/skills/next-dev-loop/SKILL.md" }
-    # HashiCorp
     @{ Name = "azure-verified-modules"; Url = "https://raw.githubusercontent.com/hashicorp/agent-skills/main/terraform/code-generation/skills/azure-verified-modules/SKILL.md" }
 )
 
-$ok = 0; $fail = 0
+$ok = 0; $skip = 0; $fail = 0
 foreach ($skill in $skills) {
     $dir = Join-Path $base $skill.Name
     $file = Join-Path $dir "SKILL.md"
-    if (!(Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if ($OnlyMissing -and (Test-Path $file)) { Write-Host "  EXISTS: $($skill.Name)"; $skip++; continue }
+    if ($DryRun) { Write-Host "  DRYRUN: $($skill.Name) <- $($skill.Url)"; $skip++; continue }
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("volt-" + [guid]::NewGuid().ToString('N') + ".md")
     try {
-        Invoke-WebRequest -Uri $skill.Url -OutFile $file -UseBasicParsing
+        Invoke-WebRequest -Uri $skill.Url -OutFile $tmp -UseBasicParsing
+        if ((Get-Item $tmp).Length -eq 0) { throw "empty download" }
+        if (!(Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        Move-Item $tmp $file -Force
         Write-Host "  OK: $($skill.Name)"
         $ok++
     } catch {
-        Write-Host "  FAIL: $($skill.Name)"
+        Write-Host "  FAIL: $($skill.Name) - $_"
         $fail++
+    } finally {
+        if (Test-Path $tmp) { Remove-Item $tmp -Force }
     }
 }
 
-Write-Host "`nResult: $ok OK, $fail failed (total $($skills.Count))"
+Write-Host "`nResult: $ok OK, $skip skipped, $fail failed (total $($skills.Count))"
+if ($fail -gt 0) { exit 1 }
