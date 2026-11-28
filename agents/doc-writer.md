@@ -14,6 +14,8 @@ permission:
     ".forge/checks.md": deny
     "skills/**": deny
     "**/skills/**": deny
+    "skills:**": deny
+    "**/skills:**": deny
     "E:/config_harmess/skills/**": deny
   shell: deny
   subagent: deny

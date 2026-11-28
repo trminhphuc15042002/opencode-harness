@@ -7,7 +7,7 @@
   "source": "src/ui-ux-pro-max",
   "installedDirectory": "E:/config_harmess/skills/ui-ux-pro-max",
   "payload": ["data/", "scripts/*.py"],
-  "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM), 71 issues, all classified false positive",
+  "skillspectorVerdict": "DO_NOT_INSTALL (static, no LLM); 71 issues is the verdict for the vendored local copy, the upstream payload scanned at 75; all classified false positive",
   "securityReview": "approved with conditions 2026-11-28",
   "localGuidance": "Preserved existing generated OpenCode SKILL.md (with its local frontmatter key upstream-revision) and references; added revision and integration safeguards. data/ and scripts/*.py are byte-identical to the pinned upstream payload.",
   "localChanges": [
