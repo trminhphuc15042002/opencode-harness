@@ -7,7 +7,8 @@ The check is `checks/<project>.sh` of this harness when it exists, else `scripts
 baseline, so a branch cannot edit the check it is judged by. It runs as `bash <check> <baseline sha>` in the
 worktree. The processes it leaves behind are stopped, also by the next run when this one was killed
 (not one outside the job that also dropped its environment). Writes `<worktree>/.forge/checks.md` (`Verdict: PASS|FAIL`,
-`SHA:`, a `## Duplication` section for code copied from the baseline or within the diff) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
+`SHA:`, a `## Duplication` section for code copied from the baseline or within the diff; a copy of 12+ lines fails the verdict
+only when the frozen brief has `- Reuse gate: on`) and `.forge/checks.log`. One check runs at a time on this machine; others wait.
 Exit 0 = PASS, 1 = FAIL, 2 = usage or git error (no verdict is left standing).
 """
 from __future__ import annotations
@@ -52,6 +53,7 @@ def _load(name: str):
 
 
 gate = _load("forge_gate")
+brief = _load("brief")
 recall = gate.recall
 
 
@@ -70,8 +72,8 @@ DUP_EXT = {"py", "js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "rb", "php
 DUP_SKIP_DIRS = {"node_modules", "vendor", "vendors", "third_party", "dist", "build", "out", ".next", ".nuxt", "coverage", "__pycache__",
                  ".venv", "venv", "bin", "obj", "generated", "__generated__", ".git", "target"}
 DUP_SKIP_NAME = re.compile(r"(\.min\.|\.generated\.|\.gen\.|\.g\.cs$|\.designer\.cs$|_pb2(_grpc)?\.py$|\.d\.ts$|\.snap$|-lock\.|\.lock$)", re.I)
-DUP_WINDOW, DUP_FAIL, DUP_MIN_CHARS, DUP_MAX_BYTES, DUP_PAIR_CAP = 8, 12, 12, 1_000_000, 40
-DUP_LINE_COMMENT = {"py": ("#",), "rb": ("#",), "sh": ("#",), "ps1": ("#",), "php": ("//", "#"), "sql": ("--",), "css": (),
+DUP_WINDOW, DUP_FAIL, DUP_MIN_CHARS, DUP_MAX_BYTES, DUP_PAIR_CAP = 8, 12, 10, 1_000_000, 40
+DUP_LINE_COMMENT = {"py": ("#",), "rb": ("#",), "sh": ("#",), "ps1": ("#",), "php": ("//",), "sql": ("--",), "css": (),
                     **{e: ("//",) for e in ("js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "scss")}}
 DUP_BLOCK = {**{e: ("/*", "*/") for e in ("js", "jsx", "ts", "tsx", "vue", "cs", "java", "go", "php", "sql", "css", "scss")}, "ps1": ("<#", "#>")}
 DUP_IMPORT = re.compile(r"^(import\b|from\s+\S+\s+import\b|using\s+[\w.= ]+;$|package\b|#include\b|use\s+[\w\\]+;$|require(_once)?\b|include(_once)?\b|"
@@ -85,29 +87,59 @@ def dup_source(path: str) -> bool:
     return ext in DUP_EXT and not (set(parts[:-1]) & DUP_SKIP_DIRS) and not DUP_SKIP_NAME.search(parts[-1])
 
 
+def strip_comments(line: str, marks: "tuple[str, ...]", block: "tuple[str, str] | None", inside: bool) -> "tuple[str, bool]":
+    """The code of one line without trailing and inline comments, and whether a block comment is still open.
+
+    Markers inside '...', "..." or `...` do not count; `#` is a comment only at the start or after a space.
+    """
+    out, i, quote = [], 0, None
+    while i < len(line):
+        if inside:
+            end = line.find(block[1], i)
+            if end < 0:
+                return "".join(out), True
+            i, inside = end + len(block[1]), False
+            out.append(" ")
+            continue
+        c = line[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < len(line):
+                out.append(line[i + 1])
+                i += 2
+                continue
+            quote = None if c == quote else quote
+        elif c in "\"'`":
+            quote = c
+            out.append(c)
+        elif block and line.startswith(block[0], i):
+            inside, i = True, i + len(block[0])
+            continue
+        elif any(line.startswith(m, i) and (m != "#" or i == 0 or line[i - 1].isspace()) for m in marks):
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out), inside
+
+
 def dup_lines(data: bytes, path: str) -> "list[tuple[int, str]]":
-    """(line number, normalised text) of the lines that count: no blank, comment, import or short (< 12 chars) lines."""
+    """(line number, comparison key) of the lines that count.
+
+    The key is the line without comments and without any whitespace. No blank, comment, import or short line counts;
+    short is under 10 characters once whitespace is gone (about 12 with single spaces).
+    """
     if b"\0" in data[:8192] or len(data) > DUP_MAX_BYTES:
         return []
     ext = path.rsplit(".", 1)[-1].lower()
-    line_marks, block = DUP_LINE_COMMENT.get(ext, ()), DUP_BLOCK.get(ext)
+    marks, block = DUP_LINE_COMMENT.get(ext, ()), DUP_BLOCK.get(ext)
     out, inside = [], False
     for no, raw in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-        line = raw.strip()
-        if inside:
-            end = line.find(block[1])
-            if end < 0:
-                continue
-            line, inside = line[end + len(block[1]):].strip(), False
-        elif block and line.startswith(block[0]):
-            end = line.find(block[1], len(block[0]))
-            inside = end < 0
-            line = "" if inside else line[end + len(block[1]):].strip()
-        if not line or any(line.startswith(m) for m in line_marks):
-            continue
-        line = re.sub(r"\s+", " ", line)
-        if len(line) >= DUP_MIN_CHARS and not DUP_IMPORT.match(line):
-            out.append((no, line))
+        code, inside = strip_comments(raw, marks, block, inside)
+        line = re.sub(r"\s+", " ", code).strip()
+        key = line.replace(" ", "")
+        if len(key) >= DUP_MIN_CHARS and not DUP_IMPORT.match(line):
+            out.append((no, key))
     return out
 
 
@@ -173,8 +205,11 @@ def diff_hunks(repo: str, base: str, head: str) -> "tuple[dict[str, list[tuple[i
     return dict(added), dict(removed)
 
 
-def duplication(repo: str, base: str, head: str, allowed: "set[str]") -> "tuple[list[str], list[str], list[str]]":
-    """(fail rows, advisory rows, allowed rows): runs of >= 8 normalised added lines found at the base or in another added hunk."""
+def duplication(repo: str, base: str, head: str, allowed: "set[str]", enforce: bool) -> "tuple[list[str], list[str], list[str]]":
+    """(fail rows, advisory rows, allowed rows): runs of >= 8 normalised added lines found at the base or in another added hunk.
+
+    Without `enforce` (the brief has no `- Reuse gate: on`) every run is advisory.
+    """
     added, removed = diff_hunks(repo, base, head)
     paths = [p for p in sorted(added) if dup_source(p)]
     seqs: "list[tuple[str, list[tuple[int, str]]]]" = []
@@ -245,7 +280,7 @@ def duplication(repo: str, base: str, head: str, allowed: "set[str]") -> "tuple[
     fail, advisory, cleared = [], [], []
     for n, path, a, b, other, c, d in sorted(kept, key=lambda r: (r[1], r[2])):
         row = f"{path}:{a}-{b}  == {other}:{c}-{d}  ({n} lines)"
-        if n < DUP_FAIL:
+        if n < DUP_FAIL or not enforce:
             advisory.append(row)
         elif path in allowed:
             cleared.append(row)
@@ -254,28 +289,33 @@ def duplication(repo: str, base: str, head: str, allowed: "set[str]") -> "tuple[
     return fail, advisory, cleared
 
 
-def duplicate_ok(repo: str) -> "set[str]":
-    """Paths the frozen brief's `## Reuse` section clears, each with a reason (`duplicate-ok: <path> — <reason>`)."""
+def brief_reuse(repo: str) -> "tuple[bool, set[str]]":
+    """(does the frozen brief carry the Reuse gate, the paths its `## Reuse` clears with `duplicate-ok: <path> — <reason>`)."""
     task = Path(repo, ".forge", "task.md")
     if not task.is_file():
-        return set()
-    parts = re.split(r"^## Reuse\b[^\n]*$", gate.visible(gate.read_text(task)), maxsplit=1, flags=re.M)
-    section = re.split(r"^## ", parts[1], maxsplit=1, flags=re.M)[0] if len(parts) > 1 else ""
-    return {m[1].replace("\\", "/").removeprefix("./") for m in DUP_OK.finditer(section)}
+        return False, set()
+    secs = brief.sections(gate.visible(gate.read_text(task)))
+    section = secs.get("Reuse", "")  # "## Reuse (hint)" is this section, "## Reuse candidates" is another one
+    allowed = {m[1].replace("\\", "/").removeprefix("./") for m in DUP_OK.finditer(section)}
+    return brief.reuse_gate(secs.get("Mandate", "")) is not None, allowed
 
 
 def duplication_section(repo: str, base: str, head: str) -> "tuple[list[str], str]":
     """(reasons that fail the verdict, the `## Duplication` section text)."""
     try:
-        fail, advisory, cleared = duplication(repo, base, head, duplicate_ok(repo))
+        enforce, allowed = brief_reuse(repo)
+        fail, advisory, cleared = duplication(repo, base, head, allowed, enforce)
     except Exception as exc:  # noqa: BLE001 - an unmeasured diff must not pass as a clean one
         return [f"duplication: not measured ({type(exc).__name__}: {exc})"], f"## Duplication\n\nnot measured: {type(exc).__name__}: {exc}\n"
-    rule = (f"Runs of >= {DUP_WINDOW} normalised added lines (no blanks, comments, imports or lines under {DUP_MIN_CHARS} characters) that also stand "
-            f"elsewhere at the baseline or in another added hunk. {DUP_WINDOW}-{DUP_FAIL - 1} lines are advisory; >= {DUP_FAIL} lines FAIL unless "
-            "the brief's `## Reuse` has `duplicate-ok: <path> — <reason>` for the path.")
+    rule = (f"Runs of >= {DUP_WINDOW} added lines (comments, whitespace, blank, import and tiny lines left out) that also stand "
+            f"elsewhere at the baseline or in another added hunk. " + (
+                f"{DUP_WINDOW}-{DUP_FAIL - 1} lines are advisory; >= {DUP_FAIL} lines FAIL unless the brief's `## Reuse` has "
+                "`duplicate-ok: <path> — <reason>` for the path." if enforce else
+                "The brief has no `- Reuse gate: on`, so every run is advisory and the verdict is unaffected."))
     block = lambda title, rows: [f"### {title}", "", *([f"- {r}" for r in rows] or ["- none"]), ""]  # noqa: E731
+    advisory_title = f"Advisory ({DUP_WINDOW}-{DUP_FAIL - 1} lines)" if enforce else f"Advisory (all runs, from {DUP_WINDOW} lines)"
     text = "\n".join(["## Duplication", "", rule, "", *block(f"FAIL (>= {DUP_FAIL} lines)", fail),
-                      *block(f"Advisory ({DUP_WINDOW}-{DUP_FAIL - 1} lines)", advisory), *block("Cleared by duplicate-ok", cleared)])
+                      *block(advisory_title, advisory), *block("Cleared by duplicate-ok", cleared)])
     return ([f"duplication: {len(fail)} run(s) of >= {DUP_FAIL} lines, see ## Duplication"] if fail else []), text
 
 

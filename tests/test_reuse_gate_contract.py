@@ -26,13 +26,14 @@ class ReuseGateContractTests(unittest.TestCase):
                        "cite the existing path", "Failed items"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, reuse)
+        self.assertIn("for an older brief the rows are advisory", reuse)
         self.assertIn("## Risk hypotheses", text)
         self.assertIn("Default stance is skeptical", text)
 
     def test_forge_routes_the_gate_in_a_few_lines(self):
         text = read("agents/forge.md")
         line = next(ln for ln in text.splitlines() if ln.startswith("- **Reuse gate:**"))
-        for needle in ("## Reuse candidates", "- Reuse gate: on", "## Reuse", "## Duplication", "like a red check", "duplicate-ok"):
+        for needle in ("## Reuse candidates", "- Reuse gate: on", "## Reuse", "## Duplication", "like a red check", "duplicate-ok", "older ones get advisory rows"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, line)
         self.assertLessEqual(len(text.splitlines()), 140)

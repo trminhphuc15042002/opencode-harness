@@ -117,7 +117,7 @@ REUSE_DECISIONS = ("reuse", "extend", "new")
 
 def reuse_gate(mandate: str) -> "bool | None":
     """True for exactly one `- Reuse gate: on`, None when no line mentions the gate, False for any other spelling (fails closed)."""
-    mentioned = re.findall(r"^[-*\s]*reuse[\s_-]*gate\b.*$", mandate, re.I | re.M)
+    mentioned = re.findall(r"^[-*\s]*reuse[\s_-]*gates?\b.*$", mandate, re.I | re.M)
     if not mentioned:
         return None
     return [v.strip("`").lower() for v in gate._mandate_fields(mandate, "Reuse gate")] == ["on"] and len(mentioned) == 1

@@ -165,7 +165,8 @@ class LintTests(unittest.TestCase):
 
     def test_only_an_exact_reuse_gate_on_line_turns_the_gate_on_and_anything_else_is_refused(self):
         for line in ("- Reuse gate: off\n", "- Reuse gate: yes\n", "- Reuse gate: on (tạm)\n", "- Reuse gate:\n", "- Reuse gate on\n",
-                     "- **Reuse gate:** on\n", "- Reuse gate: on\n- Reuse gate: off\n"):
+                     "- **Reuse gate:** on\n", "- Reuse gate: on\n- Reuse gate: off\n", "- Reuse gates: on\n", "- reuse gate: on\n",
+                     "- REUSE GATES: on\n", "- Reuse-gate: on\n"):
             with self.subTest(line=line):
                 self.assertEqual(rules(with_reuse(gate_line=line)), ["bad-reuse-gate"])
         self.assertEqual(brief.lint(with_reuse(gate_line="- Reuse gate: `on`\n")), [])
