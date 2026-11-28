@@ -28,15 +28,19 @@ A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is ref
 bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
 (an odd number of `"` or of `'`) is not read as a definition.
 
-A `cd` to a path that starts with `//` or two backslashes (a network share) is refused in every bash-allowlist
-hook, and so is a file path of that form in a path-allowlist hook.
+A network path is one whose first two characters are both `/` or a backslash, in any mix (`//h/s`, two
+backslashes, a backslash then `/`, `/` then a backslash).
+A bash-allowlist hook that allows `cd` accepts a `cd` with one plain path only (letters, digits, `_ . / : -`, spaces
+only inside double quotes; no option, backslash, `$'`, `::` or network path); path-allowlist refuses a network path
+before it resolves anything; `path-no-network` (Read, Grep, Glob) refuses a network path in `file_path`, `path`,
+`notebook_path`, `glob` and a Glob `pattern`.
 
 `--deny PATTERN` (repeatable) makes a hook "strict", and a strict hook does not guess what bash,
 cmd.exe and the called program will make of raw text. It accepts only the Bash tool (PowerShell,
 Monitor and every other tool that carries a command are refused) and only a command made of a
 positive character set: ASCII letters, digits, space and `_ . / : = , " &`, plus `-`. It splits the
 command only on ` && `, tokenises each piece the way the shell will (an unbalanced quote is
-refused), refuses a piece with a token that starts with `//` or two backslashes (a network share written
+refused), refuses a piece with a token that is a network path (a share written
 with forward slashes, which the character set allows), refuses a piece whose program ends in
 `.cmd` or `.bat` while the piece holds a double quote (cmd.exe reads quoted text again), refuses
 a piece whose tokens match a deny pattern, and
@@ -59,11 +63,32 @@ _SPLIT = re.compile(r"&&|\|\||;|\||\r?\n|&")
 _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
 _STRICT_CHARS = re.compile(r'[A-Za-z0-9 _./:=,"&-]+')
-_UNC_PREFIX = ("//", "\\\\")
+_SEPARATORS = "/\\"
+_PLAIN_CD_ARG = re.compile(r'"[A-Za-z0-9_./:-][A-Za-z0-9 _./:-]*"|[A-Za-z0-9_./:-]+')
 
 
 def _is_unc(path: str) -> bool:
-    return path.startswith(_UNC_PREFIX)
+    """A network path: the first two characters are both `/` or a backslash, in any mix."""
+    return len(path) >= 2 and path[0] in _SEPARATORS and path[1] in _SEPARATORS
+
+
+def _cd_refusal(part: str) -> str:
+    """Why a `cd` part is not the one plain path a hook that allows `cd` accepts, or ''.
+
+    The word must be `cd` and its only argument one token of letters, digits and `_ . / : -`, or the same
+    with spaces inside double quotes: no option (`-P`, `--`), no backslash, `$'`, single quote, glob or
+    `::` (PowerShell provider path), and no network path.
+    """
+    words = part.split(None, 1)
+    if not words or words[0] != "cd":
+        return ""
+    arg = words[1].strip() if len(words) == 2 else ""
+    if not _PLAIN_CD_ARG.fullmatch(arg):
+        return "its argument is not one plain path"
+    path = arg[1:-1] if arg.startswith('"') else arg
+    if path != path.strip() or path.startswith("-") or "::" in path or _is_unc(path):
+        return "its argument is an option, a provider path or a network path"
+    return ""
 
 
 def _balanced(text: str) -> bool:
@@ -142,15 +167,16 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
     for part in parts:  # a refusal that no prompt can lift
         if _balanced(part) and _FUNCTION_DEF.match(part):
             return False, f"'{part}' defines a shell function", True
+    if any(p == "cd" or p.startswith("cd ") for p in patterns):  # a hook that allows `cd` allows one plain path only
+        for part in parts:
+            why = _cd_refusal(part)
+            if why:
+                return False, f"'{part}' is refused: {why}", True
     if powershell and not _powershell_literal(command):
         return False, "an expression is not allowed", False
     for token in _FORBIDDEN:
         if token in command:
             return False, f"'{token}' is not allowed (substitution or redirection)", False
-    for part in parts:  # a `cd` to a network share is refused whatever the patterns say
-        words = part.split(None, 1)
-        if len(words) == 2 and words[0] == "cd" and _is_unc(words[1].lstrip("\"'")):
-            return False, f"'{part}' changes to a network share", True
     for part in parts:
         # Quotes, escapes and braces change what git receives, so look at the option without them.
         if part.startswith("git ") and (_GIT_WRITES.search(re.sub(r"[\"'\\]", "", part)) or re.search(r"(?<![@^])\{", part)
@@ -193,6 +219,23 @@ def path_allowed(path: str, cwd: str, patterns: list[str]) -> tuple[bool, str]:
     if not any(fnmatch.fnmatchcase(rel, pat) for pat in patterns):
         return False, f"'{rel}' does not match an allowed path"
     return True, ""
+
+
+def network_path_in(tool_name: object, tool_input: dict) -> str:
+    """The first path argument of a Read, Grep or Glob call that is a network path, else ''.
+
+    A non-text value in a path field is refused too. A Grep `pattern` is a regex, so only a Glob `pattern` is a path.
+    """
+    keys = ["file_path", "path", "notebook_path", "glob"] + (["pattern"] if tool_name == "Glob" else [])
+    for key in keys:
+        value = tool_input.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            return f"{key}: not text"
+        if _is_unc(value):
+            return value
+    return ""
 
 
 def path_denied(path: str, cwd: str, patterns: list[str]) -> str:
@@ -249,6 +292,9 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
             return 2, "", "guard: no file path in tool input, refusing"
         hit = path_denied(path, event.get("cwd") or "", deny)
         return (2, "", f"Blocked by agent policy: {hit} is written only by its reviewer") if hit else (0, "", "")
+    if mode == "path-no-network":
+        hit = network_path_in(event.get("tool_name"), tool_input)
+        return (2, "", f"Blocked by agent policy: '{hit}' is a network path") if hit else (0, "", "")
     if mode == "agent-allowlist":
         ok, reason = agent_allowed(tool_input.get("subagent_type"), allow)
         if ok:
@@ -260,7 +306,7 @@ def evaluate(mode: str, event: dict, allow: list[str], otherwise: str = "deny",
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
-    for name in ("bash-allowlist", "path-allowlist", "path-denylist", "agent-allowlist"):
+    for name in ("bash-allowlist", "path-allowlist", "path-denylist", "path-no-network", "agent-allowlist"):
         p = sub.add_parser(name)
         p.add_argument("--deny" if name == "path-denylist" else "--allow", action="append", default=[], metavar="PATTERN")
         if name == "bash-allowlist":

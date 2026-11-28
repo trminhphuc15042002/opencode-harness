@@ -240,7 +240,8 @@ class RecallRunsGitByFullPath(unittest.TestCase):
 
 class RecallRefusesNetworkPaths(unittest.TestCase):
     def test_a_repo_that_starts_with_two_slashes_or_two_backslashes_is_exit_2_and_touches_nothing(self):
-        for repo in ("//evil/share", "//evil/share/x", "///x", "\\\\evil\\share", "\\\\evil\\share\\x", "//"):
+        for repo in ("//evil/share", "//evil/share/x", "///x", "\\\\evil\\share", "\\\\evil\\share\\x", "//", "\\/h/s", "/\\h\\s", "\\/h/s/x", "/\\h\\s\\x", "\\/", "/\\",
+                     "\\\\?\\C:\\x"):
             with self.subTest(repo=repo), mock.patch.object(recall.os.path, "isdir") as isdir, \
                     mock.patch.object(recall.subprocess, "run") as run, mock.patch.object(recall, "ask") as ask:
                 out, err = io.StringIO(), io.StringIO()
@@ -251,6 +252,12 @@ class RecallRefusesNetworkPaths(unittest.TestCase):
                 isdir.assert_not_called()
                 run.assert_not_called()
                 ask.assert_not_called()
+
+    def test_a_network_path_is_two_separators_in_any_mix_and_nothing_else(self):
+        for bad in ("//a", "\\\\a", "\\/a", "/\\a", "///", "//"):
+            self.assertTrue(recall.is_network_path(bad), bad)
+        for fine in ("", "/", "\\", "a//b", "E://a", "E:\\\\a", " //a", "./\\a", "/a/b", "\\a\\b", "x"):
+            self.assertFalse(recall.is_network_path(fine), fine)
 
     def test_a_local_path_with_a_slash_inside_is_not_refused_as_a_network_path(self):
         with tempfile.TemporaryDirectory() as tmp:

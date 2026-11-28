@@ -6,6 +6,14 @@ variant: medium
 permission:
   edit: deny
   subagent: deny
+  tools:
+    "*": deny
+    Read: allow
+    Grep: allow
+    Glob: allow
+    Bash: allow
+    Skill: allow
+    ToolSearch: allow
 ---
 
 # Sentinel — Selective Security Reviewer

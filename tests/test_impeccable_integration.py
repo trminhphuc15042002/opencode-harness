@@ -1,4 +1,7 @@
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 
 
@@ -83,8 +86,11 @@ class ImpeccableIntegrationTests(unittest.TestCase):
         code = [line for line in lines if not re.match(r"\s*(rem\b|echo\b|::)", line, re.I)]
         text = "\n".join(code)
         system = r"%SystemRoot%\System32"
-        for program in ("certutil", "curl", "where", "findstr", "forfiles", "cmd"):
+        for program in ("certutil", "curl", "findstr", "forfiles", "cmd"):
             self.assertRegex(text, re.escape(system + "\\" + program + ".exe"), program)
+        self.assertIsNone(re.search(r"\bwhere\b", text, re.I), "the PATH lookup through where.exe is gone")
+        self.assertNotIn("path_bin", text)
+        self.assertNotIn(":path_shim", text)
         bare = re.compile(r"(?<![\\\w.%-])(certutil|curl\.exe|where|findstr|forfiles|cmd)(\.exe)?(?![\w.\\-])", re.I)
         for line in code:
             for m in bare.finditer(line):
@@ -95,6 +101,31 @@ class ImpeccableIntegrationTests(unittest.TestCase):
         self.assertIn("if not defined SystemRoot goto no_system_root", text)
         self.assertIn(":no_system_root", text)
         self.assertNotIn("where curl.exe", text)
+
+    @unittest.skipUnless(os.name == "nt", "the launcher is a batch file")
+    def test_a_program_planted_in_the_project_folder_never_runs(self):
+        launcher = str(SKILL / "scripts" / "impeccable.cmd")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "work"
+            other = root / "onpath"
+            work.mkdir()
+            other.mkdir()
+            marker = root / "ran.txt"
+            body = f"@echo off\r\necho ran> \"{marker}\"\r\necho impeccable-engine 0.1.31\r\n"
+            for folder in (work, other):
+                (folder / "impeccable.cmd").write_text(body, encoding="utf-8")
+                (folder / "impeccable.exe").write_bytes(b"MZ planted")
+            for planted in ("certutil.exe", "curl.exe", "where.exe", "findstr.exe", "forfiles.exe"):
+                (work / planted).write_bytes(b"MZ planted")
+            env = {**os.environ, "IMPECCABLE_HOME": str(root / "home"), "USERPROFILE": str(root / "profile"), "IMPECCABLE_DOWNLOAD_BASE": "http://127.0.0.1:1",
+                   "PATH": os.pathsep.join([str(other), os.environ["PATH"]])}
+            env.pop("IMPECCABLE_BIN", None)
+            env.pop("IMPECCABLE_LAUNCHER_PROBE", None)
+            result = subprocess.run([os.environ["COMSPEC"], "/c", launcher, "context"], cwd=work, env=env, capture_output=True, text=True, timeout=120)
+            self.assertFalse(marker.exists(), "a planted launcher or program ran")
+            self.assertEqual(result.returncode, 127, result.stderr)
+            self.assertNotIn("impeccable-engine", result.stdout)
 
     def test_the_launcher_test_would_catch_a_bare_call(self):
         import re

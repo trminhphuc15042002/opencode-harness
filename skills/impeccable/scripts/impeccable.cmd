@@ -14,7 +14,7 @@ rem - No multi-line parenthesized blocks: cmd expands %var% at block parse
 rem   time, which made the old download path read back empty %url%/%cached%.
 rem   Linear goto flow keeps every expansion on its own line, and avoids
 rem   delayed expansion eating ! characters in user arguments.
-rem - The unversioned user binary and the PATH candidate are validated with
+rem - The unversioned user binary is validated with
 rem   the engine-probe handshake (see :probe) so the retired 3.x npm CLI,
 rem   whose bin is also named impeccable, is never exec'd. The sibling binary
 rem   must also report the version in VERSION: it is not tracked, so a skill
@@ -97,28 +97,9 @@ set "run=%cached%"
 goto run
 :no_cache
 
-if defined IMPECCABLE_LAUNCHER_PROBE goto download
-rem The first impeccable on PATH, resolved once so the probe and the run see
-rem the same file. A batch shim (npm writes impeccable.cmd) must run under
-rem call to return here (#1240), and call expands % in the arguments a second
-rem time; a real binary runs directly so a target such as a%20b reaches it intact.
-set "path_bin="
-rem where also lists npm's extensionless POSIX shim, which cmd cannot run:
-rem take the first match with a runnable extension.
-rem Loop letters c and k are not path modifiers, so %%~xc reads as the
-rem extension of c and never as a loop variable followed by text.
-for /f "delims=" %%c in ('"%SystemRoot%\System32\where.exe" impeccable 2^>nul') do if not defined path_bin for %%k in (.exe .com .cmd .bat) do if /I "%%~xc"=="%%k" set "path_bin=%%c"
-if not defined path_bin goto download
-call :probe "%path_bin%"
-if not "%probe_ok%"=="1" goto download
-for %%k in ("%path_bin%") do set "path_ext=%%~xk"
-if /I "%path_ext%"==".cmd" goto path_shim
-if /I "%path_ext%"==".bat" goto path_shim
-"%path_bin%" %*
-exit /b %errorlevel%
-:path_shim
-call "%path_bin%" %*
-exit /b %errorlevel%
+rem Local patch (UPSTREAM.json localPatches): no PATH lookup. where.exe lists the current folder
+rem first, so an impeccable.cmd planted in the project folder would run; the engine comes from
+rem the sibling or user binary, the verified cache, or the checksummed download.
 
 :download
 rem Last resort: fetch this version's binary from the release channel into
@@ -362,7 +343,7 @@ echo Alternatively, set IMPECCABLE_HOME to a writable cache location, or IMPECCA
 exit /b 127
 
 :fail
-echo impeccable: no engine binary found (looked in %bin%, %cached%, PATH). 1>&2
+echo impeccable: no engine binary found (looked in %bin%, %cached%). 1>&2
 echo Download impeccable-windows-%arch%.exe from https://github.com/pbakaus/impeccable/releases (tag engine-v%version%) and save it as %cached%, or set IMPECCABLE_BIN to a preinstalled engine binary. Docs: https://impeccable.style 1>&2
 exit /b 127
 
