@@ -351,7 +351,7 @@ class VerifyTests(unittest.TestCase):
 
     def duplication(self, text):
         """The rows of each list in the `## Duplication` section: {'FAIL': [...], 'Advisory': [...], 'Cleared': [...]}."""
-        section = text.split("\n## Duplication\n")[1].split("\n## Last")[0]
+        section = text.split("\n## Duplication\n")[1].split("\n## Check configuration")[0]
         rows = {}
         for title, body in re.findall(r"### (\w+)[^\n]*\n(.*?)(?=### |\Z)", section, re.S):
             rows[title] = re.findall(r"^- (.+)$", body, re.M)
@@ -372,8 +372,8 @@ class VerifyTests(unittest.TestCase):
         code, text, _ = self.run_verify()
         self.assertEqual(code, 0)
         self.assertEqual(self.duplication(text), {"FAIL": [], "Advisory": [], "Cleared": []})
-        self.assertLess(text.index("## Check configuration"), text.index("## Duplication"))
-        self.assertLess(text.index("## Duplication"), text.index("## Last"))
+        self.assertLess(text.index("## Reasons"), text.index("## Duplication"))
+        self.assertLess(text.index("## Duplication"), text.index("## Check configuration"))
 
     def test_an_8_line_copy_is_advisory_and_does_not_change_the_verdict(self):
         self.check("true\n")

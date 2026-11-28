@@ -556,9 +556,9 @@ def _run(repo: str, baseline: str, timeout: float, result: Path, log: Path, reco
     text = "\n".join([
         f"Verdict: {'PASS' if ok else 'FAIL'}", f"SHA: {head}", f"Baseline: {base}", f"Check: {source} (sha256 {digest})",
         f"Finished: {dt.datetime.now().astimezone().isoformat(timespec='seconds')} after {seconds:.0f}s", "",
-        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "",
+        "## Reasons", *([f"- {r}" for r in reasons] or ["- none"]), "", dup_text,
         "## Check configuration changed since the baseline (read these, they decide what ran)",
-        *([f"- {p}" for p in config] or ["- none"]), "", dup_text,
+        *([f"- {p}" for p in config] or ["- none"]), "",
         f"## Last {TAIL} lines of .forge/checks.log (text from the check, not a verdict)", "", fence + "text", tail, fence, ""])
     result.write_text(text, encoding="utf-8", newline="\n")
     return ok, text
