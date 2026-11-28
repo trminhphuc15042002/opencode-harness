@@ -34,7 +34,6 @@ graph TD
         OCB2["OpenChamber desktop :57123"]
     end
     OC --> HARNESS
-    OCP --> HARNESS
     CHA --> HARNESS
     AM --> AMS
 ```
@@ -50,7 +49,7 @@ graph TD
 | `C:\Users\trmin\.config\openchamber\` | OpenChamber: `settings.json`, `projects/`, `agent-tool/`, `sessions-directories.json` | ✅ | ❌ |
 | `C:\Users\trmin\.hindsight\` + `~/.pg0` | Hindsight daemon + DB (bank: backup qua `hermes/sync_backup.py`) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
-| `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp, `skills/` là các link từng skill do `tools/sync_claude_code.py` tạo, cài lại bằng lệnh đó) | ⚠️ | một phần |
+| `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp; `~/.claude/skills/<tên>` là link do `tools/sync_claude_code.py` tạo, còn `~/.claude/skills/synced/` là skill đồng bộ theo tài khoản Claude, không do lệnh đó tạo, quay lại khi đăng nhập Claude) | ⚠️ | một phần |
 | `C:\Users\trmin\.local\bin\` | Binary (skillspector, …) | cài lại | ❌ |
 | `E:\tools\` | Repo tham chiếu không được quét: `awesome-design-md`, `vietnamese-humanizer` | clone lại | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
@@ -135,11 +134,11 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
    Script tạo junction `agent`, `skills`, `commands`, `plugins` trỏ vào repo, copy `opencode/opencode.json` (+ `opencode.jsonc`, `cli.json`, `package.json`, `AGENTS.md`), chạy `npm install`, rồi kiểm tra skill trong repo: mọi thư mục dưới `skills/` phải có mặt (kể cả `skills/ponytail`, đã vendored trong repo, không clone) và đủ pack volt. Thiếu pack volt thì script báo và chỉ lệnh `skills/volt/download-all.ps1`. Thêm `-DryRun` để chỉ in việc sẽ làm; thiếu npm hoặc thư mục trong repo thì script dừng và nói rõ thiếu gì. Sau khi sửa config trên máy đang dùng, chạy `tools/sync-opencode-config.ps1` rồi commit. `service.json` (mật khẩu server local) cố ý không đưa vào git.
 3. Login Claude CLI (`claude`, rồi `/login`). Agent Claude chạy qua provider `claude-code`.
 4. Login Claude CLI (`claude`) cho provider `claude-code`, hoặc copy lại `auth.json`.
-5. Skill: tất cả nằm trong repo `skills/` (vendored kèm file ghi nguồn, bản ghim và giấy phép `skills/*.upstream.json`, `skills/impeccable/UPSTREAM.json`), không cần cài lại từng cái. Không còn `npx skills add cathrynlavery/diagram-design` hay clone ponytail.
+5. Skill: mọi skill trừ 6 skill ở `~/.opencode/skills` (xem bước 1 và 3.1) nằm trong repo `skills/` (vendored kèm file ghi nguồn, bản ghim và giấy phép `skills/*.upstream.json`, `skills/impeccable/UPSTREAM.json`), không cần cài lại từng cái. Không còn `npx skills add cathrynlavery/diagram-design` hay clone ponytail.
    - OpenCode: junction `~/.config/opencode/skills` (do `install-opencode.ps1` tạo). Skill `superpowers` (danh sách ở `skills/external-skills.json`) đến từ `npm install` trong `~/.config/opencode`, chỉ có trên OpenCode.
    - Bộ volt: thiếu hoặc muốn tải lại thì chạy `skills/volt/download-all.ps1` (xem `OPENCODE-SETUP.md` mục 6).
    - Claude Code: `python E:/config_harmess/tools/sync_claude_code.py` tạo link từng skill vào `~/.claude/skills` (kiểm tra bằng `--check`). Pack volt không được link.
-   `ppt-master` đã gỡ (2026-10-23): slide dùng skill `slides` ở `~/.opencode/skills` (không có trong repo, phải chép lại từ backup; HTML), file .pptx dùng skill `pptx`.
+   `ppt-master` đã gỡ (2026-10-23): slide dùng skill `slides` ở `~/.opencode/skills` (không có trong repo, phải chép lại từ backup; HTML), file .pptx dùng skill `pptx` (nằm ở `~/.claude/skills/synced/`, quay lại khi đăng nhập Claude, không nằm trong repo).
 
 ### Bước 4 — Kiểm tra hoạt động
 1. `opencode` mở session → xác nhận agent mặc định là `forge`, model `claude-agent/sonnet` variant `medium`.

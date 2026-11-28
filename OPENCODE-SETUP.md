@@ -31,7 +31,7 @@ flowchart LR
 
 **Một nguồn duy nhất cho agent (2026-10-16):** `C:\Users\trmin\.config\opencode\agent` là **directory junction** trỏ tới `E:\config_harmess\agents`. Mỗi agent là một file `.md` có frontmatter (`model`/`variant`/`mode`/`permission`) + toàn bộ contract. Sửa ở `E:\config_harmess\agents\` là có hiệu lực (restart OpenCode). Không còn `sync-agents.ps1`, không còn dòng "Canonical contract". Khi cài lại máy: `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\agent" -Target "E:\config_harmess\agents"`.
 
-**Skills cũng là junction (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` → `E:\config_harmess\skills`. Thêm/sửa skill ở repo là có hiệu lực. Mọi skill bên thứ ba nằm trong repo (vendored) cùng file ghi nguồn, bản ghim và giấy phép, không còn clone ngoài repo (xem mục 6). Khi cài lại máy: chạy `tools/install-opencode.ps1` (tạo junction và kiểm tra skill đã có đủ), hoặc `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\skills" -Target "E:\config_harmess\skills"`.
+**Skills cũng là junction (2026-10-20):** `C:\Users\trmin\.config\opencode\skills` → `E:\config_harmess\skills`. Thêm/sửa skill ở repo là có hiệu lực. Mọi skill trừ 6 skill ở `~/.opencode/skills` (xem mục 6) nằm trong repo (vendored) cùng file ghi nguồn, bản ghim và giấy phép, không còn clone ngoài repo. Khi cài lại máy: chạy `tools/install-opencode.ps1` (tạo junction và kiểm tra skill đã có đủ), hoặc `New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\skills" -Target "E:\config_harmess\skills"`.
 
 ---
 
@@ -217,6 +217,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 ### Skill nằm ở đâu
 1. `E:\config_harmess\skills\` là nguồn duy nhất cho skill của harness và skill vendored (trừ 6 skill ở mục 4). OpenCode đọc qua junction `~/.config/opencode/skills` → `E:\config_harmess\skills` (quét đệ quy, nên cả `volt/<pack>/SKILL.md`).
 2. Claude Code đọc `~/.claude/skills/`, nơi `python tools/sync_claude_code.py` tạo **một link cho mỗi skill** (thư mục con trực tiếp của `skills/` có `SKILL.md`), không link cả thư mục. Skill mới ở `skills/` phải chạy lại sync mới thấy trong Claude Code. `volt/` không có `SKILL.md` ở gốc nên sync không link các pack bên trong: pack volt chỉ dùng được trên OpenCode.
+   `~/.claude/skills/synced/<id>/` giữ các skill đồng bộ theo tài khoản Claude (`pptx`, `docx`, `xlsx`, `pdf`, `skill-creator`, ...): chúng quay lại khi đăng nhập Claude, không do `tools/sync_claude_code.py` tạo và không nằm trong repo.
 3. `.opencode/skills/` (per-project) vẫn được quét nếu project có.
 4. `~/.opencode/skills/` (thư mục riêng của máy, **không** nằm trong repo) vẫn còn 6 skill sống: `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling` (phần còn lại của bộ ui-ux-pro-max; chính `ui-ux-pro-max` đã vendored vào `skills/`). Khi cài lại máy phải backup và chép lại thư mục này; đưa 6 skill đó vào repo là việc riêng. `~/.agents/skills` không còn dùng: `diagram-design` đã vendored.
 

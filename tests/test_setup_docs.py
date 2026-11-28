@@ -8,7 +8,7 @@ SKILLS = ROOT / "skills"
 DOCS = ("OPENCODE-SETUP.md", "REINSTALL-SETUP.md")
 LIST = re.compile(r"<!-- skills:list:start -->(.*?)<!-- skills:list:end -->", re.S)
 SPAN = re.compile(r"`([^`" + chr(10) + r"]+)`")
-SKILL_PATH =re.compile(r"skills[\\/]([A-Za-z0-9_.-]+(?:[\\/][A-Za-z0-9_.-]+)*)")
+SKILL_PATH = re.compile(r"skills[\\/]([A-Za-z0-9_.-]+(?:[\\/][A-Za-z0-9_.-]+)*)")
 
 
 def read(name):
@@ -36,6 +36,8 @@ class SetupDocsTests(unittest.TestCase):
     def test_skill_paths_in_docs_exist(self):
         for doc in DOCS:
             for span in SPAN.findall(read(doc)):
+                if span.startswith(("~", ".")):
+                    continue
                 for raw in SKILL_PATH.findall(span):
                     path = raw.rstrip(".").replace("\\", "/")
                     self.assertTrue((SKILLS / path).exists(), f"{doc}: skills/{path} does not exist")
