@@ -25,13 +25,16 @@ control operators and EVERY part must match a pattern, and substitutions and
 redirections are refused, so `git show x; rm y` cannot ride on the `git show*` pattern.
 
 A part that defines a shell function (`cd () ( ... )`, `function cd ...`) is refused in every
-bash-allowlist hook, because it would let an allowed word run anything. `--deny PATTERN`
-(repeatable) adds a block list for one role. Per part, in this order: with at least one deny
-pattern, a part containing `$`, `{` or `}` is refused (they build words the text match cannot
-see); then a part that matches a deny pattern, compared with every quote and backslash
-character removed from both sides (and every run of blanks read as one space) so `--p""ersist`,
-`-'o'` and a tab before a word are still caught, is refused; only then does the allow list
-apply. A function, `$`/brace or deny refusal exits 2 even with `--otherwise ask`.
+bash-allowlist hook, because it would let an allowed word run anything; a part cut inside quotes
+(an odd number of `"` or of `'`) is not read as a definition. `--deny PATTERN` (repeatable) adds
+a block list for one role, and a hook with at least one deny pattern is "strict": it refuses a
+command with an unbalanced quote in the command or in any part (a separator can hide inside
+quotes), a backslash before a quote or a line break, `$`, `{` or `}`, or any of `*?[]` (the shell
+would expand them); and it refuses a command or part that matches a deny pattern, compared with
+every quote and backslash character removed from both sides (and every run of blanks read as one
+space) so `--p""ersist`, `-'o'` and a tab before a word are still caught. These checks run on
+the whole command and on each part, before the allow list. A function, strict or deny refusal
+exits 2 even with `--otherwise ask`. Any unreadable payload or internal error also exits 2.
 """
 from __future__ import annotations
 
@@ -47,11 +50,34 @@ _FORBIDDEN = ("$(", "`", "${", ">", "<")
 _FUNCTION_DEF = re.compile(r"^\s*(?:[\w.-]+\s*\(\s*\)|function\s)")
 _QUOTING = re.compile(r"[\"'\\]")
 _BLANKS = re.compile(r"\s+")
+_GLOB_CHARS = "*?[]"
+_ESCAPED_QUOTE_OR_BREAK = re.compile(r"\\[\"'\r\n]")
 
 
 def _plain(text: str) -> str:
     """The text without quote and backslash characters, every run of blanks as one space (a tab separates words too)."""
     return _BLANKS.sub(" ", _QUOTING.sub("", text))
+
+
+def _balanced(text: str) -> bool:
+    return text.count('"') % 2 == 0 and text.count("'") % 2 == 0
+
+
+def _strict_refusal(command: str, parts: list[str], deny: list[str]) -> str:
+    """Why a hook with deny patterns refuses this command, or ''."""
+    if not all(_balanced(text) for text in (command, *parts)):
+        return "an unbalanced quote (a separator can hide inside quotes)"
+    if _ESCAPED_QUOTE_OR_BREAK.search(command):
+        return "a backslash before a quote or a line break"
+    if any(ch in command for ch in "${}"):
+        return "$, { or }, which build words the check cannot see"
+    if any(ch in command for ch in _GLOB_CHARS):
+        return "a * ? [ or ], which the shell would expand"
+    for text in (command, *parts):
+        bare = _plain(text)
+        if any(fnmatch.fnmatchcase(bare, _plain(pat)) for pat in deny):
+            return "a denied form"
+    return ""
 
 
 _GIT_WRITES = re.compile(r"\s--(?:ou[a-z-]*|ext[a-z-]*)(?=[\s=]|$)")
@@ -84,14 +110,12 @@ def check_command(command: str, patterns: list[str], powershell: bool = False,
         return False, "empty command", False
     parts = [p.strip() for p in _SPLIT.split(command) if p.strip()]
     for part in parts:  # refusals that no prompt can lift come first
-        if _FUNCTION_DEF.match(part):
+        if _balanced(part) and _FUNCTION_DEF.match(part):
             return False, f"'{part}' defines a shell function", True
-        if deny:
-            if any(ch in part for ch in "${}"):
-                return False, f"'{part}' uses $, {{ or }}, which this role may not use", True
-            bare = _plain(part)
-            if any(fnmatch.fnmatchcase(bare, _plain(pat)) for pat in deny):
-                return False, f"'{part}' is not permitted for this role", True
+    if deny:
+        why = _strict_refusal(command, parts, list(deny))
+        if why:
+            return False, f"'{command}' is not permitted for this role ({why})", True
     if powershell and not _powershell_literal(command):
         return False, "an expression is not allowed", False
     for token in _FORBIDDEN:
@@ -213,16 +237,27 @@ def main(argv: list[str]) -> int:
 
     try:
         event = json.load(sys.stdin)
-    except json.JSONDecodeError:
+        if not isinstance(event, dict):
+            raise ValueError("hook input is not an object")
+    except Exception:
         print("guard: unreadable hook input, refusing", file=sys.stderr)
         return 2
-    code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
-                              getattr(args, "deny", []), args.owner)
-    if out:
-        print(out)
-    if err:
-        print(err, file=sys.stderr)
-    return code
+    try:
+        code, out, err = evaluate(args.mode, event, getattr(args, "allow", []), getattr(args, "otherwise", "deny"),
+                                  getattr(args, "deny", []), args.owner)
+        if out:
+            print(out)
+        if err:
+            print(err, file=sys.stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        return code
+    except Exception as e:
+        try:
+            print(f"guard: internal error ({type(e).__name__}), refusing", file=sys.stderr)
+        except Exception:
+            pass
+        return 2
 
 
 if __name__ == "__main__":

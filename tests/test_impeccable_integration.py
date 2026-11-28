@@ -17,7 +17,10 @@ class ImpeccableIntegrationTests(unittest.TestCase):
 
     def test_ux_ui_preserves_role_and_uses_windows_launcher(self):
         text = (ROOT / "agents" / "ux-ui.md").read_text(encoding="utf-8")
-        self.assertIn('scripts\\impeccable.cmd" context', text)
+        self.assertIn("scripts/impeccable.cmd context", text)
+        self.assertNotIn('impeccable.cmd" context', text)
+        self.assertIn("forward slashes, no quotes around the path", text)
+        self.assertIn("not starting with a dash", text)
         self.assertIn("cwd set to the target project", text)
         self.assertIn("once per session", text)
         self.assertIn("read existing PRODUCT.md and DESIGN.md directly", text)

@@ -12,7 +12,7 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         text = (ROOT / "agents" / "ux-ui.md").read_text(encoding="utf-8")
         self.assertEqual(len(manifest["revision"]), 40)
         self.assertIn(manifest["revision"], text)
-        self.assertIn('scripts\\search.py"', text)
+        self.assertIn('scripts/search.py "', text)
         self.assertIn("Fetch stack guidance separately", text)
         self.assertIn("Do not combine `--stack` with `--design-system`", text)
         self.assertIn("Never pass `--persist`, `--force`, `--page` or `--output-dir`", text)
@@ -22,8 +22,10 @@ class UiUxProMaxIntegrationTests(unittest.TestCase):
         self.assertIn("no `concept-seed`", text)
         self.assertIn("Existing approved tokens win", text)
         self.assertIn("keep `-o` out of query words", text)
-        self.assertIn('scripts\\search.py"', text)
         self.assertNotIn('"<skill-base-dir>\\scripts\\search.py"', text)
+        self.assertNotIn('"E:\\config_harmess\\skills\\ui-ux-pro-max\\scripts\\search.py"', text)
+        self.assertIn("no quotes around the path", text)
+        self.assertIn("no `;`, `&`, `|`, `*`, `?`, `[`, `]` or `$` inside it", text)
 
 
 if __name__ == "__main__":
