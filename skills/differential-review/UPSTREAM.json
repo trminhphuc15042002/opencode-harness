@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/trailofbits/skills",
+  "path": "plugins/differential-review/skills/differential-review",
+  "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+  "license": "CC-BY-SA-4.0",
+  "date": "2026-12-03",
+  "files": {
+    "SKILL.md": "older copy, kept as it was; differs from the pinned commit in the description and in the name of the adversarial agent",
+    "methodology.md": "pinned commit, unchanged",
+    "adversarial.md": "pinned commit, unchanged",
+    "patterns.md": "pinned commit, unchanged",
+    "reporting.md": "pinned commit, unchanged"
+  },
+  "notVendored": [
+    "agents/adversarial-modeler.md: the security reviewer does the adversarial step itself",
+    "assets/, agents/openai.yaml"
+  ],
+  "scan": "four reference files read by hand on 2026-12-03 (markdown only, no scripts); no automated skill scan was run"
+}

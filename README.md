@@ -1,6 +1,6 @@
 # Forge Harness
 
-Bộ cấu hình agent cho OpenCode, dùng để làm việc full-stack theo ticket. Một agent điều phối là **forge** nhận yêu cầu, chia việc cho **14 subagent** chuyên trách, rồi chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý.
+Bộ cấu hình agent cho OpenCode và Claude Code, dùng để làm việc full-stack theo ticket. Một agent điều phối là **forge** nhận yêu cầu, chia việc cho **14 subagent** chuyên trách, rồi chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý.
 
 Repo này chỉ chứa rule, workflow, template và tool. Không chứa code sản phẩm, không chứa secret.
 
@@ -98,7 +98,7 @@ Cả ba đều trả về diff, lệnh kiểm tra và output thật. Worker tự
 | Agent | Làm gì |
 |---|---|
 | `arbiter` | Đối chiếu yêu cầu, diff và bằng chứng test. Kết luận `approve`, `request changes` hoặc `blocked`. Không sửa code mình đang duyệt. |
-| `sentinel` | Review bảo mật khi chạm auth, secret, PII, migration hoặc dữ liệu không tin cậy. |
+| `sentinel` | Review bảo mật khi ticket chạm auth, phân quyền, secret, PII, thanh toán, migration, dữ liệu không tin cậy, chạy lệnh, crypto, dependency hoặc deploy. Chỉ đọc; thử tấn công trong worktree riêng. |
 | `cross-review` | Review PR/MR trên một khoảng Git `base..HEAD` cố định; kiểm tra review còn khớp với code mới nhất không. |
 | `ui-qa` | Mở UI thật trong trình duyệt, thao tác, kiểm tra responsive và ảnh chụp theo thiết kế đã duyệt. |
 
@@ -141,8 +141,8 @@ flowchart TB
 | `ux-ui` | Opus 5.5 · medium | `ui-ux-pro-max`, `impeccable` + tối đa 1: `emil-design-eng` / `apple-design` / `pick-ui-library`; tham chiếu awesome-design-md, Figwright |
 | `worker-low/medium/high` | Sonnet 5.5 · low/medium/high | `ponytail`, `test-driven-development`, `systematic-debugging` |
 | `arbiter` | Opus 5.5 · medium | `verification-before-completion`, `ponytail-review` |
-| `sentinel` | Opus 5.5 · medium | `sentinel-risk`, `insecure-defaults`, `differential-review`, `semgrep` |
-| `ui-qa` | Opus 5.5 · low | `ui-qa-browser-use`; tool browser OpenChamber, Figwright `get_screenshot` |
+| `sentinel` | Opus 5.5 · medium | `sentinel-risk`, `insecure-defaults`, `differential-review`; lệnh `semgrep` khi máy có cài |
+| `ui-qa` | Opus 5.5 · medium | `ui-qa-browser-use`; tool browser OpenChamber, Figwright `get_screenshot` |
 | `cross-review` | Opus 5.5 · medium | `cross-pr-review`, `ponytail-review` |
 | `doc-writer` | Haiku 5.5 · high | `humanizer` (EN) · `humanizer-vi` + `grammar-checker-vi` (VI) · `diagram-design` |
 | `agentgit` | Haiku 5.5 · low | `using-git-worktrees`, `finishing-a-development-branch`, `ponytail-debt` |
@@ -150,6 +150,7 @@ flowchart TB
 - Review yêu cầu sửa thì quay lại worker, tối đa **3 vòng**. Vòng 2 vẫn fail thì forge mở một session `brainstorm` mới để chẩn đoán nguyên nhân từ log lỗi, rồi vòng 3 làm theo chẩn đoán đó. Vẫn chưa đạt thì forge báo blocker kèm bằng chứng.
 - Task chỉ sửa một file, không đụng code dùng chung, schema, migration, config dùng chung hay bề mặt bảo mật, và worker có output của một lệnh kiểm tra thật thì đi **fast path**: bỏ bước brainstorm và review độc lập, forge tự đối chiếu bằng chứng của worker với checklist. Có nghi ngờ là quay về luồng đầy đủ.
 - Với repo git, forge ghi mốc `HEAD` và `git status` trước mỗi lần giao worker, để không nhầm file anh đang sửa dở với file worker sửa. `/undo` của OpenCode chỉ là tiện ích, không hoàn tác được lệnh shell (`npm install`, migration, database), nên khi cần quay lại thì đi qua git và forge phải hỏi anh trước.
+- Brief khai `- Sentinel: yes` thì cổng trước khi push (`tools/forge_gate.py`) từ chối nếu chưa có kết quả duyệt bảo mật `approve` phủ đúng HEAD; chỉ dòng chấp nhận rủi ro do chính anh viết trong brief mới thay được.
 - Model hoặc provider lỗi thì báo blocker, **không** âm thầm đổi model để làm tiếp.
 
 ### Luồng UI
@@ -196,19 +197,19 @@ Lesson chỉ được tạo sau khi có review thật (không tạo khi push) v�
 | Repo dự án | Code, ADR, `AGENTS.md` của dự án, bằng chứng |
 | Repo này | Rule, workflow, template dùng lại được |
 | OpenChamber Notes/Plans | Kiến thức lâu dài cho người đọc |
-| Hindsight | Memory dài hạn dùng chung OpenCode + Hermes (bank `pookchill`) |
+| Hindsight | Memory dài hạn và bài học, dùng chung OpenCode, Claude Code và Hermes (bank `pookchill`) |
 
 ## Cấu trúc repo
 
 | Thư mục | Nội dung |
 |---|---|
-| [`agents/`](agents/forge.md) | Định nghĩa forge và các subagent. `~/.config/opencode/agent` là junction tới đây. |
+| [`agents/`](agents/forge.md) | Định nghĩa forge và các subagent. `~/.config/opencode/agent` là junction tới đây; Claude Code nhận bản sinh ra từ `tools/sync_claude_code.py`. |
 | [`workflows/`](workflows/routing.md) | Quy trình: routing, ticket → worktree, review, learning, UI QA, continuity. |
 | [`rules/`](rules/core.md) | Rule cốt lõi, bảo mật, bằng chứng; `global-AGENTS.md` là nguồn duy nhất; `~/.config/opencode/AGENTS.md` là symlink tới nó và `~/.claude/CLAUDE.md` import nó. |
-| [`templates/`](templates/task-brief.md) | Task brief, handoff, verdict, UI evidence matrix, lesson candidate. |
+| [`templates/`](templates/task-brief.md) | Task brief, handoff, verdict, UI evidence matrix. |
 | [`skills/`](skills/forge-fullstack/SKILL.md) | Skill dùng lại được. |
-| [`tools/`](tools/validate-harness.py) | Script validate, worktree, review learning. |
-| [`memory/`](memory/README.md) | Lesson candidate/accepted và handoff. |
+| [`tools/`](tools/validate-harness.py) | Script validate, worktree, dựng brief, cổng trước khi push, recall Hindsight, đồng bộ sang Claude Code. |
+| [`memory/`](memory/README.md) | Handoff theo ticket và đề xuất sửa skill; bài học nằm trong Hindsight. |
 | [`mcp/`](mcp/README.md) | Policy và nguồn gốc các MCP server. |
 | [`tests/`](tests) | Test cho tool và contract của tài liệu. |
 
@@ -218,10 +219,17 @@ Forge là agent chính duy nhất; mọi agent còn lại là subagent của for
 
 - Vận hành chi tiết: [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md)
 - Cài lại máy: [`REINSTALL-SETUP.md`](REINSTALL-SETUP.md)
+- Cài đặt OpenCode và Claude Code: [`OPENCODE-SETUP.md`](OPENCODE-SETUP.md)
 - Routing đầy đủ: [`workflows/routing.md`](workflows/routing.md)
 - Sau khi sửa repo:
 
 ```bash
 python tools/validate-harness.py
 python -m unittest discover -s tests
+```
+
+- Sau khi merge vào `main`: OpenCode nhận ngay qua junction. Claude Code cần chạy lại lệnh dưới, **từ checkout `main`** (không chạy trong worktree), rồi mở phiên mới:
+
+```bash
+python tools/sync_claude_code.py
 ```

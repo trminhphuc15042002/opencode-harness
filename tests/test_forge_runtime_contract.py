@@ -279,7 +279,23 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for needle in [".forge/sentinel.md", "Verdict: approve|request changes|blocked|accepted risk", "SHA: <full sha you reviewed>",
                        "Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>"]:
             self.assertIn(needle, sentinel)
+        for needle in ["The ticket worktree is read-only for you", "git show <baseline>:<path>", "Never print a secret value",
+                       "Never send a request to a live host", "marked `undeclared`", "## Not covered", "do not load skill `semgrep`",
+                       "never install it", "Removing a past security fix is `high`", "`unproven`"]:
+            self.assertIn(needle, sentinel)
+        surfaces = re.search(r"<surface: ([^>]+)>", read("templates/task-brief.md")).group(1)
+        for rel in ["agents/sentinel.md", "agents/forge.md", "agents/plan-review.md", "skills/sentinel-risk/SKILL.md"]:
+            with self.subTest(surface_list=rel):
+                self.assertIn(surfaces, read(rel))
+        for ref in re.findall(r"`(references/[^`]+)`", read("skills/sentinel-risk/SKILL.md")):
+            self.assertTrue((ROOT / "skills/sentinel-risk" / ref).is_file(), ref)
+        self.assertEqual(sorted(p.name for p in (ROOT / "skills/sentinel-risk/references").iterdir()),
+                         sorted(Path(r).name for r in re.findall(r"`(references/[^`]+)`", read("skills/sentinel-risk/SKILL.md"))))
+        for ref in ["methodology.md", "adversarial.md", "patterns.md", "reporting.md"]:
+            self.assertIn(ref, read("skills/differential-review/SKILL.md"))
+            self.assertTrue((ROOT / "skills/differential-review" / ref).is_file(), ref)
         forge = read("agents/forge.md")
+        self.assertIn("--role sentinel", forge)
         for needle in ["- Sentinel: yes", ".forge/sentinel.md", "Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>"]:
             self.assertIn(needle, forge)
         self.assertIn("- Sentinel: no | yes", read("templates/task-brief.md"))

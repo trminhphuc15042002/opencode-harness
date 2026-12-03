@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CARDS_DIR = ROOT / "skills" / "worker-dispatch" / "cards"
 CARD_LIMIT = 2048
 WORKERS = ("worker-low", "worker-medium", "worker-high")
-ROLES = (*WORKERS, "arbiter", "ui-qa")
+ROLES = (*WORKERS, "arbiter", "ui-qa", "sentinel")
 DIFFICULTIES = ("trivial", "standard", "moderate", "hard", "critical")
 SECTIONS = ("Intent", "Mandate", "Goal", "Acceptance checklist", "Verify command", "Prior lessons")
 # Mojibake (UTF-8 read as cp1252), replacement and control characters: text that arrived broken.
@@ -302,6 +302,8 @@ def build(repo: str, role: str, baseline: str, slice_id: "str | None" = None, no
     parts = [preamble, f"## Run\n- Role: {role}\n- Worktree: {worktree}\n- Baseline: {base}\n- Frozen brief: {repo}/.forge/task.md"]
     if role == "arbiter":
         parts[-1] += f"\n- Verdict file: {repo}/.forge/arbiter.md"
+    if role == "sentinel":
+        parts[-1] += f"\n- Verdict file: {repo}/.forge/sentinel.md"
     if role == "ui-qa":
         parts[-1] += f"\n- Verdict file: {repo}/.forge/ui-qa.md"
     if mode == "fe":
