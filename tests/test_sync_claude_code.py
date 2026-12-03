@@ -184,7 +184,7 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(set(by_matcher), {"Edit|Write|NotebookEdit", "Bash|PowerShell|Monitor", "Agent|Task"})
         self.assertEqual(len(edits), 2)
         self.assertIn('path-allowlist --allow ".forge/*"', edits[0])
-        self.assertIn('path-denylist --deny "**/.forge/ui-qa.md" --deny "**/.forge/arbiter.md" --deny "**/.forge/checks.md"', edits[1])
+        self.assertIn('path-denylist --deny "**/.forge/ui-qa.md" --deny "**/.forge/arbiter.md" --deny "**/.forge/sentinel.md" --deny "**/.forge/checks.md"', edits[1])
         self.assertIn("--otherwise ask", by_matcher["Bash|PowerShell|Monitor"])
         agents = by_matcher["Agent|Task"]
         for name in ("worker-low", "arbiter", "ui-qa", "sentinel"):

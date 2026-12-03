@@ -106,6 +106,9 @@ def next_step(dirty: "list[str]", commits: int, task: bool, lint: list, findings
                        ("checks-missing", "run tools/verify.py on this commit"), ("checks-stale", "run tools/verify.py again: HEAD moved"),
                        ("ui-qa-missing", "dispatch ui-qa"), ("ui-qa-stale", "dispatch ui-qa again: HEAD moved"),
                        ("ui-qa-not-pass", "send the ui-qa failures to the worker"), ("ui-qa-conflict", "dispatch ui-qa again: its file holds two verdicts"),
+                       ("sentinel-missing", "dispatch sentinel"), ("sentinel-stale", "dispatch a new sentinel: code changed after its verdict"),
+                       ("sentinel-not-approve", "send the sentinel findings to the worker, or the human adds 'Sentinel risk accepted'"),
+                       ("sentinel-conflict", "dispatch a new sentinel: its file holds two verdicts"),
                        ("arbiter-missing", "dispatch arbiter"), ("arbiter-stale", "dispatch a new arbiter: code changed after its verdict"),
                        ("arbiter-not-approve", "send the arbiter findings to the worker"),
                        ("arbiter-conflict", "dispatch a new arbiter: its file holds two verdicts")):
@@ -142,7 +145,7 @@ def report(repo: str, baseline: "str | None") -> "list[str]":
     if len(stat) > 9:
         out.append(f"  ... {len(stat) - 9} more files")
     out += [f"brief     {'missing' if not has_task else 'ok' if not lint else ', '.join(sorted({r for r, _ in lint}))}"]
-    out += [f"{name:<9} {first_lines(repo, rel)}" for name, rel in (("checks", gate.CHECKS_FILE), ("ui-qa", gate.UI_QA_FILE), ("arbiter", gate.ARBITER_FILE))]
+    out += [f"{name:<9} {first_lines(repo, rel)}" for name, rel in (("checks", gate.CHECKS_FILE), ("ui-qa", gate.UI_QA_FILE), ("sentinel", gate.SENTINEL_FILE), ("arbiter", gate.ARBITER_FILE))]
     if not gate.has_check(repo, base):
         out = [f"checks    none configured for {gate.own_check(repo).stem}" if ln.startswith("checks ") else ln for ln in out]
     rules = ", ".join(dict.fromkeys(f"{f[0]} {f[1]}" if f[0] in ("out-of-scope", "sensitive-path") else f[0] for f in findings))

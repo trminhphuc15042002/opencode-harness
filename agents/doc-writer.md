@@ -8,9 +8,11 @@ permission:
     "*": allow
     "**/.forge/ui-qa.md": deny
     "**/.forge/arbiter.md": deny
+    "**/.forge/sentinel.md": deny
     "**/.forge/checks.md": deny
     ".forge/ui-qa.md": deny
     ".forge/arbiter.md": deny
+    ".forge/sentinel.md": deny
     ".forge/checks.md": deny
     "skills/**": deny
     "**/skills/**": deny

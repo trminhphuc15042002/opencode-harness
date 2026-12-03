@@ -261,6 +261,24 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertIn("do not read `.forge/`", plan_review)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
+    def test_security_verdict_is_a_gated_file_no_maker_can_write(self):
+        sentinel = read("agents/sentinel.md")
+        for needle in [".forge/sentinel.md", "Verdict: approve|request changes|blocked|accepted risk", "SHA: <full sha you reviewed>",
+                       "Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>"]:
+            self.assertIn(needle, sentinel)
+        forge = read("agents/forge.md")
+        for needle in ["- Sentinel: yes", ".forge/sentinel.md", "Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>"]:
+            self.assertIn(needle, forge)
+        self.assertIn("- Sentinel: no | yes", read("templates/task-brief.md"))
+        self.assertIn("`- Sentinel:` line missing or set to `no`", read("agents/plan-review.md"))
+        for name in ["forge", "worker-low", "worker-medium", "worker-high", "agentgit", "doc-writer"]:
+            with self.subTest(agent=name):
+                head = read(f"agents/{name}.md").split("\n---", 1)[0]
+                self.assertIn('"**/.forge/sentinel.md": deny', head)
+                self.assertIn('".forge/sentinel.md": deny', head)
+        gate = read("tools/forge_gate.py")
+        self.assertIn('check_verdict(repo, head_sha, "sentinel", SENTINEL_FILE, "approve"', gate)
+
     def test_ui_gate_and_figma_as_spec(self):
         forge = read("agents/forge.md")
         self.assertIn("UI gate (no exceptions except a `- UI gate waived: all —", forge)
