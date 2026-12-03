@@ -183,6 +183,7 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 | [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
 | [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
 | [`pr-review-learning`](skills/pr-review-learning/SKILL.md) | Biến PR/MR review đã verify thành lesson. | Sanitized Learning Card. |
+| [`session-retro`](skills/session-retro/SKILL.md) | Cuối session hoặc quét tuần khi cùng một lỗi lặp lại. | Đề xuất sửa một dòng skill/rule kèm trích dẫn; chỉ ghi khi human duyệt. |
 | [`cross-pr-review`](skills/cross-pr-review/SKILL.md) | Subagent `cross-review` review range Git đã pin. | `pass`/`findings`/`blocked`/`stale`. |
 
 > Đã gỡ (2026-10-20): `testbench-evidence` (đã nghỉ), `arbiter-review` (trùng `agents/arbiter.md`), `luna-ops` (trùng `agents/agentgit.md`), `superpowers-adapter` (không agent nào dùng). Bản cũ nằm trong lịch sử git và `backups/retired-skills-20261020/` (local).
