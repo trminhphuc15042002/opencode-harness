@@ -1,7 +1,7 @@
 ---
-description: Continuous learning workflow - capture candidate lessons and promote to accepted prevention
+description: Learning workflow - turn a verified correction into prevention and a Hindsight lesson
 ---
 
 Apply `E:\config_harmess\workflows\learning.md` for: $ARGUMENTS
 
-Candidate lesson -> accepted prevention -> optional approved OpenChamber Note. No promotion without evidence or human approval where required.
+Verified correction -> strongest prevention (test, rule, skill) -> one lesson retained in Hindsight -> optional approved OpenChamber Note. No lesson without evidence; a standing rule needs human approval.

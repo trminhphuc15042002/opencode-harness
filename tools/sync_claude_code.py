@@ -61,6 +61,7 @@ ADAPTER = """\
 > OpenChamber-only tools (`openchamber_render`, `openchamber_web`, `openchamber_knowledge`,
 > `question`) do not exist here: ask in plain text, and use `cdp_qa.py` for browser checks.
 > A subagent cannot be resumed by `sessionID`; start a new task and paste the previous report.
+> Skill ids are bare names: when a skill names another as `superpowers:<name>`, call Skill with `<name>`.
 {not_installed}
 """
 

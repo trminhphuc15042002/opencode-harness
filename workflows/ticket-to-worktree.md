@@ -5,12 +5,9 @@
 3. Run `python E:\config_harmess\tools\new-ticket-worktree.py --repo <repo> --ticket <ID> --title <title>`.
 4. Open the Forge session in OpenChamber/OpenCode with **directory = printed `SESSION_CWD`** (the ticket worktree).
    Multiple sessions may share the same ticket worktree/branch.
-5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning): Forge runs one project-scoped
-   Hindsight `recall`. The file-based review lesson store is still available:
-   ```bash
-   python tools/retrieve-review-lessons.py --project <repo-or-project> --query "<ticket title/goal>" --limit 10
-   ```
-   Prefer project rules/tests over prose. Skip expired unless intentionally reviewing history.
+5. **Session intake — retrieve relevant lessons** (context only, not fine-tuning): Forge runs
+   `python E:/config_harmess/tools/recall.py --repo <worktree> --rules "<ticket title/goal>"` (Hindsight).
+   Prefer project rules/tests over prose.
 6. Work only in that path; add the task brief/spec before code.
 
 ```text

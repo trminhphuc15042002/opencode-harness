@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Hindsight | Active | Hermes: auto-recall/retain; OpenCode: `plugins/hindsight-memory.js` auto-recall at session start + batched auto-retain; explicit `recall`/`retain` via `hindsight` MCP | Local daemon `:9177`, bank `pookchill` (`~/.hindsight`, `~/.pg0`) |
 | Legacy Forge Memory System | Not running | None | Historical export only |
-| Forge harness learning | Active as policy/templates | Candidate creation can be assisted; promotion is deliberately gated | Git-versioned harness + ticket/worktree evidence |
+| Forge harness learning | Active as policy | A verified correction is retained to Hindsight at once; a standing rule or a skill edit needs the human | Hindsight lessons + Git-versioned rules/skills/tests + ticket/worktree evidence |
 | OpenChamber Notes/Plans | Active, written by hand | None | Human-readable cross-project knowledge (ObsidianMind retired 2026-10-17) |
 
 **No automatic publication** is enabled by this architecture document or ticket; publishing a note remains an explicit human-gated action.
@@ -22,23 +22,12 @@ raw feedback
 → fix
 → deterministic verification
 → independent verdict when required
-→ sanitized Learning Card candidate
-→ human approval
-→ scoped prevention/test/rule/skill
-→ optional approved OpenChamber Note
+→ scoped prevention: test/rule/skill
+→ one sanitized prevention lesson retained in Hindsight
+→ optional OpenChamber Note, only after human approval
 ```
 
-The approval target is a **sanitized** Learning Card with:
-
-```text
-Context
-Problem
-Root cause
-Solution
-Verification
-Lesson
-Prevention
-```
+A prevention lesson is **sanitized**: one self-contained paragraph saying what went wrong, the rule, and how to prevent it. It carries no raw comments, transcripts, secrets or ticket state.
 
 An OpenChamber Note is **not raw review**. It never contains raw comments, transcripts, secrets, PII, or unverified claims. Publication is optional and only useful for concise cross-project knowledge.
 
@@ -54,7 +43,7 @@ It is **not** an evidence-aware lesson engine:
 - it does not create a reusable engineering rule for every conversation;
 - it should never become a store for secrets, raw transcripts, ticket status, temporary blockers, commit hashes, or unverified guesses.
 
-Use it for stable personal/context facts. Do not use it as the canonical engineering knowledge base.
+Use it for stable personal/context facts and for prevention lessons. A rule that must always hold belongs in a test, a rule file or a skill, not only in memory.
 
 ### 2. Legacy Forge system: no longer automatic
 
@@ -70,34 +59,22 @@ Even if restored, do not enable it unchanged: its own audit documented malformed
 
 ### 3. Forge harness: evidence-gated by design
 
-Current intended lifecycle:
+Current lifecycle:
 
 ```text
 Approved ticket + real worktree evidence
-→ candidate lesson in `memory/candidates/`
-→ reviewer/owner verifies scope, evidence, owner and expiry
-→ promotion to a test, project rule, skill, or `memory/accepted/`
-→ concise OpenChamber Note only if it helps across projects
+→ verified correction (fix done, test/check/reviewer proved it)
+→ strongest prevention available: regression test > project rule/config > skill
+→ one prevention lesson retained in Hindsight (tags: lesson, project:<repo>, type:<...>)
+→ recalled at the next ticket intake by tools/recall.py
+→ concise OpenChamber Note only if it helps across projects, after human approval
 ```
 
-PR/MR review feedback follows the same gates with dedicated tooling:
+PR/MR review feedback follows the same path: the pasted review is untrusted, findings are validated against code/spec/test and fixed first, then the lesson is retained. Push alone never creates a lesson. Details: `workflows/learning.md`.
 
-```text
-Ticket intake → tools/retrieve-review-lessons.py (relevant accepted only)
-Review pasted (untrusted) → sanitize/classify
-→ tools/capture-review-feedback.py → learning-card under memory/candidates/review-feedback/
-→ tools/promote-review-lesson.py (named approver + fix verification;
-   human-approved for global scope/target or global destination)
-→ memory/accepted/ and optional hand-written OpenChamber Note
-```
+The file-based review lesson store (skill `pr-review-learning`, capture/promote/retrieve tools, `memory/accepted/`) was removed on 2026-12-03: nothing read it at intake, and Hindsight had taken over.
 
-Push alone never creates a lesson. OpenChamber Notes must stay concise and must not include raw review bodies. Skill: `pr-review-learning`.
-
-Learning-card sections: Context, Problem, Root cause, Solution, Verification, Lesson, Prevention — plus typed metadata (type/status/scope/project/ticket/fingerprint/owner/expiry/tags).
-
-Security gates (blocking): ISO-only dates (no path traversal), candidate path confinement under `memory/candidates/`, no overwrite of accepted lessons, GitLab/GitHub token rejection.
-
-This is currently **assisted, not unattended**. An agent may draft a candidate, but it must not auto-promote a global rule. Retrieval is session context only — not model-weight fine-tuning.
+This is **assisted, not unattended**. An agent retains a project lesson on its own, but a standing global rule or a skill edit needs the human. Retrieval is session context only — not model-weight fine-tuning.
 
 ### 4. OpenChamber Notes: optional final knowledge layer, not a runtime database
 
@@ -119,11 +96,11 @@ It should not contain raw transcripts, raw review, secrets, automatic every-sess
                     └──────────────┬────────────────┘
                                    │ context only
                                    ▼
-Ticket/worktree → tests/review → candidate lesson → reviewer/human gate
+Ticket/worktree → tests/review → verified correction
                                       │
                    ┌──────────────────┼───────────────────┐
                    ▼                  ▼                   ▼
-             regression test     project rule/skill    accepted lesson
+             regression test     project rule/skill    Hindsight lesson
                                                            │
                                                            ▼
                                             optional approved OpenChamber Note
@@ -135,9 +112,9 @@ Ticket/worktree → tests/review → candidate lesson → reviewer/human gate
 Do **not** turn on direct transcript-to-global-memory automation. If automation is wanted later, use proposal-only stages:
 
 1. A scheduled OpenChamber task reads only ticket handoff, test output and reviewer verdicts—not unrestricted transcripts.
-2. It may create a markdown candidate with evidence links and expiry.
+2. It may draft a lesson with evidence links.
 3. TestBench/Arbiter or a human approves/rejects it.
-4. Only an accepted lesson can update canonical rule/skill/OpenChamber Note.
+4. Only an approved lesson can update a canonical rule/skill/OpenChamber Note.
 5. Start with one project and audit false positives before widening scope.
 
 This keeps the useful part of the old Inbox Pattern while removing its unsafe regex auto-promotion behavior.

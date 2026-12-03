@@ -42,7 +42,7 @@ graph TD
 
 | Khu vực | Vai trò | Backup | Push Git |
 |---|---|---|---|
-| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (11), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` là symlink tới `rules/global-AGENTS.md`) |
+| `C:\Users\trmin\.config\opencode\` | Config opencode chính: `opencode.json`, `agent/*.md` (14), `commands/*.md` (10), `plugins/` (5), `skills/`, `AGENTS.md`, `package.json` | ✅ | ❌ (không phải git repo; `AGENTS.md` là symlink tới `rules/global-AGENTS.md`) |
 | `C:\Users\trmin\.opencode\` | `agents/` (~60 specialist), `commands/`, `node_modules`, `skills/` (6 skill **không có trong repo**: `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling`) | ✅ **bắt buộc backup `skills/`** | ❌ |
 | `C:\Users\trmin\.local\share\opencode\` | Runtime: `auth.json` (OAuth/API key), db, log | ⚠️ **chỉ `auth.json`** | ❌ |
 | `E:\config_harmess\` | Harness chuẩn: agents, workflows, rules, skills, templates, tools, memory, mcp | ✅ | ✅ (repo này) |
@@ -108,7 +108,7 @@ flowchart LR
 #  - C:\Users\trmin\.hindsight\ (bank được backup bởi hermes/sync_backup.py -> hermes-state)
 #  - C:\Users\trmin\.claude\             (nếu dùng)
 #  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
-# Trong .config/opencode: opencode.json, agent/ và skills/ (junction, chỉ cần repo), commands/ (11), plugins/*.js, docs/**, AGENTS.md, package.json
+# Trong .config/opencode: opencode.json, agent/ và skills/ (junction, chỉ cần repo), commands/ (10), plugins/*.js, docs/**, AGENTS.md, package.json
 # Trong .opencode: opencode.json, agents/*.md (~60 agent bổ sung), skills/** (6 skill banner-design, brand, design, design-system, slides, ui-styling: KHÔNG có trong repo, mất nếu không backup)
 # Backup riêng, KHÔNG push Git: auth.json, .claude/plugins/marketplaces/**
 # Cài lại, không cần backup: node_modules, .runtime (venv), opencode.db/storage/snapshot, binary (.local/bin, codegraph)
@@ -199,10 +199,10 @@ Test-Path "$env:USERPROFILE\.local\share\opencode\auth.json"
 ```
 E:\config_harmess\
 ├── agents\            # 17 agent contracts: 12 doc-contract (canonical rich) + 5 loadable (worker*, ui-qa)
-├── workflows\         # 11 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, pr-review-learning, recall, remember, continuous-learning-usage)
+├── workflows\         # 10 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, recall, remember, continuous-learning-usage)
 ├── rules\             # core.md, security.md, working-principles.md
 ├── skills\            # skill vendored và skill harness (mỗi thư mục có SKILL.md), volt\ (bộ bên thứ ba), *.upstream.json (nguồn, bản ghim, giấy phép), external-skills.json (superpowers: OpenCode cài, Claude Code link tới cùng bản)
-├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
+├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, session-handoff, ui-evidence-matrix, AGENTS
 ├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
 ├── testing\           # README (verification ladder)

@@ -190,8 +190,8 @@ flowchart LR
 
 ### 4.4 Learning (feedback → lesson)
 
-Raw review = untrusted → validate vs code/spec/test → fix → verify + verdict độc lập → **sanitized Learning Card** → human approval → lesson → optional OpenChamber Note.
-Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
+Raw review = untrusted → validate vs code/spec/test → fix → verify + verdict độc lập → test/rule/skill + **một bài học đã sanitized** lưu vào Hindsight (`retain`) → optional OpenChamber Note sau human approval.
+Prevention: regression test/CI > rule/config > reusable skill > bài học trong Hindsight.
 
 ---
 
@@ -202,7 +202,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 | `opencode.json` | MCP servers (codegraph, skillspector, hindsight, figwright, miro), plugins, default model (agent Claude qua plugin claude-code; không khai báo `provider` riêng, không khai báo `default_agent`: chọn `forge` trong OpenChamber; khối `agent` JSON đã xoá) |
 | `AGENTS.md` | Global instructions: Hindsight memory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (15, junction) | Định nghĩa agent loadable (frontmatter model/mode) |
-| `commands/*.md` (11) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, pr-review-learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
+| `commands/*.md` (10) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
 | `skills/` | Mọi skill harness và skill vendored, kèm `volt/` (bộ skill bên thứ ba) và file ghi nguồn `*.upstream.json` (discover qua junction `~/.config/opencode/skills`; xem mục 6) |
 | `plugins/` (junction) | agentpet.js, gk-hooks.js, hindsight-memory.js |
 | `package.json` | `@opencode-ai/plugin` 1.14.x, `@warp-dot-dev/opencode-warp`, `superpowers` |
@@ -230,7 +230,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 Danh sách dưới đây phải khớp thư mục có `SKILL.md` ngay dưới `skills/` (test `tests/test_setup_docs.py` kiểm; thêm hay bỏ skill thì sửa cả đây).
 
 <!-- skills:list:start -->
-`apple-design`, `boring-guardrail`, `context-handoff`, `contract-first-workflow`, `cross-pr-review`, `diagram-design`, `differential-review`, `emil-design-eng`, `forge-fullstack`, `grammar-checker-vi`, `huly`, `humanizer`, `humanizer-vi`, `impeccable`, `insecure-defaults`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `playwright-project-setup`, `ponytail`, `ponytail-debt`, `ponytail-review`, `pr-review-learning`, `semgrep`, `sentinel-risk`, `session-retro`, `system-design-review`, `ticket-worktree`, `ui-qa-browser-use`, `ui-ux-pro-max`, `worker-dispatch`, `writing-skills`.
+`apple-design`, `boring-guardrail`, `context-handoff`, `contract-first-workflow`, `cross-pr-review`, `diagram-design`, `differential-review`, `emil-design-eng`, `forge-fullstack`, `grammar-checker-vi`, `huly`, `humanizer`, `humanizer-vi`, `impeccable`, `insecure-defaults`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `playwright-project-setup`, `ponytail`, `ponytail-debt`, `ponytail-review`, `semgrep`, `sentinel-risk`, `session-retro`, `system-design-review`, `ticket-worktree`, `ui-qa-browser-use`, `ui-ux-pro-max`, `worker-dispatch`, `writing-skills`.
 <!-- skills:list:end -->
 
 Ngoài danh sách trên còn `skills/volt/` (bộ skill bên thứ ba, xem dưới) và các file ghi nguồn `skills/*.upstream.json`.

@@ -1,9 +1,7 @@
 # Harness Memory
 
-`sessions/` contains ticket handoffs; transcript exports are audit-only and Git-ignored. `candidates/` holds evidence-backed lessons awaiting review (`candidates/review-feedback/` for PR/MR review intake, `candidates/session-retro/` for skill-fix proposals the human asked to keep). `accepted/` holds human-approved lessons. Never store credentials, raw chats, raw review dumps or guesses. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the verified Hindsight, Forge and OpenChamber learning boundary.
+Lessons live in Hindsight (bank `pookchill`): saved with `retain`, read back with `tools/recall.py` at task intake. See `workflows/learning.md` and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the verified Hindsight, Forge and OpenChamber learning boundary.
 
-- Capture: `tools/capture-review-feedback.py`
-- Promote: `tools/promote-review-lesson.py`
-- Retrieve (session intake): `tools/retrieve-review-lessons.py`
+This folder keeps only files: `sessions/` contains ticket handoffs; transcript exports are audit-only and Git-ignored. `candidates/session-retro/` holds skill-fix proposals the human asked to keep (skill `session-retro`). Never store credentials, raw chats, raw review dumps or guesses.
 
-Accepted lessons use the learning-card schema (Context, Problem, Root cause, Solution, Verification, Lesson, Prevention).
+The file-based review lesson store (`candidates/review-feedback/`, `accepted/`, and the capture/promote/retrieve tools) was removed on 2026-12-03.

@@ -36,7 +36,7 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
         self.assertIn("Do not include secrets", content)
         self.assertIn("raw transcript", content)
 
-    def test_knowledge_docs_require_sanitized_human_approved_learning_card(self):
+    def test_knowledge_docs_require_sanitized_lessons_and_human_approved_publication(self):
         content = "\n".join(
             [
                 read("OPERATING-GUIDE.md"),
@@ -45,7 +45,7 @@ class ContextContinuityDocumentationTests(unittest.TestCase):
             ]
         )
         for phrase in [
-            "untrusted", "sanitized", "Learning Card", "human approval", "optional"
+            "untrusted", "sanitized", "prevention lesson", "retained in Hindsight", "human approval", "optional"
         ]:
             self.assertIn(phrase, content)
         self.assertIn("not raw review", content)

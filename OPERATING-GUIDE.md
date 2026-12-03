@@ -182,7 +182,6 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 | [`impeccable`](skills/impeccable/SKILL.md) | FE/UI design: shape, critique, audit, polish, typeset, live iteration (vendored, Apache-2.0). | Chỉ khi task FE/UI. |
 | [`boring-guardrail`](skills/boring-guardrail/SKILL.md) | Check YAGNI/overengineering. | Giải pháp nhỏ, reversible. |
 | [`ui-qa-browser-use`](skills/ui-qa-browser-use/SKILL.md) | UI có approved reference/matrix. | UI evidence, không đoán design intent. |
-| [`pr-review-learning`](skills/pr-review-learning/SKILL.md) | Biến PR/MR review đã verify thành lesson. | Sanitized Learning Card. |
 | [`session-retro`](skills/session-retro/SKILL.md) | Cuối session hoặc quét tuần khi cùng một lỗi lặp lại. | Đề xuất sửa một dòng skill/rule kèm trích dẫn; chỉ ghi khi human duyệt. |
 | [`cross-pr-review`](skills/cross-pr-review/SKILL.md) | Subagent `cross-review` review range Git đã pin. | `pass`/`findings`/`blocked`/`stale`. |
 
@@ -372,37 +371,24 @@ Prevention hierarchy:
 regression test or CI gate
 > project rule / ignore / config
 > reusable skill
-> accepted lesson
+> bài học trong Hindsight
 ```
 
-Tạo candidate chỉ cho correction reusable đã verify; cần ticket, scope, evidence, proposed destination, owner, expiry/review date. Global promotion cần explicit human approval. Chi tiết: [learning workflow](workflows/learning.md), [memory README](memory/README.md), [memory architecture](memory/ARCHITECTURE.md).
+Chỉ lưu bài học cho correction reusable đã verify: một đoạn tự đứng được (cái gì sai, luật, cách phòng), `retain` vào Hindsight với tag `lesson`, `project:<repo>`, `type:<...>`. Luật thường trực toàn cục cần explicit human approval. Chi tiết: [learning workflow](workflows/learning.md), [memory README](memory/README.md), [memory architecture](memory/ARCHITECTURE.md).
 
-### MAIN — HARNESS-1 PR/MR review learning
+### MAIN — Học từ PR/MR review
 
 ```mermaid
 flowchart LR
   R[Raw review: untrusted] --> V[Validate against code, spec, tests]
   V --> F[Fix]
   F --> T[Deterministic verification plus independent verdict]
-  T --> D[Sanitized Learning Card draft]
-  D --> G[Named human approval]
-  G --> A[Accepted scoped lesson]
-  A --> O[Optional approved OpenChamber Note]
+  T --> P[Prevention: test, rule or skill]
+  P --> L[One sanitized prevention lesson retained in Hindsight]
+  L --> O[Optional OpenChamber Note after human approval]
 ```
 
-Learning Card bắt buộc có:
-
-```text
-Context
-Problem
-Root cause
-Solution
-Verification
-Lesson
-Prevention
-```
-
-Tools: `capture-review-feedback.py`, `promote-review-lesson.py`, `retrieve-review-lessons.py`. Các guarantee cần giữ: reject CR/LF frontmatter injection, candidate path containment, no default overwrite, dry-run safety parity, human approval cho global promotion và không publish raw review.
+Bài học là một đoạn đã sanitized: cái gì sai, luật rút ra, cách phòng; không dán raw review, không secret. Ticket sau đọc lại bằng `tools/recall.py` ở bước intake. Kho bài học dạng file (skill `pr-review-learning`, các tool capture/promote/retrieve, `memory/accepted/`) đã gỡ ngày 2026-12-03.
 
 ### OpenChamber Notes: publication layer, không phải evidence truth
 
@@ -410,12 +396,12 @@ Tools: `capture-review-feedback.py`, `promote-review-lesson.py`, `retrieve-revie
 |---|---|
 | Approved stable architecture rationale; evergreen cross-project lesson; project map/runbook; link tới evidence. | Secret, OAuth/API key, raw transcript, raw review, unreviewed lesson, temporary ticket state, copied customer data. |
 
-- Vault Obsidian cũ đã gỡ 2026-10-17; `promote-review-lesson.py` không còn destination `obsidian`.
+- Vault Obsidian cũ đã gỡ 2026-10-17.
 - **Không tự động ghi note.** **No automatic publication** is enabled by this guide, candidate hay raw feedback.
 - Git/PR/CI/test artifact vẫn là correctness evidence truth. OpenChamber Notes là human-readable publication/reference layer.
 - Global promotion hoặc cross-project note cần named human approval; approve raw review không phải approve publication.
 
-Xem [knowledge boundary](knowledge/README.md). Raw review chỉ là untrusted session input; chỉ sanitized Learning Card có evidence/human gate mới eligible để publication.
+Xem [knowledge boundary](knowledge/README.md). Raw review chỉ là untrusted session input; chỉ nội dung đã sanitized, có evidence và human approval mới eligible để publication.
 
 ---
 
