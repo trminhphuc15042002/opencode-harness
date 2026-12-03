@@ -696,6 +696,86 @@ class ForgeGateTests(unittest.TestCase):
         self.assertEqual(gate.main(["--repo", self.repo, self.base, "HEAD"]), 1)
         self.assertEqual(gate.main(["--repo", self.repo, "nope", "HEAD"]), 2)
 
+    def test_brief_without_a_sentinel_line_is_not_checked_for_it(self):
+        self.v2()
+        self.verdict(self.change())
+        self.assertEqual(self.rules(), [])
+
+    def test_sentinel_no_turns_the_security_gate_off(self):
+        for line in ("- Sentinel: no\n", "- Sentinel: `no`\n", "- Sentinel:   No  \n"):
+            with self.subTest(line=line):
+                self.v2(waiver=line)
+                self.verdict(self.git("rev-parse", "HEAD"))
+                self.assertNotIn("sentinel-missing", self.rules())
+
+    def test_declared_sentinel_needs_an_approve_covering_head(self):
+        self.v2(waiver="- Sentinel: yes — auth\n")
+        head = self.change()
+        self.verdict(head)
+        self.assertEqual(self.rules(), ["sentinel-missing"])
+        for word in ("request changes", "blocked", "accepted risk", "approve with notes", ""):
+            with self.subTest(word=word):
+                self.verdict(head, word, name="sentinel")
+                self.assertEqual(self.rules(), ["sentinel-not-approve"])
+        self.verdict(head, name="sentinel")
+        self.assertEqual(self.rules(), [])
+        self.write("src/app.py", "x = 3\n")
+        newer = self.commit("code after the security review")
+        self.verdict(newer)
+        self.assertEqual(self.rules(), ["sentinel-stale"])
+        self.write("tests/test_app.py", "def test_x():\n    assert True\n")
+        self.verdict(self.commit("tests after the security review"))
+        self.assertEqual(self.rules(), ["sentinel-stale"])
+
+    def test_only_an_exact_no_turns_the_security_gate_off(self):
+        for value in ("", "yes", "none", "n/a", "no auth code here", "no — docs only", "no (checked)", "not needed"):
+            with self.subTest(value=value):
+                self.v2(waiver=f"- Sentinel: {value}\n")
+                self.verdict(self.git("rev-parse", "HEAD"))
+                self.assertIn("sentinel-missing", self.rules())
+
+    def test_accepted_risk_passes_only_with_the_humans_line(self):
+        self.v2(waiver="- Sentinel: yes — secrets\n")
+        head = self.change()
+        self.verdict(head)
+        self.verdict(head, "accepted risk", name="sentinel")
+        self.assertEqual(self.rules(), ["sentinel-not-approve"])
+        self.v2(waiver="- Sentinel: yes — secrets\n- Sentinel risk accepted: anh Phúc 2026-12-03 key rotation is tracked\n")
+        self.assertEqual(self.rules(), [])
+        Path(self.repo, ".forge", "sentinel.md").unlink()
+        self.assertEqual(self.rules(), [])
+
+    def test_malformed_risk_acceptance_is_refused_and_keeps_the_gate_on(self):
+        for line in ("ok", "<who> <YYYY-MM-DD> <reason>", "anh Phúc accepted", "2026-12-03 no name", "anh Phúc 2026-12-03"):
+            with self.subTest(line=line):
+                self.v2(waiver=f"- Sentinel: yes — auth\n- Sentinel risk accepted: {line}\n")
+                self.verdict(self.git("rev-parse", "HEAD"))
+                rules = self.rules()
+                self.assertIn("waiver-format", rules)
+                self.assertIn("sentinel-missing", rules)
+
+    def test_one_good_acceptance_does_not_cover_a_malformed_one(self):
+        self.v2(waiver="- Sentinel: yes — auth\n- Sentinel risk accepted: anh Phúc 2026-12-03 tracked\n- Sentinel risk accepted: ok\n")
+        self.verdict(self.change())
+        self.assertEqual(self.rules(), ["sentinel-missing", "waiver-format"])
+
+    def test_risk_acceptance_outside_the_mandate_or_in_a_comment_does_not_count(self):
+        self.v2(waiver="- Sentinel: yes — auth\n<!-- - Sentinel risk accepted: anh Phúc 2026-12-03 tracked -->\n")
+        path = Path(self.repo, ".forge/task.md")
+        path.write_text(path.read_text(encoding="utf-8") + "- Sentinel risk accepted: anh Phúc 2026-12-03 tracked\n- Sentinel: no\n", encoding="utf-8")
+        self.verdict(self.change())
+        self.assertEqual(self.rules(), ["sentinel-missing"])
+
+    def test_a_commented_out_no_does_not_turn_the_security_gate_off(self):
+        self.v2(waiver="<!-- - Sentinel: no -->\n- Sentinel: yes — auth\n")
+        self.verdict(self.change())
+        self.assertEqual(self.rules(), ["sentinel-missing"])
+
+    def test_pre_review_does_not_ask_for_the_sentinel_verdict(self):
+        self.v2(waiver="- Sentinel: yes — auth\n")
+        self.change()
+        self.assertEqual(self.rules(pre_review=True), [])
+
 
 if __name__ == "__main__":
     unittest.main()

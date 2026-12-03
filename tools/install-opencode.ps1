@@ -64,7 +64,7 @@ Step "link AGENTS.md -> $agentsRepo (copy if no symlink permission)" {
   }
 }
 
-# 3. Plugin dependencies (superpowers = the OpenCode-only skills listed in skills\external-skills.json, @opencode-ai/plugin, ...)
+# 3. Plugin dependencies (superpowers = the external skills listed in skills\external-skills.json; Claude Code links to the same copy via tools\sync_claude_code.py, @opencode-ai/plugin, ...)
 Step "npm install in $live" {
   Push-Location $live
   try { npm install; if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" } } finally { Pop-Location }

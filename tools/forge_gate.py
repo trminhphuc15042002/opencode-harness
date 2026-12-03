@@ -15,6 +15,9 @@ without any Gate line is an old one and needs no arbiter file until LEGACY_UNTIL
 everything changed since then is documentation (for ui-qa: documentation or tests), or when the human
 wrote `- Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>` in the Mandate. Arbiter and checks are not needed
 for `Difficulty: trivial` with exactly one changed, non-sensitive file.
+A brief whose Mandate has a `- Sentinel:` line other than an exact `no` also needs `.forge/sentinel.md`
+(`Verdict: approve`) covering HEAD, unless the human wrote `- Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>`;
+a brief without that line predates this gate and is not checked for it.
 The whole UI gate is off only with `- UI gate waived: all — <who> <YYYY-MM-DD> <reason>`; a partial
 waiver is `- UI items waived: <who> <YYYY-MM-DD> <items and reason>` and leaves the gate on.
 
@@ -45,6 +48,7 @@ _spec.loader.exec_module(recall)
 TASK_FILE = ".forge/task.md"
 UI_QA_FILE = ".forge/ui-qa.md"
 ARBITER_FILE = ".forge/arbiter.md"
+SENTINEL_FILE = ".forge/sentinel.md"
 CHECKS_FILE = ".forge/checks.md"
 CHECKS_DIR = ROOT / "checks"
 DATE = r"\d{4}-\d{2}-\d{2}"
@@ -136,9 +140,12 @@ def parse_task(text: str) -> dict:
     waivers = _mandate_fields(mandate, "UI gate waived")
     items = _mandate_fields(mandate, "UI items waived")
     deltas = _mandate_fields(mandate, "Delta accepted")
+    sentinel = _mandate_field(mandate, "Sentinel")
+    accepted = _mandate_fields(mandate, "Sentinel risk accepted")
     bad = [f"UI gate waived: {w}" for w in waivers if not _waives_all(w) or items]
     bad += [f"UI items waived: {w}" for w in items if not WAIVE_ITEMS.match(w)]
     bad += [f"Delta accepted: {d}" for d in deltas if not DELTA.match(d)]
+    bad += [f"Sentinel risk accepted: {a}" for a in accepted if not WAIVE_ITEMS.match(a)]
     return {
         "scope": _split_list(_mandate_field(mandate, "Files/area")),
         "allow": _split_list(_mandate_field(mandate, "Protected changes allowed")),
@@ -147,6 +154,9 @@ def parse_task(text: str) -> dict:
         "ui_declared": (ui or "").strip().strip("`").lower() != "no",
         "ui_waived": bool(waivers) and not items and all(_waives_all(w) for w in waivers),
         "bad_waivers": bad,
+        # A brief without the line predates the security gate. With the line, only an exact "no" turns it off.
+        "sentinel_declared": sentinel is not None and sentinel.strip().strip("`").lower() != "no",
+        "sentinel_accepted": bool(accepted) and all(WAIVE_ITEMS.match(a) for a in accepted),
         "deltas": [m.group(1).lower() for d in deltas if (m := DELTA.match(d))],
         "gate": [v.strip("`").lower() for v in _mandate_fields(mandate, "Gate")],
         "gate_line": bool(_mandate_fields(mandate, "Gate")) or bool(GATE_LIKE.search(raw)),
@@ -294,7 +304,8 @@ def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[
     for line in task["bad_waivers"]:
         findings.append(("waiver-format", TASK_FILE, 0, f"{line[:80]!r}{_why(line)}: use 'UI gate waived: all - <who> <YYYY-MM-DD> <reason>', "
                          "'UI items waived: <who> <YYYY-MM-DD> <items>' (gate stays on) or "
-                         "'Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>'"))
+                         "'Delta accepted: <who> <YYYY-MM-DD> <HEAD sha> <reason>' or "
+                         "'Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>'"))
     if task["gate_line"] and task["gate"] != ["v2"]:
         findings.append(("bad-gate", TASK_FILE, 0, "the Gate line must be exactly '- Gate: v2', once"))
     if not task["gate_line"] and not is_legacy(task):
@@ -330,6 +341,8 @@ def run(repo: str, baseline: str, head: str, pre_review: bool = False) -> "list[
                          "not name that SHA; a baseline inside the ticket hides earlier commits"))
     if (ui_changed or task["ui_declared"]) and not task["ui_waived"]:
         findings += check_verdict(repo, head_sha, "ui-qa", UI_QA_FILE, "pass", task["deltas"], tests_ok=True)
+    if task["sentinel_declared"] and not task["sentinel_accepted"]:
+        findings += check_verdict(repo, head_sha, "sentinel", SENTINEL_FILE, "approve", task["deltas"], tests_ok=False)
     one_file = len({p for _, old, new in changed for p in (old, new)}) == 1
     trivial = task["difficulty"] == "trivial" and one_file and not sensitive_hit
     if not is_legacy(task) and changed and not trivial:

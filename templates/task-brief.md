@@ -17,6 +17,7 @@ Source: huly <ID> read <time> | chat <time>. Problem and users in one line, then
 - Out of scope: anything not needed by an AC above, plus: <named items>
 - Protected changes allowed: none   (exact repo-relative paths, comma-separated; needed for migrations, Docker/compose, CI, ADR)
 - UI: no | yes — Figma: <file> nodes <id>, <id> | yes — no Figma: <reference screenshot path>   (only an exact `no` turns the UI gate off)
+- Sentinel: no | yes — <surface: auth, authorization, secrets, PII, migration, untrusted input, command execution, crypto, dependency trust, deployment>   (only an exact `no` turns the security gate off)
 - Review route:
 - Cards: auto
 - Reuse gate: on

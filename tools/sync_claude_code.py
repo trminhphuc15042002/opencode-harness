@@ -19,7 +19,8 @@ name, MCP tools included, is unreachable; OpenCode sees it as a rule for a tool 
 A role that keeps Read, Grep or Glob also gets a `path-no-network` hook on them.
 The adapter note
 also lists the skills that skills/external-skills.json marks not installed for Claude Code.
-CLAUDE.md only imports the shared rules; skills are linked one by one. MCP servers from
+CLAUDE.md only imports the shared rules; skills are linked one by one, and so are the external skills
+that the manifest marks installed for Claude Code (from its `claude_code_skills_dir`). MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
 Generated files carry a GENERATED marker, and nothing without it (or any foreign link) is
 touched.
@@ -289,14 +290,56 @@ def _remove_link(link: Path) -> None:
         link.unlink()
 
 
+def external_skill_links(source: Path) -> tuple[dict[str, Path], list[Path], list[str]]:
+    """Skills that <source>/external-skills.json marks installed for Claude Code and gives a folder for.
+
+    Returns ({skill name: its folder}, the folders they come from, problems). An entry opts in with
+    `runtimes.claude-code: installed` plus `claude_code_skills_dir`, the folder holding one directory per
+    skill (`~` is expanded), so both runtimes read the same pinned copy."""
+    path = source / "external-skills.json"
+    if not path.is_file():
+        return {}, [], []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SyncError(f"{path.name} is not valid JSON: {e}") from None
+    links: dict[str, Path] = {}
+    roots: list[Path] = []
+    problems: list[str] = []
+    for key, entry in data.items():
+        if (entry.get("runtimes") or {}).get("claude-code") != "installed":
+            continue
+        raw = entry.get("claude_code_skills_dir")
+        if not isinstance(raw, str) or not raw.strip():
+            problems.append(f"{path.name}: {key} is installed for claude-code but has no claude_code_skills_dir")
+            continue
+        root = Path(os.path.expanduser(raw))
+        roots.append(root)
+        for name in entry.get("skills", []):
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+                problems.append(f"{path.name}: {key} lists an invalid skill name {name!r}")
+            elif not (root / name / "SKILL.md").is_file():
+                problems.append(f"missing source: {root / name} (install the {key} package first)")
+            else:
+                links.setdefault(name, root / name)
+    return links, roots, problems
+
+
 def sync_skills(claude_dir: Path, source: Path, check: bool) -> list[str]:
     """One link per skill under ~/.claude/skills; never touches anything else there."""
     skills_dir = claude_dir / "skills"
-    problems: list[str] = []
     wanted = {
         p.name: p for p in sorted(source.iterdir())
         if p.is_dir() and (p / "SKILL.md").is_file() and p.name.lower() not in RESERVED_SKILLS
     } if source.is_dir() else {}
+    external, roots, problems = external_skill_links(source)
+    for name, target in external.items():
+        if name.lower() in RESERVED_SKILLS:
+            continue
+        if name in wanted:
+            problems.append(f"external skill {name} collides with a skill folder; skipped")
+            continue
+        wanted[name] = target
     for name, target in wanted.items():
         link = skills_dir / name
         if link.exists() or link.is_symlink():
@@ -312,12 +355,12 @@ def sync_skills(claude_dir: Path, source: Path, check: bool) -> list[str]:
         _make_link(link, target)
         print(f"linked {link}")
     if skills_dir.is_dir():
-        src_real = Path(os.path.realpath(source))
+        ours = [Path(os.path.realpath(p)) for p in (source, *roots)]
         for link in sorted(skills_dir.iterdir()):
             tgt = _link_target(link)
             if tgt is None or link.name in wanted:
                 continue
-            if src_real in tgt.parents or tgt == src_real:  # ours, but the skill is gone
+            if any(root in tgt.parents or tgt == root for root in ours):  # ours, but the skill is gone
                 if check:
                     problems.append(f"stale: {link}")
                 else:
