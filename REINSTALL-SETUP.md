@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
 3. Login Claude CLI (`claude`, rồi `/login`). Agent Claude chạy qua provider `claude-code`.
 4. Login Claude CLI (`claude`) cho provider `claude-code`, hoặc copy lại `auth.json`.
 5. Skill: mọi skill trừ 6 skill ở `~/.opencode/skills` (xem bước 1 và 3.1) nằm trong repo `skills/` (vendored kèm file ghi nguồn, bản ghim và giấy phép `skills/*.upstream.json`, `skills/impeccable/UPSTREAM.json`), không cần cài lại từng cái. Không còn `npx skills add cathrynlavery/diagram-design` hay clone ponytail.
-   - OpenCode: junction `~/.config/opencode/skills` (do `install-opencode.ps1` tạo). Skill `superpowers` (danh sách ở `skills/external-skills.json`) đến từ `npm install` trong `~/.config/opencode`, chỉ có trên OpenCode.
+   - OpenCode: junction `~/.config/opencode/skills` (do `install-opencode.ps1` tạo). Skill `superpowers` (danh sách ở `skills/external-skills.json`) đến từ `npm install` trong `~/.config/opencode`; Claude Code dùng chung bản đó qua link do `python tools/sync_claude_code.py --only skills` tạo (chạy sau `npm install`).
    - Bộ volt: thiếu hoặc muốn tải lại thì chạy `skills/volt/download-all.ps1` (xem `OPENCODE-SETUP.md` mục 6).
    - Claude Code: `python E:/config_harmess/tools/sync_claude_code.py` tạo link từng skill vào `~/.claude/skills` (kiểm tra bằng `--check`). Pack volt không được link.
    `ppt-master` đã gỡ (2026-10-23): slide dùng skill `slides` ở `~/.opencode/skills` (không có trong repo, phải chép lại từ backup; HTML), file .pptx dùng skill `pptx` (nằm ở `~/.claude/skills/synced/`, quay lại khi đăng nhập Claude, không nằm trong repo).
@@ -201,7 +201,7 @@ E:\config_harmess\
 ├── agents\            # 17 agent contracts: 12 doc-contract (canonical rich) + 5 loadable (worker*, ui-qa)
 ├── workflows\         # 11 workflow (routing, task-lifecycle, ticket-to-worktree, learning, ui-ux-evidence, context-continuity, cross-pr-review, pr-review-learning, recall, remember, continuous-learning-usage)
 ├── rules\             # core.md, security.md, working-principles.md
-├── skills\            # skill vendored và skill harness (mỗi thư mục có SKILL.md), volt\ (bộ bên thứ ba), *.upstream.json (nguồn, bản ghim, giấy phép), external-skills.json (superpowers: chỉ OpenCode)
+├── skills\            # skill vendored và skill harness (mỗi thư mục có SKILL.md), volt\ (bộ bên thứ ba), *.upstream.json (nguồn, bản ghim, giấy phép), external-skills.json (superpowers: OpenCode cài, Claude Code link tới cùng bản)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, lesson-candidate, session-handoff, ui-evidence-matrix, review-feedback-intake, AGENTS
 ├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md

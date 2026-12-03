@@ -1,4 +1,5 @@
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -209,14 +210,25 @@ class TranslateTest(unittest.TestCase):
         self.assertGreater(denied, 3)
         self.assertGreaterEqual(hooked, 3)
 
-    def test_adapter_lists_skills_that_are_not_installed_for_claude_code(self):
+    def test_adapter_has_no_not_installed_line_now_that_external_skills_are_linked(self):
         for name, text in sync.build(REPO / "agents").items():
             with self.subTest(agent=name):
                 _, body = parse_out(text)
-                self.assertIn("Not installed here (OpenCode only, `skills/external-skills.json`)", body)
-                self.assertIn("`systematic-debugging`", body)
-                self.assertIn("skill not loaded (OpenCode only)", body)
-                self.assertEqual(body.count("Not installed here"), 1)
+                self.assertNotIn("Not installed here", body)
+
+    def test_adapter_lists_skills_that_are_not_installed_for_claude_code(self):
+        fm, body = sync.split_frontmatter(READ_ONLY)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "skills").mkdir()
+            (repo / "skills" / "external-skills.json").write_text(json.dumps(
+                {"p": {"provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": "not installed"}, "skills": ["systematic-debugging"]}}),
+                encoding="utf-8")
+            text = sync.translate("x", fm, body, repo)
+            self.assertIn("Not installed here (OpenCode only, `skills/external-skills.json`)", text)
+            self.assertIn("`systematic-debugging`", text)
+            self.assertIn("skill not loaded (OpenCode only)", text)
+            self.assertEqual(text.count("Not installed here"), 1)
 
     def test_adapter_line_is_omitted_when_every_skill_is_installed_or_there_is_no_manifest(self):
         fm, body = sync.split_frontmatter(READ_ONLY)
@@ -314,6 +326,58 @@ class ClaudeDirTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta"])
             self.assertTrue((claude / "skills" / "alpha" / "SKILL.md").is_file())
             self.assertEqual(self.run_cli(claude, skills, oc, "--check").returncode, 0)
+
+    def external(self, root: Path, skills: Path, names, status="installed", listed=None) -> Path:
+        ext = root / "pkg" / "skills"
+        for name in names:
+            (ext / name).mkdir(parents=True)
+            (ext / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
+        (skills / "external-skills.json").write_text(json.dumps({"pkg": {
+            "provider": "pkg", "runtimes": {"opencode": "installed", "claude-code": status},
+            "claude_code_skills_dir": str(ext), "skills": list(names if listed is None else listed)}}), encoding="utf-8")
+        return ext
+
+    def test_links_external_skills_marked_installed_and_drops_them_when_unlisted(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            self.external(Path(d), skills, ["gamma", "delta"])
+            r = self.run_cli(claude, skills, oc)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta", "delta", "gamma"])
+            self.assertTrue((claude / "skills" / "gamma" / "SKILL.md").is_file())
+            self.assertEqual(self.run_cli(claude, skills, oc, "--check").returncode, 0)
+            self.external(Path(d) / "second", skills, [], listed=[])
+            (skills / "external-skills.json").write_text(json.dumps({"pkg": {
+                "provider": "pkg", "runtimes": {"claude-code": "installed"},
+                "claude_code_skills_dir": str(Path(d) / "pkg" / "skills"), "skills": ["gamma"]}}), encoding="utf-8")
+            self.assertEqual(self.run_cli(claude, skills, oc, "--check").returncode, 1)
+            self.assertEqual(self.run_cli(claude, skills, oc).returncode, 0)
+            self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta", "gamma"])
+            self.assertTrue((Path(d) / "pkg" / "skills" / "delta" / "SKILL.md").is_file())
+
+    def test_external_skills_not_installed_for_claude_code_are_not_linked(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            self.external(Path(d), skills, ["gamma"], status="not installed")
+            self.assertEqual(self.run_cli(claude, skills, oc).returncode, 0)
+            self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta"])
+
+    def test_external_skill_problems_are_reported_and_nothing_is_linked_for_them(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude, skills, oc = self.make(Path(d))
+            self.external(Path(d), skills, ["gamma", "alpha"], listed=["gamma", "absent", "../escape", "alpha"])
+            r = self.run_cli(claude, skills, oc)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("missing source", r.stderr)
+            self.assertIn("invalid skill name", r.stderr)
+            self.assertIn("collides", r.stderr)
+            self.assertEqual(sorted(p.name for p in (claude / "skills").iterdir()), ["alpha", "beta", "gamma"])
+            self.assertEqual(sync._link_target(claude / "skills" / "alpha"), Path(os.path.realpath(skills / "alpha")))
+            (skills / "external-skills.json").write_text(json.dumps({"pkg": {
+                "provider": "pkg", "runtimes": {"claude-code": "installed"}, "skills": ["gamma"]}}), encoding="utf-8")
+            r = self.run_cli(claude, skills, oc, "--check")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("no claude_code_skills_dir", r.stderr)
 
     def test_never_touches_foreign_files(self):
         with tempfile.TemporaryDirectory() as d:

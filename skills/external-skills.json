@@ -3,8 +3,9 @@
     "provider": "opencode/package.json dependency superpowers",
     "runtimes": {
       "opencode": "installed",
-      "claude-code": "not installed"
+      "claude-code": "installed"
     },
+    "claude_code_skills_dir": "~/.config/opencode/node_modules/superpowers/skills",
     "skills": [
       "brainstorming",
       "writing-plans",
