@@ -342,6 +342,11 @@ class BuildTests(unittest.TestCase):
         self.assertIn("### Card: a form that posts data", text)
         self.assertIn(f"- Verdict file: {self.top}/.forge/arbiter.md", text)
         self.assertIn(f"- Verdict file: {self.top}/.forge/ui-qa.md", self.build(role="ui-qa"))
+        security = self.build(role="sentinel")
+        self.assertIn(f"- Verdict file: {self.top}/.forge/sentinel.md", security)
+        self.assertIn("- Baseline: ", security)
+        self.assertNotIn(card, security)
+        self.assertNotIn("/.forge/arbiter.md", security)
 
     def test_the_reuse_section_and_card_reach_the_worker_and_the_section_reaches_the_arbiter(self):
         self.put("task.md", with_reuse())
