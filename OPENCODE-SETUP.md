@@ -230,7 +230,7 @@ Prevention: regression test/CI > rule/config > reusable skill > accepted lesson.
 Danh sách dưới đây phải khớp thư mục có `SKILL.md` ngay dưới `skills/` (test `tests/test_setup_docs.py` kiểm; thêm hay bỏ skill thì sửa cả đây).
 
 <!-- skills:list:start -->
-`apple-design`, `boring-guardrail`, `context-handoff`, `contract-first-workflow`, `cross-pr-review`, `diagram-design`, `differential-review`, `emil-design-eng`, `forge-fullstack`, `grammar-checker-vi`, `huly`, `humanizer`, `humanizer-vi`, `impeccable`, `insecure-defaults`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `playwright-project-setup`, `ponytail`, `ponytail-debt`, `ponytail-review`, `pr-review-learning`, `semgrep`, `sentinel-risk`, `system-design-review`, `ticket-worktree`, `ui-qa-browser-use`, `ui-ux-pro-max`, `worker-dispatch`, `writing-skills`.
+`apple-design`, `boring-guardrail`, `context-handoff`, `contract-first-workflow`, `cross-pr-review`, `diagram-design`, `differential-review`, `emil-design-eng`, `forge-fullstack`, `grammar-checker-vi`, `huly`, `humanizer`, `humanizer-vi`, `impeccable`, `insecure-defaults`, `memory-governance`, `miro-code-explain-on-board`, `miro-code-review`, `miro-code-spec`, `pick-ui-library`, `playwright-project-setup`, `ponytail`, `ponytail-debt`, `ponytail-review`, `pr-review-learning`, `semgrep`, `sentinel-risk`, `session-retro`, `system-design-review`, `ticket-worktree`, `ui-qa-browser-use`, `ui-ux-pro-max`, `worker-dispatch`, `writing-skills`.
 <!-- skills:list:end -->
 
 Ngoài danh sách trên còn `skills/volt/` (bộ skill bên thứ ba, xem dưới) và các file ghi nguồn `skills/*.upstream.json`.

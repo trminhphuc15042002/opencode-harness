@@ -13,6 +13,10 @@ Push does not create a lesson. After review feedback is received and fixes are v
 3. Promote with `tools/promote-review-lesson.py` (named approver + fix verification).
 4. Global destination — and global-scoped candidates — require `--human-approved` and must never store raw review text.
 
+## Session friction
+
+When the same mistake repeats inside or across sessions and the cause is guidance, use skill `session-retro`: it proposes a one-line fix to the skill or rule, with a quote as evidence, and writes nothing without human approval.
+
 ## Future session retrieval
 
 At ticket intake, load only relevant accepted lessons:
