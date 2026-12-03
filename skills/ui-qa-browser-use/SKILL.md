@@ -9,7 +9,7 @@ metadata:
   related_skills: [context-handoff]
 ---
 
-# UI/UX Evidence QA with the OpenChamber Web Browser
+# UI/UX Evidence QA with the Forge QA Browser
 
 ## Non-negotiable input contract
 Before implementation or browser QA, record:
