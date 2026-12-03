@@ -172,12 +172,11 @@ UI chỉ bắt đầu khi `templates/ui-evidence-matrix.md` đã ghi rõ referen
 ```mermaid
 flowchart LR
     R[Review thô<br/>không tin cậy] --> V[Đối chiếu code/test] --> F[Sửa + verify]
-    F --> C[Learning Card<br/>đã làm sạch] --> H{Anh duyệt}
-    H --> A[Accepted lesson<br/>/ test / rule / skill]
-    A -.tùy chọn.-> N[OpenChamber Note]
+    F --> P[Test / rule / skill] --> L[Bài học đã làm sạch<br/>lưu vào Hindsight]
+    L -.tùy chọn, anh duyệt.-> N[OpenChamber Note]
 ```
 
-Lesson chỉ được tạo sau khi có review thật (không tạo khi push). Tool: `tools/capture-review-feedback.py`, `tools/promote-review-lesson.py` (cần người duyệt có tên; scope global cần `--human-approved`), `tools/retrieve-review-lessons.py`. Ranh giới nội dung note: [`knowledge/README.md`](knowledge/README.md).
+Lesson chỉ được tạo sau khi có review thật (không tạo khi push) và được lưu bằng `retain` vào Hindsight; ticket sau đọc lại bằng `tools/recall.py`. Chi tiết: [`workflows/learning.md`](workflows/learning.md). Ranh giới nội dung note: [`knowledge/README.md`](knowledge/README.md).
 
 ---
 

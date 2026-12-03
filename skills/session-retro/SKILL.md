@@ -6,7 +6,7 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [forge, workflow, memory, skills, retro]
-  related_skills: [memory-governance, pr-review-learning, writing-skills]
+  related_skills: [memory-governance, writing-skills]
 ---
 
 # Session Retro
@@ -165,7 +165,6 @@ Weekly: sweep with `since <date>`, cap at **three** changes. Judge success by fe
 ## Related
 
 - `skills/memory-governance` — when the lesson is not a skill edit
-- `skills/pr-review-learning` — when the evidence arrived as review feedback
 - `skills/writing-skills` — when creating or restructuring a skill rather than patching a line
 - `workflows/learning.md`, `workflows/context-continuity.md`
-- `memory/README.md` — candidate and accepted layout
+- `memory/README.md` — where candidates are kept

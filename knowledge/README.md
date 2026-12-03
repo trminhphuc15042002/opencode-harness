@@ -15,33 +15,19 @@ raw PR/MR review pasted into a session
 → reproduce or validate
 → fix and run deterministic verification
 → independent verdict where required
-→ sanitized Learning Card candidate
-→ human approval
-→ accepted lesson/test/rule/skill
-→ optional concise OpenChamber Note when cross-project
+→ test/rule/skill plus one sanitized prevention lesson retained in Hindsight
+→ optional concise OpenChamber Note when cross-project, after human approval
 ```
 
-The human approval is for the **sanitized**, evidence-backed Learning Card—not raw review. A durable note is **not raw review** and must not include source comments, raw transcript, credentials, PII, copied sensitive logs or unverified claims.
-
-Learning Card required fields:
-
-```text
-Context
-Problem
-Root cause
-Solution
-Verification
-Lesson
-Prevention
-```
+The human approval is for publishing a **sanitized**, evidence-backed note—not raw review. A durable note is **not raw review** and must not include source comments, raw transcript, credentials, PII, copied sensitive logs or unverified claims.
 
 Use this flow:
 
 ```text
 Ticket/worktree evidence
-→ harness lesson candidate (`memory/candidates/`)
-→ review + human approval
-→ accepted lesson (`memory/accepted/`) or test/rule/skill
+→ verified correction
+→ test/rule/skill plus a Hindsight lesson (`workflows/learning.md`)
+→ human approval
 → concise OpenChamber Note, written by hand, when the knowledge is useful cross-project
 ```
 
