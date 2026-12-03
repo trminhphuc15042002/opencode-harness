@@ -11,7 +11,7 @@ metadata:
 
 # PR / MR Review Learning
 
-Turn **pasted PR/MR review corrections** into evidence-gated lesson candidates. Never auto-promote to global memory or Obsidian.
+Turn **pasted PR/MR review corrections** into evidence-gated lesson candidates. Never auto-promote to global memory.
 
 ## When to use
 
@@ -86,28 +86,25 @@ python tools/promote-review-lesson.py \
   --fix-verification "tests/CI evidence" \
   --destination accepted
 
-# Global or Obsidian — requires explicit human approval flag
+# Global — requires explicit human approval flag
 python tools/promote-review-lesson.py \
   --candidate memory/candidates/review-feedback/<file>.md \
   --approver "human-name" \
   --fix-verification "tests/CI evidence" \
-  --destination obsidian \
-  --human-approved \
-  --obsidian-lessons-dir "C:/Users/trmin/ObsidianMind/Forge/Lessons"
+  --destination global \
+  --human-approved
 ```
 
 Gates:
 
 - Named approver required.
 - Non-empty fix verification required.
-- `--human-approved` required for destination `global`/`obsidian` **and** for candidates with `scope: global` or `proposed_target: global_rule` (even if destination is `accepted`).
+- `--human-approved` required for destination `global` **and** for candidates with `scope: global` or `proposed_target: global_rule` (even if destination is `accepted`).
 - Candidate must resolve under `memory/candidates/` (symlink escape rejected).
-- Obsidian writes are always constrained to the configured vault root (default `C:\Users\trmin\ObsidianMind`).
-- All gates/paths validated before durable writes; failed Obsidian promotion leaves no accepted artifact.
+- All gates/paths validated before durable writes; a failed promotion leaves no accepted artifact.
 - Refuses overwrite of an existing accepted lesson path.
-- Obsidian note is **concise** and **excludes raw review / source_comments**.
 
-Default Obsidian path is documentation only until a human runs promotion after merge; automation in this repo must not touch the live vault during ticket work (use tempfile vault roots in tests).
+The `obsidian` destination was removed on 2026-10-17. A cross-project note for human readers goes to OpenChamber Notes, written by hand after the lesson is accepted, without raw review text or source comments.
 
 ## Retrieve (future session intake)
 
@@ -131,7 +128,6 @@ push → PR/MR opened → review pasted into the Forge session
 → capture candidate (deduped learning card)
 → named approver + fix verification (+ human-approved if global)
 → accepted lesson / test / rule / skill
-→ optional Obsidian evergreen note (--human-approved)
 → future ticket intake: retrieve-review-lessons.py
 ```
 
@@ -139,7 +135,7 @@ push → PR/MR opened → review pasted into the Forge session
 
 - Secret-like content detected.
 - Missing verification or approver.
-- Global scope/target or global/Obsidian without `--human-approved`.
+- Global scope/target or destination `global` without `--human-approved`.
 - Ambiguous destination or path outside allowed roots.
 - Non-ISO `date` / path traversal attempt.
 - Classification is nit/question/one-off.

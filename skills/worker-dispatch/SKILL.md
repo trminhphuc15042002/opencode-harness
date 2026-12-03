@@ -69,7 +69,7 @@ Read the file (absolute path, `read` tool) before drafting the brief when its tr
 
 - A worker that reports "done" without committing loses everything: the worktree is pruned when it finishes and the branch holds no commits. Every brief says "commit with explicit paths, then report `git log --oneline -1` and `git status --short`", and Forge verifies `git log <baseline>..<worker-branch>` is non-empty before accepting the report; a first miss gets one same-tier re-dispatch with the commit step in capitals.
 - When the target files include an UNTRACKED file in the base checkout (a new skill folder, say), the worker's worktree does not contain it: tell the worker to copy it in first and commit it. Before `git merge --ff-only`, move the untracked original aside (`mv` to `$TMPDIR`, never delete) or the merge refuses to overwrite it.
-- Forge cannot edit files (edit/write denied): small edits go to `worker-low`; the freeze of `.forge/task.md` is one write via the shell tool plus a `read` read-back.
+- Forge cannot edit files outside `.forge/` (edit/write denied there): small edits go to `worker-low`; the freeze of `.forge/task.md` is one write with the `write` tool, never a shell here-string/heredoc, plus a `read` read-back (`agents/forge.md` Mandate item 2).
 
 Workers write only inside the git repo: for deliverables that are not committed (MR description draft), brief them to leave an untracked file in their own worktree and report the path. Interrupted-worker recovery: check the old worktree first (`git -C .worktrees/subagent-<id> log -1/status`); if it never moved off the baseline there is nothing to salvage, so re-dispatch once at the same tier.
 
