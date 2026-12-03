@@ -261,6 +261,19 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         self.assertIn("do not read `.forge/`", plan_review)
         self.assertIn("keeps its title, Branch and Base lines", read("workflows/ticket-to-worktree.md"))
 
+    def test_worker_tiers_share_one_skills_block(self):
+        def skills(name):
+            body = read(f"agents/{name}.md")
+            block = body.split("## Skills (load on demand", 1)[1].split("## Return format", 1)[0]
+            return [ln for ln in block.splitlines() if ln.strip() and not ln.startswith("- Default: `ponytail")]
+
+        low, medium, high = skills("worker-low"), skills("worker-medium"), skills("worker-high")
+        self.assertGreater(len(low), 5)
+        self.assertEqual(low, medium)
+        self.assertEqual(low, high)
+        for name in ("worker-low", "worker-medium", "worker-high"):
+            self.assertEqual(read(f"agents/{name}.md").count("- Default: `ponytail"), 1)
+
     def test_security_verdict_is_a_gated_file_no_maker_can_write(self):
         sentinel = read("agents/sentinel.md")
         for needle in [".forge/sentinel.md", "Verdict: approve|request changes|blocked|accepted risk", "SHA: <full sha you reviewed>",
