@@ -15,5 +15,5 @@
     "agents/adversarial-modeler.md: the security reviewer does the adversarial step itself",
     "assets/, agents/openai.yaml"
   ],
-  "scan": "four reference files read by hand on 2026-12-03 (markdown only, no scripts); no automated skill scan was run"
+  "scan": "four reference files read by hand on 2026-12-03 (markdown only, no scripts); skillspector 2.5.0 static-only scan on 2026-12-04: SAFE, score 0, no findings"
 }

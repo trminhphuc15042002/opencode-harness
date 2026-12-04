@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/trailofbits/skills",
+  "path": "plugins/insecure-defaults/skills/insecure-defaults",
+  "commit": "debfb29c8e992894f86f8263a6ffbc28c5bc45ad",
+  "license": "CC-BY-SA-4.0",
+  "date": "2026-12-04",
+  "files": {
+    "SKILL.md": "pinned commit, unchanged",
+    "references/examples.md": "pinned commit, unchanged"
+  },
+  "pinReason": "the last commit where this is a skill; upstream commit 82e8e0ad (2026-08-05) turned it into a JavaScript workflow that an unattended read-only reviewer cannot run, so do not move the pin forward without a new review",
+  "scan": "skillspector 2.5.0 static-only scan on 2026-12-04: SAFE, score 6; one low-confidence hit in references/examples.md line 119 is a code sample of the secure pattern, not executable"
+}
