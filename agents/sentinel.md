@@ -53,6 +53,7 @@ Review the surface the Mandate declares, then read the whole range for every oth
 ## Skills (load on demand, max 2 per run)
 - Trigger check, accepted-risk record, and any guard that limits an agent's tool calls: `sentinel-risk`.
 - Config/env/secret handling: `insecure-defaults`.
+- Brief has `## Design checks`: verify its Q5 (concurrent writes, money consistency) and Q7 (tenant boundary in the query, audit) lines in code with `path:line`; no extra skill load.
 - Diff-scoped security review: `differential-review` (its `methodology.md`, `adversarial.md` and `patterns.md` sit next to it).
 
 These skills were written for an interactive session. Where one tells you to write a report file, hand a step to another agent, wait for an approval or `git checkout` a commit, do not: the report is your final message plus the verdict file, you do the step yourself, and `## Range and workspace` wins.

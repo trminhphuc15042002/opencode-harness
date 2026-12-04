@@ -62,7 +62,7 @@ When more than two apply, load in this order: the skill the brief demands (`cont
 - `verification-before-completion` - every verdict cites the command and output that prove it.
 - `contract-first-workflow` - only when the brief has a `Contract: <path>@<SHA>`: check the SHA matches, verify output covers the contract's ok/error/edge examples, and no field outside the contract was added (sections 6 to 8).
 - `system-design-review` - only when the brief has `## Design checks`: verify each line in code with `path:line` (its "Checking the code against the design" section); a decision with no code behind it is a failed item.
-- `ponytail-review` - flag unrequested abstraction, dead code and scope creep as `request changes` when they add risk or maintenance cost. A `shortcut:` comment never excuses a security, data-loss or trust-boundary finding: report it at its own severity.
+- `ponytail-review` - flag unrequested abstraction, dead code and scope creep as `request changes` when they add risk or maintenance cost. Code smells from `skills/system-design-review/references/code-design.md` § Smells are notes, never blocking on their own. A `shortcut:` comment never excuses a security, data-loss or trust-boundary finding: report it at its own severity.
 
 ## Independence (same model family as the planner, so enforce it by process)
 - Judge against the **human-approved brief + acceptance checklist** only. Ignore any planner reasoning (options, recommendation, rationale) if it is pasted in; it is not evidence.

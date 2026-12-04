@@ -8,6 +8,12 @@ file; shared files (lockfile, package.json, migrations, route/i18n/barrel index)
 `depends_on` only when a slice needs another slice's output (an API, a type, a contract file);
 `tier` is chosen per slice (low = mechanical, medium = multi-file, high = coupled/risky).
 
+Wide refactors (one mechanical change that fans out over many call sites: rename a column, a shared type or an API field)
+cannot land as one green vertical slice. Split them expand, migrate, contract: S1 adds the new form beside the old one
+(it owns the defining file); migrate slices move the call sites in batches by package or folder, each `depends_on` S1 and
+green on its own because the old form still exists; deleting the old form touches S1's file again, so it is a follow-up
+ticket after merge, never a slice of this split.
+
 API-first tickets (Mandate `- API-first: on`) add a sixth column `api`: `produces AC1, AC3` for the slice that starts the API and
 captures `.forge/api-evidence.md` for those ACs, `needs AC1, AC3` (or just `needs`) for a slice that is built from that evidence, `-`
 for the rest (`produces` with no ACs matches every AC). A `needs` slice is the front end of `Needs API evidence: yes`: it must `depends_on` the `produces` slice (so it comes in a

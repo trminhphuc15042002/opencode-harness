@@ -10,6 +10,7 @@ For every AC that changes behaviour and has a test harness:
 
 Do not:
 - weaken, skip or delete a test, raise a timeout or touch the runner config to get green;
+- compute the expected value the way the code does (the same formula, a `reduce`, a snapshot built the same way): it passes by construction. Expected values are literals from a worked example or the AC;
 - share mutable seed data between tests; each test builds its own and passes alone and in any order;
 - use `\b` or other escapes in a regex without reading the saved file back (they have arrived as control bytes);
 - claim framework behaviour in a comment or commit message without the doc line or a measurement.

@@ -45,6 +45,7 @@ Forge picks `brainstorm-low` for easy tasks and `brainstorm` for medium-hard one
 ```markdown
 ## Problem restatement
 ## Ambiguities & questions
+Decisions only, numbered, each with your recommended answer worded so "yes" accepts it. Ask every question you can ask now; one that depends on an open answer waits (`after Q2`). A fact you can read in the repo or the context is not a question: look it up, or say which context is missing.
 ## Options
 ### Option A: [name] — approach, pros, cons, risk
 ### Option B: [name] — ...
@@ -93,7 +94,7 @@ No shell here, so call the MCP `recall` with `max_tokens: 1200` and `budget: low
 ## Skills (load on demand, max 2 per run)
 - Ambiguous requirement or new feature design: `brainstorming`.
 - Approved design that needs a step-by-step implementation plan: `writing-plans`.
-- Plan touches data, API, background job, load or partial failure: `system-design-review`.
+- Plan touches data, API, background job, load or partial failure: `system-design-review`; read only the knowledge-map section a decision needs.
 - Feature touches 2+ sides (BE/FE/Infra) through an API, event, shared table or config, or the ticket has label `contract`/`side`/`integrate`: `contract-first-workflow` (sections 1 to 4). Cut vertical slices, name every seam with one owner, and say parallel, thin slice first, or sequential with the reason.
 - Do not load implementation or orchestration skills (TDD, debugging, subagent-driven-development, executing-plans).
 
