@@ -70,4 +70,4 @@ Return a local report/draft with exactly one disposition: `pass`, `findings`, `b
 
 ## Skills (load on demand, max 2 per run)
 - `requesting-code-review` for review structure and severity calibration.
-- `ponytail-review` for scope creep / over-engineering findings (non-blocking unless they add risk). A `shortcut:` comment never excuses a security, data-loss or trust-boundary finding: report it at its own severity.
+- `ponytail-review` for scope creep / over-engineering findings (non-blocking unless they add risk). Code smells from `skills/system-design-review/references/code-design.md` § Smells are non-blocking notes. A `shortcut:` comment never excuses a security, data-loss or trust-boundary finding: report it at its own severity.
