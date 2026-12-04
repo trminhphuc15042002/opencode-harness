@@ -274,6 +274,21 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for name in ("worker-low", "worker-medium", "worker-high"):
             self.assertEqual(read(f"agents/{name}.md").count("- Default: `ponytail"), 1)
 
+    def test_the_reviewer_report_has_one_fixed_shape(self):
+        arbiter = read("agents/arbiter.md")
+        shape = arbiter.split("## Output format\n```markdown\n", 1)[1].split("```", 1)[0]
+        heads = re.findall(r"^## (.+)$", shape, re.M)
+        self.assertEqual(heads, ["Disposition", "Risk hypotheses", "Checklist", "Findings", "Behaviour changes", "drive_by", "Plan gaps",
+                                 "Tried to break", "Next action"])
+        self.assertEqual(re.findall(r"^## (.+)$", read("templates/reviewer-verdict.md"), re.M), heads)
+        for named in re.findall(r"`## ([^`]+)`", arbiter.replace(shape, "")):  # every section the prose asks for is in the shape
+            if named not in ("Intent", "Duplication", "Reuse", "Design checks", "Mock data", "Mandate", "Output format"):
+                self.assertIn(named, heads)
+        self.assertIn("never drop a section", arbiter)
+        skills = arbiter.split("## Skills (load on demand, max 2 per run)\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("When more than two apply, load in this order", skills)
+        self.assertIn("A skill you did not load still binds you through its line below", skills)
+
     def test_security_verdict_is_a_gated_file_no_maker_can_write(self):
         sentinel = read("agents/sentinel.md")
         for needle in [".forge/sentinel.md", "Verdict: approve|request changes|blocked|accepted risk", "SHA: <full sha you reviewed>",
@@ -284,7 +299,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
                        "never install it", "Removing a past security fix is `high`", "`unproven`"]:
             self.assertIn(needle, sentinel)
         surfaces = re.search(r"<surface: ([^>]+)>", read("templates/task-brief.md")).group(1)
-        for rel in ["agents/sentinel.md", "agents/forge.md", "agents/plan-review.md", "skills/sentinel-risk/SKILL.md"]:
+        for rel in ["agents/sentinel.md", "agents/arbiter.md", "agents/forge.md", "agents/plan-review.md", "skills/sentinel-risk/SKILL.md"]:
             with self.subTest(surface_list=rel):
                 self.assertIn(surfaces, read(rel))
         for ref in re.findall(r"`(references/[^`]+)`", read("skills/sentinel-risk/SKILL.md")):
@@ -294,8 +309,15 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for ref in ["methodology.md", "adversarial.md", "patterns.md", "reporting.md"]:
             self.assertIn(ref, read("skills/differential-review/SKILL.md"))
             self.assertTrue((ROOT / "skills/differential-review" / ref).is_file(), ref)
+        self.assertIn("references/examples.md", read("skills/insecure-defaults/SKILL.md"))
+        self.assertTrue((ROOT / "skills/insecure-defaults/references/examples.md").is_file())
+        arbiter = read("agents/arbiter.md")
+        for needle in ["failed item `undeclared-security-surface`", "Only the human turns the line to `yes`",
+                       "You do not review security in sentinel's place", "not a failed item; report it under `## Plan gaps`"]:
+            self.assertIn(needle, arbiter)
         forge = read("agents/forge.md")
         self.assertIn("--role sentinel", forge)
+        self.assertIn("`undeclared-security-surface` item goes to the human", forge)
         for needle in ["- Sentinel: yes", ".forge/sentinel.md", "Sentinel risk accepted: <who> <YYYY-MM-DD> <reason>"]:
             self.assertIn(needle, forge)
         self.assertIn("- Sentinel: no | yes", read("templates/task-brief.md"))
