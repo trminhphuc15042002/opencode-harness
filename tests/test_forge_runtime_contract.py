@@ -15,7 +15,7 @@ class ForgeRuntimeContractTests(unittest.TestCase):
         for marker in [
             "## Route notice",
             "Difficulty: <trivial|standard|moderate|hard|critical>",
-            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
+            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)|skipped (human supplied the plan)>",
             "Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
             "No fallback worker",
             "human approval",
@@ -136,9 +136,13 @@ class ForgeRuntimeContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, content)
         forge = read("agents/forge.md")
+        supplied = forge.split("- **Human-supplied plan:** ", 1)[1].split("\n", 1)[0]
+        for needle in ["a standard ticket whose request already names every change", "Only planning is skipped",
+                       "still goes through brainstorm and the plan review gate", "Any doubt → `brainstorm-low`"]:
+            self.assertIn(needle, supplied)
         for marker in [
             "Difficulty: <trivial|standard|moderate|hard|critical>",
-            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>",
+            "Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)|skipped (human supplied the plan)>",
             "Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>",
         ]:
             with self.subTest(marker=marker):

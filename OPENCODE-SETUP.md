@@ -120,7 +120,7 @@ Nguồn: `~/.config/opencode/opencode.json`.
 
 ```text
 Route - Difficulty: <trivial|standard|moderate|hard|critical>
-Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)>
+Planning: <brainstorm-low|brainstorm|skipped (trivial fast path)|skipped (human supplied the plan)>
 Worker: <worker-low (trivial/standard)|worker-medium (moderate)|worker-high (hard/critical)|not-dispatched>
 Review: <arbiter|sentinel|cross-review|ui-qa|not-required>
 ```
