@@ -1,0 +1,5 @@
+# Apple's HIG text is copyrighted by Apple (MIT does not cover it) and this repo is public.
+# Regenerate with: node skills/apple-hig-ios/scripts/pull-hig.mjs
+references/hig/*
+!references/hig/liquid-glass.md
+references/hig-lookup.md
