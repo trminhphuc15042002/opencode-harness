@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/dickwu/apple-design-skill",
+  "revision": "f3379aca87f2c25ce934a121aefc7c1d2e8b0cdb",
+  "date": "2026-12-04",
+  "license": "MIT (skill, curated guides, script). references/hig/*.md (except liquid-glass.md) is Apple's text, not MIT.",
+  "installedDirectory": "E:/config_harmess/skills/apple-hig-ios",
+  "renamedFrom": "apple-design (clashes with skills/apple-design, the emilkowalski web-motion skill)",
+  "skillspector": "2026-12-06, static only (--no-llm): score 48 MEDIUM, 25 findings, all false positives: unpinned npx in upstream README/AGENTS (not vendored), the word keychain/display instruction in Apple's HIG prose, a zero-width char in icons.md, MIT LICENSE wording. LLM pass not run (MCP scan_skill timed out).",
+  "localChanges": "SKILL.md frontmatter (name, iOS-only description) plus an iOS-only scope block; everything else unchanged",
+  "committedToGit": ["SKILL.md", "LICENSE", "UPSTREAM.json", ".gitignore", "scripts/pull-hig.mjs", "references/code-audit.md", "references/cross-platform.md", "references/heritage.md", "references/hig/liquid-glass.md"],
+  "regenerated": "references/hig/* and references/hig-lookup.md via: node skills/apple-hig-ios/scripts/pull-hig.mjs (Node 18+, ~170 requests to developer.apple.com, no dependencies)",
+  "excluded": [".agents", ".claude-plugin", ".codex-plugin", ".cursorrules", "AGENTS.md", "GEMINI.md", "README.md", ".github", "skills/"]
+}
