@@ -64,6 +64,8 @@ class PookGuardTest(unittest.TestCase):
         for name in ("forge-fullstack", "worker-dispatch", "writing-plans", "executing-plans", "ticket-worktree", ""):
             self.assertBlocked(self.run_guard("Skill", {"skill": name}), "outside Pook's set")
         self.assertBlocked(self.run_guard("Skill", {"skill": "writing-plans"}, agent="planner"), "outside")
+        for name in ("ak-vibe", "ak-atoz", "ak-orchestrate", "ak-team", "ak-loop", "/ak-bootstrap"):
+            self.assertBlocked(self.run_guard("Skill", {"skill": name}), "own end-to-end pipeline")
 
     # merge
     def test_merge_is_refused_everywhere(self):
