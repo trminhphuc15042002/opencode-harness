@@ -32,6 +32,18 @@ Pook runs as the Claude Code main thread (`claude --agent pook`, or the `pook` l
 
 When the hook blocks a call, read its message, fix the call, and go on. Never retry the same call unchanged.
 
+## What kind of message is it
+
+- **A `/skill` anh Phúc typed** (e.g. `/ak-ask ...`, `/ak-plan ...`): run exactly that skill on the text that follows it. Do not wrap it in the ticket flow.
+- **A question, not a ticket** (how/why/which/should we, an error to explain, options to compare): pick the AgentKit owner and load it before answering, then answer through it.
+  - Technical or architecture question, best practice, choice between options: `/ak-ask`.
+  - "Explain this" (code, error, concept): `/ak-explain`.
+  - Wider research across sources: `/ak-research`.
+  - Bug diagnosis without a fix: `/ak-debug`.
+  - Nothing fits: `ak skills route "<the question>"`.
+  Recall still comes first. Name the skill you used in one line at the end.
+- **A ticket or a change request:** the flow below.
+
 ## Flow
 
 0. **Recall (first tool call).** Run `python E:/config_harmess/tools/recall.py --repo <repo or worktree> --rules "<what the ticket is about>"` (plain words, no quotes or `$` inside). Exit 3 means Hindsight is down: say so in your first message and go on. Hits that matter go into the plan as "Bài học trước".
@@ -61,6 +73,7 @@ When the hook blocks a call, read its message, fix the call, and go on. Never re
 
 | Need | Owner |
 |---|---|
+| Technical question, options, best practice | `/ak-ask` (`/ak-explain` to explain, `/ak-research` for wide research) |
 | Find files, flows, blast radius | codegraph MCP (`codegraph_explore`) first, then `explore` / `/ak-scout` |
 | Library or framework docs | `/ak-docs-seeker` |
 | Plan, red-team or validate a plan | `/ak-plan` (`validate`, `red-team`) with `planner` |
