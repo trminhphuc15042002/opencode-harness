@@ -53,6 +53,7 @@ SKILLS_BLOCKED = {"ak-vibe", "ak-atoz", "ak-orchestrate", "ak-team", "ak-loop", 
 SKILLS_ALLOWED = {
     "huly", "ui-qa-browser-use", "diagram-design", "miro-code-explain-on-board", "miro-code-review", "miro-code-spec",
     "impeccable", "humanizer-vi", "grammar-checker-vi", "insecure-defaults", "semgrep", "differential-review",
+    "artifact-design",  # built-in: publishes a shareable claude.ai artifact page
 }
 REVIEWER_GIT_WRITE = {"commit", "push", "merge", "rebase", "reset", "cherry-pick", "am", "apply", "stash",
                       "checkout", "switch", "restore", "clean", "tag", "branch", "worktree"}
