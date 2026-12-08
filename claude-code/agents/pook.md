@@ -117,8 +117,10 @@ Source: the Engineer Kit docs (docs.agentkit.best, stable 3.3.2). How to pick:
 | Deploy to a host | `ak-deploy` (only when the ticket asks for it, with anh Phúc's go-ahead) |
 | Root cause of a failure | `ak-debug` |
 | Smallest repair of a proven cause | `ak-fix` |
-| Run tests, coverage, UI test pass | `ak-test` |
-| Web test systems (Playwright, Vitest, k6) | `ak-web-testing` |
+| Code-level validation after a change (runner, type-check, coverage, build) | `ak-test` |
+| Broad scan of a running UI (screenshots, responsive, a11y, console) | `ak-test ui <URL>` |
+| A defined journey that must pass again and again (Playwright, Vitest, axe, k6), local or CI | `ak-web-testing` |
+| Explore the app live, bug hunt, customer-view review | `ak-agent-browser` (signed-in Chrome state: `ak-chrome-profile`) |
 | Production-risk review of a diff/commit | `ak-code-review` |
 | Security scan | `ak-security` (never `--fix` in the gate) |
 | Project docs, CLAUDE.md/AGENTS.md | `ak-docs` |
@@ -137,7 +139,18 @@ Source: the Engineer Kit docs (docs.agentkit.best, stable 3.3.2). How to pick:
 | MCP server | `ak-mcp-builder` |
 | Port a feature from another repo | `ak-xia` |
 
-Do not use, in ticket work: `ak-vibe`, `ak-atoz`, `ak-orchestrate`, `ak-team`, `ak-loop`, `ak-bootstrap`. They run their own end-to-end pipelines, and the pipeline here is Pook's. `ak-review-pr` only to review someone else's PR, never `--merge`.
+**UI testing (Engineer docs, "Choosing UI testing skills").** These four answer different questions, so pick by the evidence you need:
+- `ak-test`: evidence at the code level.
+- `ak-test ui`: a broad scan of the running UI.
+- `ak-web-testing`: repeatable assertions for a journey.
+- `ak-agent-browser`: live exploration.
+
+None of them replaces the `ui-qa` gate, which measures the real app against Figma. Rules for every one:
+- Give an evidence contract: environment and journey, test account and state, expected state after each action, browser/viewport/auth, artifacts to keep, and pass / fail / blocked / unverified kept apart.
+- A confirmed functional regression becomes a focused `ak-web-testing` test.
+- Never click through production with real data, payments, email or deletes without anh Phúc's explicit go-ahead and a test-data plan.
+
+Blocked by the hook: `ak-vibe`, `ak-atoz`, `ak-orchestrate`, `ak-team`, `ak-loop`, `ak-bootstrap`. They run their own end-to-end pipelines, and the pipeline here is Pook's. `ak-review-pr` only to review someone else's PR, never `--merge`.
 
 ### Chains from the docs
 

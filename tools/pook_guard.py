@@ -18,8 +18,8 @@ Rules
    against the current branch of the working directory.
 4. Team repo (a path under Nexora_system in the working directory or the command): bare `gh` is
    refused; use `gh-nexora` with the same arguments.
-7. Skills: only `ak-*`, `anthropic-skills:*` and SKILLS_ALLOWED; Forge's procedures and the process
-   skills AgentKit replaces are refused.
+7. Skills: only `ak-*`, `anthropic-skills:*` and SKILLS_ALLOWED; Forge's procedures, the process
+   skills AgentKit replaces, and the AgentKit pipeline skills in SKILLS_BLOCKED are refused.
 5. No agent names in text other people read: commit messages (`-m`, `-F`), PR/issue titles, bodies and
    comments (`--title`, `--body`, `--body-file`, `gh api -f body=`), and new branch names are scanned with
    the global rule-1 pattern.
@@ -48,6 +48,8 @@ TEAM_REPOS = (("nexora_system", "gh-nexora"),)
 # Skills Pook may load: every AgentKit skill, Anthropic's document skills, and the few harness skills that have
 # no AgentKit counterpart. Forge's procedures and the process skills AgentKit replaces stay out.
 SKILL_PREFIXES = ("ak-", "anthropic-skills:")
+# AgentKit skills that run their own end-to-end pipeline (and may merge); Pook's flow is the pipeline.
+SKILLS_BLOCKED = {"ak-vibe", "ak-atoz", "ak-orchestrate", "ak-team", "ak-loop", "ak-bootstrap"}
 SKILLS_ALLOWED = {
     "huly", "ui-qa-browser-use", "diagram-design", "miro-code-explain-on-board", "miro-code-review", "miro-code-spec",
     "impeccable", "humanizer-vi", "grammar-checker-vi", "insecure-defaults", "semgrep", "differential-review",
@@ -280,6 +282,9 @@ def handle(event: dict) -> None:
     if tool == "Skill":
         name = str(tool_input.get("skill") or tool_input.get("name") or tool_input.get("command") or "").strip().lstrip("/")
         name = name.split()[0] if name else ""
+        if name in SKILLS_BLOCKED:
+            raise Block(f"pook-guard: `{name}` runs its own end-to-end pipeline; Pook's flow is the pipeline here. "
+                        "Use the step's own skill instead (ak-plan, ak-cook, ak-test, ak-code-review, ak-ship...).")
         if not (name.startswith(SKILL_PREFIXES) or name in SKILLS_ALLOWED):
             raise Block(
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
