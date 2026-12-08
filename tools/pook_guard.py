@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""PreToolUse hook for the Pook agent (Claude Code main thread, AgentKit skills and agents).
+
+Pook's frontmatter runs this hook. Claude Code also runs a main-thread agent's hooks for every
+subagent it spawns, so the git rules below cover the AgentKit agents Pook dispatches too.
+
+    python tools/pook_guard.py            # reads the PreToolUse JSON on stdin
+
+Exit 0 allows the call; exit 2 blocks it and stderr goes back to the model.
+
+Rules
+1. Recall first (main thread only, a call without `agent_id`): until a shell command that runs
+   `tools/recall.py` has been seen in this session, Agent, Task, Skill and the edit tools are refused.
+2. No merge, anywhere: `gh|gh-nexora|gh-ntl pr merge`, a `gh api` call on a merge endpoint or a
+   merge/auto-merge GraphQL mutation.
+3. No push to a protected branch (main, master, develop, dev, staging, production, release*), no
+   `--mirror`/`--all`, no `--force`/`-f` (`--force-with-lease` is fine). A bare `git push` is checked
+   against the current branch of the working directory.
+4. Team repos (a path under Nexora_system or NTL-repo in the working directory or the command): bare
+   `gh` is refused; use `gh-nexora` / `gh-ntl` with the same arguments.
+5. No agent names in text other people read: commit messages (`-m`, `-F`), PR/issue titles, bodies and
+   comments (`--title`, `--body`, `--body-file`, `gh api -f body=`), and new branch names are scanned with
+   the global rule-1 pattern.
+6. `code-reviewer` subagents only read: git and gh commands that change anything are refused.
+
+Any unreadable payload or internal error blocks the call (exit 2) with the reason.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b", re.IGNORECASE)
+PROTECTED = re.compile(r"^(?:main|master|develop|dev|staging|production|prod|release(?:[/-].*)?)$", re.IGNORECASE)
+SPLIT = re.compile(r"&&|\|\||;|\||\r?\n")
+GH = {"gh", "gh-nexora", "gh-ntl"}
+SHELL_TOOLS = {"Bash", "PowerShell"}
+GATED_TOOLS = {"Agent", "Task", "Skill", "Edit", "Write", "MultiEdit", "NotebookEdit"}
+TEAM_REPOS = (("nexora_system", "gh-nexora"), ("ntl-repo", "gh-ntl"))
+REVIEWER_GIT_WRITE = {"commit", "push", "merge", "rebase", "reset", "cherry-pick", "am", "apply", "stash",
+                      "checkout", "switch", "restore", "clean", "tag", "branch", "worktree"}
+GH_WRITE_VERBS = {"create", "edit", "comment", "review", "merge", "close", "reopen", "ready", "delete", "lock"}
+
+
+class Block(Exception):
+    pass
+
+
+def marker_dir() -> Path:
+    return Path(os.environ.get("POOK_GUARD_STATE") or Path(tempfile.gettempdir()) / "pook-recall")
+
+
+def marker(session_id: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "no-session")[:120]
+    return marker_dir() / safe
+
+
+def tokens_of(segment: str) -> list[str]:
+    try:
+        toks = shlex.split(segment, posix=True)
+    except ValueError:
+        toks = segment.split()
+    while toks and (re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", toks[0]) or toks[0] in ("&", "call", "command", "exec")):
+        toks.pop(0)
+    return toks
+
+
+def prog_name(token: str) -> str:
+    name = re.split(r"[\\/]", token)[-1].lower()
+    return re.sub(r"\.(exe|cmd|bat|ps1)$", "", name)
+
+
+def team_wrapper(text: str) -> str | None:
+    low = text.replace("\\", "/").lower()
+    for needle, wrapper in TEAM_REPOS:
+        if needle in low:
+            return wrapper
+    return None
+
+
+def option_values(args: list[str], names: set[str]) -> list[str]:
+    """Values of options such as -m X, --message=X, -mX (single-letter only)."""
+    out: list[str] = []
+    shorts = {n[1] for n in names if len(n) == 2 and n.startswith("-")}
+    for i, a in enumerate(args):
+        if a in names and i + 1 < len(args):
+            out.append(args[i + 1])
+            continue
+        if re.fullmatch(r"-[A-Za-z]{2,}", a) and a[-1] in shorts and not set(a[1:-1]) & shorts and i + 1 < len(args):  # combined flags: -am "msg"
+            out.append(args[i + 1])
+            continue
+        for n in names:
+            if n.startswith("--") and a.startswith(n + "="):
+                out.append(a[len(n) + 1:])
+            elif len(n) == 2 and not n.startswith("--") and a.startswith(n) and len(a) > 2 and not a.startswith("--"):
+                out.append(a[2:])
+    return out
+
+
+def read_file(path: str, cwd: str) -> str:
+    if path == "-":
+        return ""
+    p = Path(path)
+    if not p.is_absolute():
+        p = Path(cwd or ".") / p
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def scan(texts: list[str], what: str) -> None:
+    for t in texts:
+        m = AGENT_NAMES.search(t or "")
+        if m:
+            raise Block(
+                f"pook-guard: the {what} contains `{m.group(0)}`. Hard rule 1: text other people read never names an "
+                "agent or tool and never says an AI/agent did or approved the work. Rewrite it with only the result "
+                "and the evidence, then run the command again.")
+
+
+def current_branch(cwd: str, args: list[str]) -> str:
+    where = cwd or "."
+    if "-C" in args:
+        i = args.index("-C")
+        if i + 1 < len(args):
+            where = args[i + 1] if Path(args[i + 1]).is_absolute() else str(Path(where) / args[i + 1])
+    try:
+        r = subprocess.run(["git", "-C", where, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
+    rest = list(args)
+    while rest and rest[0] in ("-C", "-c"):
+        rest = rest[2:]
+    if not rest:
+        return
+    sub, sub_args = rest[0], rest[1:]
+    if reviewer and sub in REVIEWER_GIT_WRITE and not (sub == "branch" and all(a.startswith("-") and a in ("-a", "-r", "--list", "-v", "-vv", "--show-current") for a in sub_args)) \
+            and not (sub == "worktree" and sub_args[:1] == ["list"]) and not (sub == "stash" and sub_args[:1] == ["list"]):
+        raise Block(f"pook-guard: code-reviewer only reads; `git {sub}` changes the repository. Report the finding instead.")
+    if sub == "commit":
+        scan(option_values(sub_args, {"-m", "--message"}), "commit message")
+        for f in option_values(sub_args, {"-F", "--file"}):
+            scan([read_file(f, cwd)], "commit message file")
+    if sub in ("checkout", "switch", "branch", "worktree"):
+        names = option_values(sub_args, {"-b", "-B", "-c", "-C"})
+        if sub == "branch":
+            names += [a for a in sub_args if not a.startswith("-")][:1]
+        scan(names, "branch name")
+    if sub == "push":
+        flags = [a for a in sub_args if a.startswith("-")]
+        if any(f in ("--force", "-f") or (f.startswith("-") and not f.startswith("--") and "f" in f[1:]) for f in flags):
+            raise Block("pook-guard: force push is refused. Use `--force-with-lease` on your own feature branch, or ask anh Phúc.")
+        if any(f in ("--mirror", "--all") for f in flags):
+            raise Block("pook-guard: `git push --mirror/--all` is refused; push only the ticket branch.")
+        positional = [a for a in sub_args if not a.startswith("-")]
+        refspecs = positional[1:]
+        for spec in refspecs:
+            dst = spec.split(":")[-1].lstrip("+")
+            dst = re.sub(r"^refs/heads/", "", dst)
+            if PROTECTED.match(dst) or (":" not in spec and dst.upper() == "HEAD" and PROTECTED.match(current_branch(cwd, args))):
+                raise Block(f"pook-guard: pushing to `{dst}` is refused. Push the ticket branch and open a PR; reviewers merge it.")
+            scan([dst], "branch name")
+        if not refspecs:
+            branch = current_branch(cwd, args)
+            if branch and PROTECTED.match(branch):
+                raise Block(f"pook-guard: the current branch is `{branch}`; pushing it is refused. Work on a ticket branch.")
+            if branch:
+                scan([branch], "branch name")
+
+
+def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool, wrapper: str | None) -> None:
+    if prog == "gh" and wrapper:
+        raise Block(f"pook-guard: this is a team repo; bare `gh` uses the wrong account. Run the same command with `{wrapper}` instead of `gh`.")
+    words = [a for a in args if not a.startswith("-")]
+    group, verb = (words + ["", ""])[:2]
+    if group == "pr" and verb == "merge":
+        raise Block("pook-guard: merging is refused. Leave the PR ready for review; reviewers merge it.")
+    if group == "api":
+        low = segment.lower()
+        if re.search(r"/merges?\b|/merge(?:[\s\"'?]|$)", low) or "mergepullrequest" in low or "automerge" in low:
+            raise Block("pook-guard: a merge through `gh api` is refused; reviewers merge the PR.")
+    if reviewer and (verb in GH_WRITE_VERBS or (group == "api" and re.search(r"-X\s*(POST|PATCH|PUT|DELETE)|(^|\s)-(f|F)\s|--field|--raw-field", segment, re.I))):
+        raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitHub. Return the verdict instead.")
+    if group in ("pr", "issue") and verb in ("create", "edit", "comment", "review"):
+        scan(option_values(args, {"-t", "--title", "-b", "--body"}), f"{group} {verb} text")
+        for f in option_values(args, {"-F", "--body-file"}):
+            scan([read_file(f, cwd)], f"{group} {verb} body file")
+    if group == "api":
+        fields = option_values(args, {"-f", "--raw-field", "-F", "--field"})
+        scan([v.split("=", 1)[1] for v in fields if re.match(r"(body|title|message)=", v) and not v.split("=", 1)[1].startswith("@")], "API text")
+        for v in fields:
+            if re.match(r"(body|title|message)=@", v):
+                scan([read_file(v.split("=@", 1)[1], cwd)], "API text file")
+
+
+def check_command(command: str, cwd: str, reviewer: bool) -> None:
+    wrapper = team_wrapper(cwd) or team_wrapper(command)
+    for segment in SPLIT.split(command):
+        toks = tokens_of(segment.strip())
+        if not toks:
+            continue
+        prog = prog_name(toks[0])
+        if prog == "git":
+            check_git(toks[1:], cwd, reviewer)
+        elif prog in GH:
+            check_gh(prog, toks[1:], segment, cwd, reviewer, wrapper)
+
+
+def handle(event: dict) -> None:
+    tool = event.get("tool_name") or ""
+    tool_input = event.get("tool_input") or {}
+    cwd = event.get("cwd") or ""
+    main_thread = not event.get("agent_id")
+    reviewer = (event.get("agent_type") or "") == "code-reviewer"
+    command = tool_input.get("command") if tool in SHELL_TOOLS else None
+
+    if main_thread:
+        flag = marker(event.get("session_id") or "")
+        if command and "recall.py" in command:
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        elif tool in GATED_TOOLS and not flag.exists():
+            raise Block(
+                "pook-guard: recall Hindsight first. Run `python E:/config_harmess/tools/recall.py --repo <repo or "
+                "worktree> --rules \"<what the ticket is about>\"` as your first action (exit 3 = Hindsight down: say so "
+                "to anh Phúc and continue).")
+    if reviewer and tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        raise Block("pook-guard: code-reviewer only reads; it does not edit files.")
+    if isinstance(command, str) and command.strip():
+        check_command(command, cwd, reviewer)
+
+
+def main() -> int:
+    for stream in (sys.stdin, sys.stderr):  # Windows defaults to cp1252; the messages carry Vietnamese
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+        if not isinstance(event, dict):
+            raise ValueError("payload is not an object")
+        handle(event)
+        return 0
+    except Block as b:
+        print(str(b), file=sys.stderr)
+        return 2
+    except Exception as e:  # fail closed, but say why
+        print(f"pook-guard: internal error ({type(e).__name__}: {e}); the call was blocked.", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
