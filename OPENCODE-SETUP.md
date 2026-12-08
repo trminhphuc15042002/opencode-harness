@@ -297,9 +297,8 @@ Policy: MCP = capability infra, không phải install-all catalog. Mỗi server 
 | Repo | SSH alias | gh CLI | Profile |
 |---|---|---|---|
 | `E:\Nexora_system\Nexora-Management-System` | `github-nexora` | `gh-nexora` | — |
-| `E:\NTL-repo` | `github-ntl` | `gh-ntl` | `DinhNguyenNhatTung` |
 
-- **Không** đổi `user.name`/`user.email`/SSH remote local của 2 repo này; **không** dùng `gh auth switch` (đổi global state) — dùng alias `gh-nexora`/`gh-ntl`.
+- **Không** đổi `user.name`/`user.email`/SSH remote local của repo này; **không** dùng `gh auth switch` (đổi global state) — dùng alias `gh-nexora` (bản `.cmd` cho PowerShell, bản bash cùng tên cho Git Bash trong `~/.local/bin`).
 
 ---
 

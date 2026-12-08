@@ -1,0 +1,160 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+GUARD = REPO / "tools" / "pook_guard.py"
+
+
+class PookGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name) / "state"
+        self.work = Path(self.tmp.name) / "work"
+        self.work.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_guard(self, tool, tool_input, cwd=None, agent=None, session="s1", raw=None):
+        event = {"session_id": session, "tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or self.work)}
+        if agent:
+            event.update(agent_id="a1", agent_type=agent)
+        env = {**os.environ, "POOK_GUARD_STATE": str(self.state)}
+        return subprocess.run([sys.executable, str(GUARD)], input=raw if raw is not None else json.dumps(event),
+                              capture_output=True, text=True, encoding="utf-8", env=env)
+
+    def bash(self, command, **kw):
+        return self.run_guard("Bash", {"command": command}, **kw)
+
+    def recalled(self, session="s1"):
+        self.assertEqual(self.bash("python E:/config_harmess/tools/recall.py --repo x --rules q", session=session).returncode, 0)
+
+    def assertBlocked(self, r, needle=""):
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(needle, r.stderr)
+
+    def assertAllowed(self, r):
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    # recall gate
+    def test_skill_and_agent_blocked_before_recall_on_main_thread(self):
+        self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}), "recall Hindsight first")
+        self.assertBlocked(self.run_guard("Agent", {"subagent_type": "planner"}), "recall")
+        self.assertBlocked(self.run_guard("Edit", {"file_path": "a"}), "recall")
+        self.assertAllowed(self.run_guard("Read", {"file_path": "a"}))
+
+    def test_recall_opens_the_gate_for_that_session_only(self):
+        self.recalled("s1")
+        self.assertAllowed(self.run_guard("Skill", {"skill": "ak-cook"}, session="s1"))
+        self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}, session="s2"), "recall")
+
+    def test_subagents_are_not_recall_gated(self):
+        self.assertAllowed(self.run_guard("Edit", {"file_path": "a"}, agent="fullstack-developer"))
+
+    # skills
+    def test_skill_set(self):
+        self.recalled()
+        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "ui-qa-browser-use", "diagram-design"):
+            self.assertAllowed(self.run_guard("Skill", {"skill": name}))
+        for name in ("forge-fullstack", "worker-dispatch", "writing-plans", "executing-plans", "ticket-worktree", ""):
+            self.assertBlocked(self.run_guard("Skill", {"skill": name}), "outside Pook's set")
+        self.assertBlocked(self.run_guard("Skill", {"skill": "writing-plans"}, agent="planner"), "outside")
+
+    # merge
+    def test_merge_is_refused_everywhere(self):
+        for cmd in ("gh pr merge 12 --squash", "gh-nexora pr merge 3 --auto",
+                    "gh api repos/o/r/pulls/5/merge -X PUT", "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
+                    "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } }'",
+                    "git status && gh pr merge 1"):
+            self.assertBlocked(self.bash(cmd, agent="git-manager"), "merg")
+
+    def test_powershell_call_operator(self):
+        self.assertBlocked(self.run_guard("PowerShell", {"command": "& gh-nexora pr merge 7"}, agent="git-manager"), "merg")
+
+    # push
+    def test_push_to_protected_or_forced_is_refused(self):
+        for cmd in ("git push origin main", "git push origin HEAD:refs/heads/master", "git push origin feat:develop",
+                    "git push -f origin feat/x", "git push --force origin feat/x", "git push origin +feat:release/1.2",
+                    "git push --all origin", "git push --mirror origin"):
+            self.assertBlocked(self.bash(cmd, agent="git-manager"))
+
+    def test_push_feature_branch_is_allowed(self):
+        self.assertAllowed(self.bash("git push -u origin feat/NEX-12-login", agent="git-manager"))
+        self.assertAllowed(self.bash("git push --force-with-lease origin feat/NEX-12-login", agent="git-manager"))
+
+    def test_bare_push_checks_current_branch(self):
+        repo = self.work / "r"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                        "--allow-empty", "-m", "init"], check=True)
+        self.assertBlocked(self.bash("git push", cwd=repo, agent="git-manager"), "current branch is `main`")
+        subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-b", "feat/x"], check=True)
+        self.assertAllowed(self.bash("git push", cwd=repo, agent="git-manager"))
+
+    # account routing
+    def test_bare_gh_in_team_repo_is_refused(self):
+        nexora = Path("E:/Nexora_system/Nexora-Management-System")
+        self.assertBlocked(self.bash("gh pr view 1", cwd=nexora, agent="git-manager"), "gh-nexora")
+        self.assertBlocked(self.bash("cd E:/Nexora_system/x && gh pr list", agent="git-manager"), "gh-nexora")
+        self.assertAllowed(self.bash("gh-nexora pr view 1", cwd=nexora, agent="git-manager"))
+        self.assertAllowed(self.bash("gh pr view 1", agent="git-manager"))
+
+    # hard rule 1
+    def test_agent_names_in_commit_text_are_refused(self):
+        self.assertBlocked(self.bash('git commit -m "fix login (reviewed by Claude)"', agent="git-manager"), "Claude")
+        self.assertBlocked(self.bash('git commit -am "agent wrote this"', agent="git-manager"), "agent")
+        msg = self.work / "msg.txt"
+        msg.write_text("feat: x\n\nVerified by the arbiter", encoding="utf-8")
+        self.assertBlocked(self.bash(f"git commit -F {msg.as_posix()}", agent="git-manager"), "arbiter")
+        self.assertAllowed(self.bash('git commit -m "fix(auth): keep session after refresh"', agent="git-manager"))
+
+    def test_file_paths_themselves_are_not_scanned(self):
+        msg = self.work / ".forge" / "msg.txt"
+        msg.parent.mkdir()
+        msg.write_text("fix: clean text", encoding="utf-8")
+        self.assertAllowed(self.bash(f"git commit -F {msg.as_posix()}", agent="git-manager"))
+
+    def test_agent_names_in_pr_text_and_branches_are_refused(self):
+        self.assertBlocked(self.bash('gh pr create --title "x" --body "Done by AI"', agent="git-manager"), "AI")
+        body = self.work / "body.md"
+        body.write_text("Checked by ui-qa", encoding="utf-8")
+        self.assertBlocked(self.bash(f"gh pr create -t ok -F {body.as_posix()}", agent="git-manager"), "ui-qa")
+        self.assertBlocked(self.bash("gh api repos/o/r/issues/1/comments -f body='forge says hi'", agent="git-manager"), "forge")
+        self.assertBlocked(self.bash("git checkout -b agent/login", agent="git-manager"), "branch name")
+        self.assertAllowed(self.bash('gh pr create --title "feat: login" --body "AC1 pass"', agent="git-manager"))
+
+    # GitLab
+    def test_gitlab_merge_text_and_reviewer(self):
+        for cmd in ("glab mr merge 12", "glab mr update 3 --auto-merge", "glab api projects/1/merge_requests/2/merge -X PUT"):
+            self.assertBlocked(self.bash(cmd, agent="git-manager"), "merg")
+        body = self.work / "mr.md"
+        body.write_text("Verified by the sentinel", encoding="utf-8")
+        self.assertBlocked(self.bash(f'glab mr create -t "feat: x" -d "$(cat {body.as_posix()})"', agent="git-manager"), "sentinel")
+        self.assertBlocked(self.bash('glab mr note 4 -m "approved by Claude"', agent="git-manager"), "Claude")
+        self.assertBlocked(self.bash(f'git commit -m "$(cat {body.as_posix()})"', agent="git-manager"), "sentinel")
+        body.write_text("AC1 pass, vitest 42/42", encoding="utf-8")
+        self.assertAllowed(self.bash(f'glab mr create -t "feat(ui): sidebar" -d "$(cat {body.as_posix()})" --target-branch main', agent="git-manager"))
+        self.assertAllowed(self.bash("glab mr view 4", agent="code-reviewer"))
+        self.assertBlocked(self.bash("glab mr note 4 -m ok", agent="code-reviewer"), "code-reviewer")
+        self.assertBlocked(self.bash("glab mr approve 4", agent="code-reviewer"), "code-reviewer")
+
+    # reviewer is read-only
+    def test_code_reviewer_only_reads(self):
+        for cmd in ("git commit -m x", "git push origin feat/x", "git checkout feat/x", "gh pr comment 1 --body ok",
+                    "gh pr review 1 --approve", "gh api repos/o/r/pulls/1/reviews -X POST"):
+            self.assertBlocked(self.bash(cmd, agent="code-reviewer"), "code-reviewer")
+        self.assertBlocked(self.run_guard("Edit", {"file_path": "a"}, agent="code-reviewer"), "code-reviewer")
+        for cmd in ("git diff base..HEAD", "git log --oneline", "git show HEAD", "gh pr view 1", "git branch --show-current"):
+            self.assertAllowed(self.bash(cmd, agent="code-reviewer"))
+
+    def test_unreadable_payload_blocks(self):
+        self.assertBlocked(self.run_guard("Bash", {}, raw="not json"), "internal error")
+
+
+if __name__ == "__main__":
+    unittest.main()

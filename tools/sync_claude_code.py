@@ -22,6 +22,8 @@ also lists the skills that skills/external-skills.json marks not installed for C
 CLAUDE.md only imports the shared rules; skills are linked one by one, and so are the external skills
 that the manifest marks installed for Claude Code (from its `claude_code_skills_dir`). MCP servers from
 opencode.json are added to Claude Code (user scope) when missing, never replaced or removed.
+Claude Code-only agents in claude-code/agents/ (frontmatter already in Claude Code form, e.g. Pook)
+are copied as they are, with the same GENERATED note; OpenCode never loads that folder.
 Generated files carry a GENERATED marker, and nothing without it (or any foreign link) is
 touched.
 """
@@ -239,6 +241,33 @@ def build(source: Path, repo: Path = REPO) -> dict[str, str]:
     return files
 
 
+NATIVE_NOTE = "> {marker} from claude-code/agents/{name}.md. Do not edit; change the source and rerun the sync.\n\n"
+
+
+def build_native(source: Path, taken: set[str]) -> dict[str, str]:
+    """Claude Code-only agents (frontmatter already in Claude Code form), copied with the GENERATED note.
+
+    They live outside agents/ so OpenCode, which loads agents/ through a junction, never sees them."""
+    files: dict[str, str] = {}
+    if not source.is_dir():
+        return files
+    for path in sorted(source.glob("*.md")):
+        name = path.stem
+        try:
+            fm, body = split_frontmatter(path.read_text(encoding="utf-8"))
+        except SyncError as e:
+            raise SyncError(f"claude-code/agents/{name}.md: {e}") from None
+        if fm.get("name") != name:
+            raise SyncError(f"claude-code/agents/{name}.md: frontmatter name must be {name!r}")
+        if not fm.get("description"):
+            raise SyncError(f"claude-code/agents/{name}.md: missing description")
+        if f"{name}.md" in taken:
+            raise SyncError(f"claude-code/agents/{name}.md: an OpenCode agent already has this name")
+        head = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=100000).rstrip()
+        files[f"{name}.md"] = f"---\n{head}\n---\n\n{NATIVE_NOTE.format(marker=MARKER, name=name)}{body.lstrip(chr(10))}"
+    return files
+
+
 def owned(path: Path) -> bool:
     try:
         return MARKER in path.read_text(encoding="utf-8")
@@ -430,6 +459,8 @@ def sync_mcp(servers: dict[str, dict], claude_json: Path, check: bool, run=None)
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", type=Path, default=REPO / "agents")
+    ap.add_argument("--native-source", type=Path, default=REPO / "claude-code" / "agents",
+                    help="Claude Code-only agents, copied as they are (default: claude-code/agents)")
     ap.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude")
     ap.add_argument("--out", type=Path, default=None, help="agents output dir (default: <claude-dir>/agents)")
     ap.add_argument("--skills-source", type=Path, default=REPO / "skills")
@@ -469,6 +500,7 @@ def main(argv: list[str]) -> int:
 
     try:
         files = build(args.source)
+        files.update(build_native(args.native_source, set(files)))
     except SyncError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

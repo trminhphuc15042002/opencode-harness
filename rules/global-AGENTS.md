@@ -31,4 +31,3 @@ These come from repeated past mistakes and hold even if Hindsight recall is empt
 Never change these repos' local `user.name`, `user.email` or SSH remote, and never use `gh auth switch` (global state).
 
 - `E:\Nexora_system\Nexora-Management-System`: Git via the `github-nexora` SSH alias; PRs/API via `gh-nexora`, not bare `gh`.
-- `E:\NTL-repo`: Git via the `github-ntl` SSH alias and the `DinhNguyenNhatTung` profile; PRs/API via `gh-ntl`.

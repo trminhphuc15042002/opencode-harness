@@ -252,6 +252,46 @@ class TranslateTest(unittest.TestCase):
         self.assertTrue(out.endswith(body.lstrip("\n")))
 
 
+class NativeAgentTest(unittest.TestCase):
+    def write(self, d, name, text):
+        p = Path(d) / f"{name}.md"
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_copies_frontmatter_and_body_with_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, "pook", "---\nname: pook\ndescription: d\nmodel: claude-opus-5-5\nhooks:\n  PreToolUse:\n  - matcher: Bash\n    hooks:\n    - type: command\n      command: python x.py\n---\n\n# Body\n")
+            out = sync.build_native(Path(d), set())["pook.md"]
+            fm, body = sync.split_frontmatter(out)
+            self.assertEqual(fm["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "python x.py")
+            self.assertIn(sync.MARKER, out)
+            self.assertTrue(body.rstrip().endswith("# Body"))
+
+    def test_rejects_wrong_name_missing_description_and_clash(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, "pook", "---\nname: other\ndescription: d\n---\nb\n")
+            with self.assertRaises(sync.SyncError):
+                sync.build_native(Path(d), set())
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, "pook", "---\nname: pook\n---\nb\n")
+            with self.assertRaises(sync.SyncError):
+                sync.build_native(Path(d), set())
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, "arbiter", "---\nname: arbiter\ndescription: d\n---\nb\n")
+            with self.assertRaises(sync.SyncError):
+                sync.build_native(Path(d), {"arbiter.md"})
+
+    def test_missing_folder_is_empty(self):
+        self.assertEqual(sync.build_native(Path(tempfile.gettempdir()) / "no-such-native-dir", set()), {})
+
+    def test_repo_pook_builds(self):
+        files = sync.build_native(REPO / "claude-code" / "agents", set(sync.build(REPO / "agents")))
+        fm, _ = sync.split_frontmatter(files["pook.md"])
+        self.assertEqual(fm["name"], "pook")
+        commands = [h["command"] for e in fm["hooks"]["PreToolUse"] for h in e["hooks"]]
+        self.assertTrue(any("pook_guard.py" in c for c in commands))
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, out, *extra):
         # Always agents-only here: the other parts must never touch the real ~/.claude.
@@ -264,7 +304,7 @@ class CliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "agents"
             self.assertEqual(self.run_cli(out).returncode, 0)
-            self.assertEqual(len(list(out.glob("*.md"))), 15)
+            self.assertEqual(len(list(out.glob("*.md"))), 15 + len(list((REPO / "claude-code" / "agents").glob("*.md"))))
             self.assertEqual(self.run_cli(out, "--check").returncode, 0)
             (out / "arbiter.md").write_text((out / "arbiter.md").read_text(encoding="utf-8") + "x", encoding="utf-8")
             r = self.run_cli(out, "--check")
