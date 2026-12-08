@@ -128,6 +128,21 @@ class PookGuardTest(unittest.TestCase):
         self.assertBlocked(self.bash("git checkout -b agent/login", agent="git-manager"), "branch name")
         self.assertAllowed(self.bash('gh pr create --title "feat: login" --body "AC1 pass"', agent="git-manager"))
 
+    # GitLab
+    def test_gitlab_merge_text_and_reviewer(self):
+        for cmd in ("glab mr merge 12", "glab mr update 3 --auto-merge", "glab api projects/1/merge_requests/2/merge -X PUT"):
+            self.assertBlocked(self.bash(cmd, agent="git-manager"), "merg")
+        body = self.work / "mr.md"
+        body.write_text("Verified by the sentinel", encoding="utf-8")
+        self.assertBlocked(self.bash(f'glab mr create -t "feat: x" -d "$(cat {body.as_posix()})"', agent="git-manager"), "sentinel")
+        self.assertBlocked(self.bash('glab mr note 4 -m "approved by Claude"', agent="git-manager"), "Claude")
+        self.assertBlocked(self.bash(f'git commit -m "$(cat {body.as_posix()})"', agent="git-manager"), "sentinel")
+        body.write_text("AC1 pass, vitest 42/42", encoding="utf-8")
+        self.assertAllowed(self.bash(f'glab mr create -t "feat(ui): sidebar" -d "$(cat {body.as_posix()})" --target-branch main', agent="git-manager"))
+        self.assertAllowed(self.bash("glab mr view 4", agent="code-reviewer"))
+        self.assertBlocked(self.bash("glab mr note 4 -m ok", agent="code-reviewer"), "code-reviewer")
+        self.assertBlocked(self.bash("glab mr approve 4", agent="code-reviewer"), "code-reviewer")
+
     # reviewer is read-only
     def test_code_reviewer_only_reads(self):
         for cmd in ("git commit -m x", "git push origin feat/x", "git checkout feat/x", "gh pr comment 1 --body ok",

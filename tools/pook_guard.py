@@ -11,8 +11,8 @@ Exit 0 allows the call; exit 2 blocks it and stderr goes back to the model.
 Rules
 1. Recall first (main thread only, a call without `agent_id`): until a shell command that runs
    `tools/recall.py` has been seen in this session, Agent, Task, Skill and the edit tools are refused.
-2. No merge, anywhere: `gh|gh-nexora pr merge`, a `gh api` call on a merge endpoint or a
-   merge/auto-merge GraphQL mutation.
+2. No merge, anywhere: `gh|gh-nexora pr merge`, `glab mr merge` or an MR auto-merge flag, a `gh api` /
+   `glab api` call on a merge endpoint, or a merge/auto-merge GraphQL mutation.
 3. No push to a protected branch (main, master, develop, dev, staging, production, release*), no
    `--mirror`/`--all`, no `--force`/`-f` (`--force-with-lease` is fine). A bare `git push` is checked
    against the current branch of the working directory.
@@ -124,6 +124,17 @@ def read_file(path: str, cwd: str) -> str:
         return ""
 
 
+CAT_SUB = re.compile(r"\$\(\s*cat\s+[\"']?([^\"')]+?)[\"']?\s*\)")
+
+
+def expand(texts: list[str], cwd: str) -> list[str]:
+    """A value written as "$(cat <file>)" (the usual way to pass an MR/commit body) is scanned as that file."""
+    out = []
+    for t in texts:
+        out.append(CAT_SUB.sub(lambda m: read_file(m.group(1).strip(), cwd), t or ""))
+    return out
+
+
 def scan(texts: list[str], what: str) -> None:
     for t in texts:
         m = AGENT_NAMES.search(t or "")
@@ -158,7 +169,7 @@ def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
             and not (sub == "worktree" and sub_args[:1] == ["list"]) and not (sub == "stash" and sub_args[:1] == ["list"]):
         raise Block(f"pook-guard: code-reviewer only reads; `git {sub}` changes the repository. Report the finding instead.")
     if sub == "commit":
-        scan(option_values(sub_args, {"-m", "--message"}), "commit message")
+        scan(expand(option_values(sub_args, {"-m", "--message"}), cwd), "commit message")
         for f in option_values(sub_args, {"-F", "--file"}):
             scan([read_file(f, cwd)], "commit message file")
     if sub in ("checkout", "switch", "branch", "worktree"):
@@ -202,7 +213,7 @@ def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool,
     if reviewer and (verb in GH_WRITE_VERBS or (group == "api" and re.search(r"-X\s*(POST|PATCH|PUT|DELETE)|(^|\s)-(f|F)\s|--field|--raw-field", segment, re.I))):
         raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitHub. Return the verdict instead.")
     if group in ("pr", "issue") and verb in ("create", "edit", "comment", "review"):
-        scan(option_values(args, {"-t", "--title", "-b", "--body"}), f"{group} {verb} text")
+        scan(expand(option_values(args, {"-t", "--title", "-b", "--body"}), cwd), f"{group} {verb} text")
         for f in option_values(args, {"-F", "--body-file"}):
             scan([read_file(f, cwd)], f"{group} {verb} body file")
     if group == "api":
@@ -211,6 +222,26 @@ def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool,
         for v in fields:
             if re.match(r"(body|title|message)=@", v):
                 scan([read_file(v.split("=@", 1)[1], cwd)], "API text file")
+
+
+GLAB_WRITE_VERBS = {"create", "update", "note", "approve", "merge", "close", "reopen", "revoke", "delete", "rebase"}
+
+
+def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
+    words = [a for a in args if not a.startswith("-")]
+    group, verb = (words + ["", ""])[:2]
+    low = segment.lower()
+    if group == "mr" and (verb == "merge" or "--auto-merge" in low or "merge-when-pipeline-succeeds" in low):
+        raise Block("pook-guard: merging is refused. Leave the MR ready for review; reviewers merge it.")
+    if group == "api" and (re.search(r"/merge(?:[\s\"'?]|$)", low) or "merge_when_pipeline_succeeds" in low):
+        raise Block("pook-guard: a merge through `glab api` is refused; reviewers merge the MR.")
+    if reviewer and (verb in GLAB_WRITE_VERBS or (group == "api" and re.search(r"-X\s*(POST|PATCH|PUT|DELETE)|--method\s+(POST|PATCH|PUT|DELETE)|(^|\s)-(f|F)\s|--field|--raw-field", segment, re.I))):
+        raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitLab. Return the verdict instead.")
+    if group in ("mr", "issue") and verb in ("create", "update", "note"):
+        scan(expand(option_values(args, {"-t", "--title", "-d", "--description", "-m", "--message"}), cwd), f"{group} {verb} text")
+    if group == "api":
+        fields = option_values(args, {"-f", "--raw-field", "-F", "--field"})
+        scan(expand([v.split("=", 1)[1] for v in fields if re.match(r"(body|title|description|message)=", v)], cwd), "API text")
 
 
 def check_command(command: str, cwd: str, reviewer: bool) -> None:
@@ -224,6 +255,8 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
             check_git(toks[1:], cwd, reviewer)
         elif prog in GH:
             check_gh(prog, toks[1:], segment, cwd, reviewer, wrapper)
+        elif prog == "glab":
+            check_glab(toks[1:], segment, cwd, reviewer)
 
 
 def handle(event: dict) -> None:
