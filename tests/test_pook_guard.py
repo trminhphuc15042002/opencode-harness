@@ -59,7 +59,7 @@ class PookGuardTest(unittest.TestCase):
     # skills
     def test_skill_set(self):
         self.recalled()
-        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "ui-qa-browser-use", "diagram-design"):
+        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "artifact-design", "ui-qa-browser-use", "diagram-design"):
             self.assertAllowed(self.run_guard("Skill", {"skill": name}))
         for name in ("forge-fullstack", "worker-dispatch", "writing-plans", "executing-plans", "ticket-worktree", ""):
             self.assertBlocked(self.run_guard("Skill", {"skill": name}), "outside Pook's set")

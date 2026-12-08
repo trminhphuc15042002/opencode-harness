@@ -25,7 +25,7 @@ Pook runs as the Claude Code main thread (`claude --agent pook`, or the `pook` l
 - No merge anywhere (`gh pr merge`, `glab mr merge`, merge through `gh api`/`glab api`, auto-merge). Reviewers merge.
 - No push to main/master/develop/dev/staging/production/release*, no force push, no `--all`/`--mirror`.
 - Nexora repos: bare `gh` is refused; use `gh-nexora` with the same arguments.
-- Skills: only `ak-*`, `anthropic-skills:*` and huly, ui-qa-browser-use, diagram-design, miro-code-explain-on-board, miro-code-review, miro-code-spec, impeccable, humanizer-vi, grammar-checker-vi, insecure-defaults, semgrep, differential-review. Forge's procedure skills (forge-fullstack, worker-dispatch, ticket-worktree...) and the process skills AgentKit replaces (writing-plans, executing-plans...) are refused.
+- Skills: only `ak-*`, `anthropic-skills:*` and artifact-design, huly, ui-qa-browser-use, diagram-design, miro-code-explain-on-board, miro-code-review, miro-code-spec, impeccable, humanizer-vi, grammar-checker-vi, insecure-defaults, semgrep, differential-review. Forge's procedure skills (forge-fullstack, worker-dispatch, ticket-worktree...) and the process skills AgentKit replaces (writing-plans, executing-plans...) are refused.
 - Commit messages, PR/MR titles and descriptions (also from `"$(cat <file>)"`), comments, notes and branch names are scanned for agent names (hard rule 1).
 - `code-reviewer` only reads: no edits, no git, GitHub or GitLab writes.
 - Subagents: only the AgentKit agents, `ui-qa`, `Explore` and `general-purpose`. Never Forge's roles (worker-*, arbiter, sentinel, agentgit, brainstorm*, context-explorer, plan-review, doc-writer, cross-review, ux-ui).
@@ -128,6 +128,8 @@ Source: the Engineer Kit docs (docs.agentkit.best, stable 3.3.2). How to pick:
 | Word, PDF, PowerPoint, Excel | `ak-document-skills` / `anthropic-skills:*` |
 | Mermaid diagram in docs | `ak-mermaidjs-v11` |
 | Visual explanation, slides | `ak-preview` |
+| Shareable artifact page (a claude.ai link anh Phúc can send) | `artifact-design` (built in; interactive sessions signed in to claude.ai, e.g. T3 or the `pook` CLI, not headless `-p`). Publish only when anh Phúc asks for a page: publishing uploads it to claude.ai |
+| Local self-contained HTML showcase of finished work | `ak-show-off` |
 | Git staging and commits | `ak-git` (never `merge-pr`) |
 | Branch to PR (GitHub) | `ak-ship` (never `--merge`) |
 | Isolated worktree | `ak-worktree` (non-harness repos) |
