@@ -107,7 +107,7 @@ flowchart LR
 #  - C:\Users\trmin\.config\openchamber\
 #  - C:\Users\trmin\.hindsight\ (bank được backup bởi hermes/sync_backup.py -> hermes-state)
 #  - C:\Users\trmin\.claude\             (nếu dùng)
-#  - ~/.ssh/* (github-nexora, github-ntl config)  + git config --global
+#  - ~/.ssh/* (github-nexora config)  + git config --global
 # Trong .config/opencode: opencode.json, agent/ và skills/ (junction, chỉ cần repo), commands/ (10), plugins/*.js, docs/**, AGENTS.md, package.json
 # Trong .opencode: opencode.json, agents/*.md (~60 agent bổ sung), skills/** (6 skill banner-design, brand, design, design-system, slides, ui-styling: KHÔNG có trong repo, mất nếu không backup)
 # Backup riêng, KHÔNG push Git: auth.json, .claude/plugins/marketplaces/**
@@ -147,7 +147,7 @@ powershell -ExecutionPolicy Bypass -File E:\config_harmess\tools\install-opencod
 3. Test memory: `/recall test` → Hindsight :9177 phải trả context.
 4. Test OpenChamber: mở project, snapshot browser panel.
 5. Test harness: `python tools/validate-harness.py`; `python -m unittest discover -s tests -v` trong `E:\config_harmess`.
-6. Test GitHub routing: `ssh -T git@github.com` theo từng alias; `gh-nexora auth status`, `gh-ntl auth status`.
+6. Test GitHub routing: `ssh -T git@github.com` theo từng alias; `gh-nexora auth status`.
 
 ---
 

@@ -56,9 +56,18 @@ class PookGuardTest(unittest.TestCase):
     def test_subagents_are_not_recall_gated(self):
         self.assertAllowed(self.run_guard("Edit", {"file_path": "a"}, agent="fullstack-developer"))
 
+    # skills
+    def test_skill_set(self):
+        self.recalled()
+        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "ui-qa-browser-use", "diagram-design"):
+            self.assertAllowed(self.run_guard("Skill", {"skill": name}))
+        for name in ("forge-fullstack", "worker-dispatch", "writing-plans", "executing-plans", "ticket-worktree", ""):
+            self.assertBlocked(self.run_guard("Skill", {"skill": name}), "outside Pook's set")
+        self.assertBlocked(self.run_guard("Skill", {"skill": "writing-plans"}, agent="planner"), "outside")
+
     # merge
     def test_merge_is_refused_everywhere(self):
-        for cmd in ("gh pr merge 12 --squash", "gh-nexora pr merge 3 --auto", "gh-ntl pr merge",
+        for cmd in ("gh pr merge 12 --squash", "gh-nexora pr merge 3 --auto",
                     "gh api repos/o/r/pulls/5/merge -X PUT", "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
                     "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { x } }'",
                     "git status && gh pr merge 1"):
@@ -91,7 +100,7 @@ class PookGuardTest(unittest.TestCase):
     def test_bare_gh_in_team_repo_is_refused(self):
         nexora = Path("E:/Nexora_system/Nexora-Management-System")
         self.assertBlocked(self.bash("gh pr view 1", cwd=nexora, agent="git-manager"), "gh-nexora")
-        self.assertBlocked(self.bash("cd E:/NTL-repo/app && gh pr list", agent="git-manager"), "gh-ntl")
+        self.assertBlocked(self.bash("cd E:/Nexora_system/x && gh pr list", agent="git-manager"), "gh-nexora")
         self.assertAllowed(self.bash("gh-nexora pr view 1", cwd=nexora, agent="git-manager"))
         self.assertAllowed(self.bash("gh pr view 1", agent="git-manager"))
 

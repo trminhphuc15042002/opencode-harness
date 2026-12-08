@@ -11,13 +11,15 @@ Exit 0 allows the call; exit 2 blocks it and stderr goes back to the model.
 Rules
 1. Recall first (main thread only, a call without `agent_id`): until a shell command that runs
    `tools/recall.py` has been seen in this session, Agent, Task, Skill and the edit tools are refused.
-2. No merge, anywhere: `gh|gh-nexora|gh-ntl pr merge`, a `gh api` call on a merge endpoint or a
+2. No merge, anywhere: `gh|gh-nexora pr merge`, a `gh api` call on a merge endpoint or a
    merge/auto-merge GraphQL mutation.
 3. No push to a protected branch (main, master, develop, dev, staging, production, release*), no
    `--mirror`/`--all`, no `--force`/`-f` (`--force-with-lease` is fine). A bare `git push` is checked
    against the current branch of the working directory.
-4. Team repos (a path under Nexora_system or NTL-repo in the working directory or the command): bare
-   `gh` is refused; use `gh-nexora` / `gh-ntl` with the same arguments.
+4. Team repo (a path under Nexora_system in the working directory or the command): bare `gh` is
+   refused; use `gh-nexora` with the same arguments.
+7. Skills: only `ak-*`, `anthropic-skills:*` and SKILLS_ALLOWED; Forge's procedures and the process
+   skills AgentKit replaces are refused.
 5. No agent names in text other people read: commit messages (`-m`, `-F`), PR/issue titles, bodies and
    comments (`--title`, `--body`, `--body-file`, `gh api -f body=`), and new branch names are scanned with
    the global rule-1 pattern.
@@ -39,10 +41,17 @@ from pathlib import Path
 AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b", re.IGNORECASE)
 PROTECTED = re.compile(r"^(?:main|master|develop|dev|staging|production|prod|release(?:[/-].*)?)$", re.IGNORECASE)
 SPLIT = re.compile(r"&&|\|\||;|\||\r?\n")
-GH = {"gh", "gh-nexora", "gh-ntl"}
+GH = {"gh", "gh-nexora"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 GATED_TOOLS = {"Agent", "Task", "Skill", "Edit", "Write", "MultiEdit", "NotebookEdit"}
-TEAM_REPOS = (("nexora_system", "gh-nexora"), ("ntl-repo", "gh-ntl"))
+TEAM_REPOS = (("nexora_system", "gh-nexora"),)
+# Skills Pook may load: every AgentKit skill, Anthropic's document skills, and the few harness skills that have
+# no AgentKit counterpart. Forge's procedures and the process skills AgentKit replaces stay out.
+SKILL_PREFIXES = ("ak-", "anthropic-skills:")
+SKILLS_ALLOWED = {
+    "huly", "ui-qa-browser-use", "diagram-design", "miro-code-explain-on-board", "miro-code-review", "miro-code-spec",
+    "impeccable", "humanizer-vi", "grammar-checker-vi", "insecure-defaults", "semgrep", "differential-review",
+}
 REVIEWER_GIT_WRITE = {"commit", "push", "merge", "rebase", "reset", "cherry-pick", "am", "apply", "stash",
                       "checkout", "switch", "restore", "clean", "tag", "branch", "worktree"}
 GH_WRITE_VERBS = {"create", "edit", "comment", "review", "merge", "close", "reopen", "ready", "delete", "lock"}
@@ -235,6 +244,14 @@ def handle(event: dict) -> None:
                 "pook-guard: recall Hindsight first. Run `python E:/config_harmess/tools/recall.py --repo <repo or "
                 "worktree> --rules \"<what the ticket is about>\"` as your first action (exit 3 = Hindsight down: say so "
                 "to anh Phúc and continue).")
+    if tool == "Skill":
+        name = str(tool_input.get("skill") or tool_input.get("name") or tool_input.get("command") or "").strip().lstrip("/")
+        name = name.split()[0] if name else ""
+        if not (name.startswith(SKILL_PREFIXES) or name in SKILLS_ALLOWED):
+            raise Block(
+                f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
+                "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
+                + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
     if reviewer and tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         raise Block("pook-guard: code-reviewer only reads; it does not edit files.")
     if isinstance(command, str) and command.strip():
