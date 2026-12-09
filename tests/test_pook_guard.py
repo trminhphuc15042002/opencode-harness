@@ -315,8 +315,27 @@ class PookGuardTest(unittest.TestCase):
             self.assertAllowed(self.bash(cmd, agent="code-reviewer"))
 
     # Figma spec before UI code
-    def spawn(self, prompt, kind="fullstack-developer"):
-        return self.run_guard("Agent", {"subagent_type": kind, "prompt": prompt})
+    def spawn(self, prompt, kind="fullstack-developer", tool="Agent", cwd=None):
+        return self.run_guard(tool, {"subagent_type": kind, "prompt": prompt}, cwd=cwd)
+
+    def test_figma_links_and_task_tool_are_covered(self):
+        for brief in ("See https://www.figma.com/design/abc/Ke-toan?node-id=305-30594&t=x",
+                      "Figma node 305%3A30594", "figma NODE-ID=I320-67131"):
+            self.assertBlocked(self.spawn(brief), "no `.forge/figma/` spec")
+        self.assertBlocked(self.spawn("Figma 305:30594", tool="Task"), "no `.forge/figma/` spec")
+        self.assertAllowed(self.spawn("Figma review on 2026-12-09, sprint 305-30594 budget"))  # bare hyphen pair
+
+    def test_figma_spec_path_forms(self):
+        spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
+        spaced.mkdir(parents=True)
+        (spaced / "index.md").write_text("x", encoding="utf-8")
+        for brief in (f'Figma 305:30594. Values in "{spaced}/".', f"Figma 305:30594. Values in `{spaced}`.",
+                      f"Figma 305:30594. Values in [spec]({spaced}/index.md)."):
+            self.assertAllowed(self.spawn(brief))
+        as_file = self.work / "x" / ".forge"
+        as_file.mkdir(parents=True)
+        (as_file / "figma").write_text("not a dir", encoding="utf-8")
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {as_file / 'figma'}"), "missing or empty")
 
     def test_ui_brief_with_figma_ids_needs_a_spec_directory(self):
         self.assertBlocked(self.spawn("Build the form per Figma 305:30594 and 305:31306."), "no `.forge/figma/` spec")
