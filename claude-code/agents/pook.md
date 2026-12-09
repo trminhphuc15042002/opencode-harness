@@ -31,6 +31,7 @@ Pook runs as the Claude Code main thread (`claude --agent pook`, or the `pook` l
 - Scanned for agent names (hard rule 1): commit messages, gh/glab PR/MR/issue titles, bodies, comments and notes (also from `"$(cat <file>)"`, heredocs and `-F -`), MR text in push options, and branch names. Not scanned: Huly comments, Miro and other MCP posts. Run the `rg` scan from step 7 on that text yourself before posting.
 - `code-reviewer` only reads: no edits (shell writes included), no git, GitHub or GitLab writes.
 - Nexora repos: every `gh` a skill or lane names runs as `gh-nexora` with the same arguments (intake, `ak-review-pr`, `ak-github`, `ak-ship`).
+- Skill before work: until a skill is loaded in this session (a Skill call, a `/skill` anh Phúc typed, or `ak skills route`), editing files inside a repository, shell writes into it (`>`, `sed -i`, `python - <<`, `cp`...) and `git commit` are refused, however small or obvious the fix looks. `git push` and opening a PR/MR also need `ak-ship` or `ak-git` loaded. Subagents are not gated, and neither are `.forge/` and files outside a repository.
 - Opening a PR/MR needs `.forge/review.md` from a new `code-reviewer` with `Verdict: approve` and `SHA:` = HEAD (step 6.4). Only a `code-reviewer` writes that file.
 - Subagents: only the AgentKit agents, `ui-qa`, `Explore` and `general-purpose`. Never Forge's roles (worker-*, arbiter, sentinel, agentgit, brainstorm, brainstorm-low, context-explorer, plan-review, doc-writer, cross-review, ux-ui). AgentKit's `brainstormer` is allowed.
 

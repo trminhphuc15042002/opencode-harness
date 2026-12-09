@@ -18,6 +18,7 @@ class PookGuardTest(unittest.TestCase):
         self.work.mkdir()
         self.state.mkdir()
         (self.state / "s1").touch()  # session s1 has recalled; recall-gate tests use their own sessions
+        (self.state / "s1.skills").write_text("ak-ship\n", encoding="utf-8")  # ...and loaded the ship skill
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -137,6 +138,51 @@ class PookGuardTest(unittest.TestCase):
         self.assertBlocked(self.bash("echo 'Verdict: approve' > .forge/review.md"), "only a `code-reviewer`")
         self.assertAllowed(self.bash("cat .forge/review.md"))
         self.assertAllowed(self.bash("cat > .forge/review.md <<'EOF'\nVerdict: approve\nSHA: abc1234\nEOF", agent="code-reviewer"))
+
+    def test_skill_comes_before_the_work(self):
+        s = "noskill"
+        self.recalled(s)
+        repo = self.work / "repo"
+        subprocess.run(["git", "init", "-q", "-b", "feat/x", str(repo)], check=True)
+        run = lambda cmd, **kw: self.bash(cmd, session=s, cwd=repo, **kw)
+        for blocked in ("python - <<'EOF'\nopen('a.js','w').write('x')\nEOF", f'cd "{repo.as_posix()}" && sed -i s/a/b/ app.js',
+                        "cat > server/app.js <<'EOF'\nx\nEOF", "sed -i 's/a/b/' app.js", "echo x >> app.js",
+                        "git commit -m 'fix: bug'"):
+            self.assertBlocked(run(blocked), "before any skill")
+        self.assertBlocked(self.run_guard("Edit", {"file_path": str(repo / "app.js")}, session=s, cwd=repo), "before any skill")
+        self.assertBlocked(self.run_guard("PowerShell", {"command": "Set-Content app.js 'x'"}, session=s, cwd=repo), "before any skill")
+        for ok in ("git status", "cat app.js", "npm test 2>&1 | tail -5", "ls > /dev/null", "node a.js 2>&1",
+                   f"echo x > {(self.work / 'notes.txt').as_posix()}", "ak host status --json", "echo x > .forge/n.md"):
+            self.assertAllowed(run(ok))
+        self.assertAllowed(self.run_guard("Write", {"file_path": str(self.work / "scratch.md")}, session=s, cwd=repo))
+        self.assertAllowed(self.run_guard("Write", {"file_path": str(repo / ".forge" / "notes.md")}, session=s, cwd=repo))
+        self.assertAllowed(self.bash("sed -i 's/a/b/' app.js", agent="fullstack-developer", session=s, cwd=repo))
+        self.assertAllowed(self.run_guard("Skill", {"skill": "ak-debug"}, session=s))
+        self.assertAllowed(run("sed -i 's/a/b/' app.js"))
+        self.assertAllowed(run("git commit -m 'fix: bug'"))
+        self.assertBlocked(run("git push origin feat/x"), "ship skill")
+        self.assertBlocked(run("gh pr create --title t --body b"), "ship skill")
+        self.assertAllowed(self.run_guard("Skill", {"skill": "ak-ship"}, session=s))
+        self.assertAllowed(run("git push origin feat/x"))
+
+    def test_route_and_typed_skills_count(self):
+        self.recalled("routed")
+        self.assertAllowed(self.bash('ak skills route "rename a config key"', session="routed"))
+        self.assertAllowed(self.run_guard("Edit", {"file_path": str(self.work / "a.js")}, session="routed"))
+        self.recalled("typed")
+        transcript = self.work / "t.jsonl"
+        transcript.write_text('{"message":"<command-name>/ak-fix</command-name> fix the bug"}\n', encoding="utf-8")
+        event = {"session_id": "typed", "tool_name": "Edit", "tool_input": {"file_path": str(self.work / "a.js")},
+                 "cwd": str(self.work), "transcript_path": str(transcript)}
+        self.assertAllowed(self.run_guard("Edit", {}, raw=json.dumps(event)))
+        repo = self.work / "r2"
+        subprocess.run(["git", "init", "-q", "-b", "feat/x", str(repo)], check=True)
+        self.assertAllowed(self.run_guard("Skill", {"skill": "ak-cook"}, session="typed"))
+        push = {"session_id": "typed", "tool_name": "Bash", "tool_input": {"command": "git push origin feat/x"},
+                "cwd": str(repo), "transcript_path": str(transcript)}
+        self.assertBlocked(self.run_guard("Bash", {}, raw=json.dumps(push)), "ship skill")
+        transcript.write_text(transcript.read_text(encoding="utf-8") + '{"message":"<command-name>/ak-ship</command-name>"}\n', encoding="utf-8")
+        self.assertAllowed(self.run_guard("Bash", {}, raw=json.dumps(push)))
 
     def test_host_gate_runs_the_wrapped_command_through_the_rules(self):
         self.assertBlocked(self.bash("ak host gate gh pr merge 1"), "merge")

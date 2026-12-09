@@ -29,6 +29,9 @@ Rules
    `~/.agentkit/`, `~/.claude/hooks/`, and the AgentKit agents in `.claude/agents/`. Kit skills improve through
    `/ak-dogfood`'s personal-fork lane.
 9. `ak host gate [flags] -- <cmd>` is checked as `<cmd>`, so the gate is no way around rules 2-6.
+11. Skill first (main thread): until a skill has been loaded in this session (a Skill call, a `/skill` anh Phúc
+    typed, or `ak skills route`), editing files, shell writes outside temp/scratch/.forge and `git commit` are
+    refused. `git push` and opening a PR/MR also need `ak-ship` or `ak-git` loaded. Subagents are not gated.
 10. Opening a PR/MR (`gh|gh-nexora pr create`, `glab mr create`) needs `.forge/review.md` at the worktree root with
     `Verdict: approve` and `SHA:` matching HEAD. Only a `code-reviewer` subagent may write that file.
 
@@ -195,7 +198,7 @@ def strip_heredocs(command: str) -> tuple[str, list[str]]:
 
 # Per-command context: what `-F -` reads (heredoc bodies, else the rest of the command) and whether the command
 # writes text other people read (then every heredoc body is scanned).
-CTX: dict = {"stdin": "", "text": False, "vars": {}, "cd_unknown": False}
+CTX: dict = {"stdin": "", "text": False, "vars": {}, "cd_unknown": False, "skills": None}
 STDIN_PATHS = {"-", "/dev/stdin"}
 
 
@@ -326,6 +329,9 @@ def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
                 raise Block(f"pook-guard: the current branch is `{branch}`; pushing it is refused. Work on a ticket branch.")
             if branch:
                 scan([branch], "branch name")
+        need_skill("`git push`", ship=True)
+    if sub == "commit":
+        need_skill("`git commit`")
 
 
 def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool, wrapper: str | None) -> None:
@@ -336,6 +342,7 @@ def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool,
     if group == "pr" and verb == "merge":
         raise Block("pook-guard: merging is refused. Leave the PR ready for review; reviewers merge it.")
     if group == "pr" and verb == "create" and not reviewer:
+        need_skill("opening a PR", ship=True)
         check_review_verdict(cwd)
     if group == "api":
         low = segment.lower()
@@ -373,6 +380,7 @@ def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
     if (group in ("mr", "issue") and verb in ("create", "update", "note")) or group == "api":
         CTX["text"] = True
     if group == "mr" and verb == "create" and not reviewer:
+        need_skill("opening an MR", ship=True)
         check_review_verdict(cwd)
     if group in ("mr", "issue") and verb in ("create", "update", "note"):
         scan(expand(option_values(args, {"-t", "--title", "-d", "--description", "-m", "--message"}), cwd), f"{group} {verb} text")
@@ -484,6 +492,90 @@ def check_vendor_path(path: str) -> None:
             "`ak agents model set`, and its effort with `python E:/config_harmess/tools/ak_agent_effort.py`.")
 
 
+SHIP_SKILLS = {"ak-ship", "ak-git"}
+TYPED_SKILL = re.compile(r"<command-name>/?([A-Za-z0-9:_-]+)</command-name>")
+EXEMPT = re.compile(r"(?i)\.forge(/|\\)|/dev/null|\$null|^nul$|^&\d")
+REDIRECT = re.compile(r"(?:^|[^0-9&<>=])>>?\s*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+SHELL_WRITE = re.compile(r"\btee\b|\bsed\s+-i|\bpython3?\s+(?:-\w+\s+)*-\s*<<|open\([^)]*['\"][wa]b?['\"]|Set-Content|Add-Content|"
+                         r"Out-File|WriteAllText|New-Item\b[^;|&]*-ItemType\s+File|\bcp\s|\bmv\s|Copy-Item|Move-Item|"
+                         r"\bgit\s+apply\b|\bpatch\s+-", re.I)
+
+
+def skills_file(session_id: str) -> Path:
+    return marker(session_id).with_name(marker(session_id).name + ".skills")
+
+
+def loaded_skills(session_id: str, transcript: str) -> set[str]:
+    """Skills this session loaded: Skill tool calls recorded by this hook, plus skills anh Phúc typed (`/ak-...`),
+    which reach the model without a tool call and are found in the transcript."""
+    f = skills_file(session_id)
+    names = set(f.read_text(encoding="utf-8").split()) if f.exists() else set()
+    if transcript:
+        try:
+            names |= {n for n in TYPED_SKILL.findall(Path(transcript).read_text(encoding="utf-8", errors="replace"))
+                      if n.startswith(SKILL_PREFIXES) or n in SKILLS_ALLOWED}
+        except OSError:
+            pass
+    return names
+
+
+def remember_skill(session_id: str, name: str) -> None:
+    f = skills_file(session_id)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with f.open("a", encoding="utf-8") as out:
+        out.write(name + "\n")
+
+
+def need_skill(what: str, ship: bool = False) -> None:
+    """Main thread only (CTX["skills"] is None for subagents): the lane's or step's skill comes before the work."""
+    if CTX.get("skills") is None:
+        return
+    skills = CTX["skills"]
+    if (not skills or (ship and not skills & SHIP_SKILLS)) and CTX.get("transcript"):
+        skills = CTX["skills"] = loaded_skills(CTX["session"], CTX["transcript"])  # a skill anh Phúc typed
+    if ship and not (skills & SHIP_SKILLS):
+        raise Block(f"pook-guard: {what} goes through the ship skill. Load `ak-ship` (GitHub PR) or `ak-git` (commits, the "
+                    "GitLab push) first, then run it from inside that skill. Hand-typed git/gh skips its checks.")
+    if not skills:
+        raise Block(f"pook-guard: {what} before any skill. After recall, the next call is the skill that owns this step "
+                    "(the lane table in your prompt: e.g. `ak-debug` then `ak-fix` for a bug, `ak-cook --fast` for a clear "
+                    "small change, `ak-docs` for docs). No skill fits: run `ak skills route \"<what this step needs>\"`; "
+                    "a NONE answer unlocks plain tools.")
+
+
+def in_repo(path: str, cwd: str) -> bool:
+    """True when path (a file or directory, may not exist yet) lies inside a git work tree: that is project code.
+    Scratch files, temp notes and anything outside a repository are not gated."""
+    p = Path(path.strip("\"'") or ".").expanduser()
+    if not p.is_absolute():
+        p = Path(cwd or ".") / p
+    d = p if p.is_dir() else p.parent
+    while not d.exists() and d != d.parent:
+        d = d.parent
+    try:
+        r = subprocess.run(["git", "-C", str(d), "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() == "true"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def shell_writes(command: str, cwd: str) -> bool:
+    body, _ = strip_heredocs(command)
+    if re.search(r"\bpython3?\s+(?:-\w+\s+)*-\s*<<", command):
+        for segment in split_segments(body):  # the cwd the script runs in
+            cwd = follow_cd(segment, cwd)
+        return in_repo(cwd, cwd)
+    for segment in split_segments(body):
+        cwd = follow_cd(segment, cwd)
+        for target in REDIRECT.findall(segment):
+            target = target.strip("\"'")
+            if not EXEMPT.search(target) and in_repo(target.replace("\\", "/"), cwd):
+                return True
+        if SHELL_WRITE.search(segment) and not EXEMPT.search(segment) and in_repo(cwd, cwd):
+            return True
+    return False
+
+
 def handle(event: dict) -> None:
     tool = event.get("tool_name") or ""
     tool_input = event.get("tool_input") or {}
@@ -491,6 +583,9 @@ def handle(event: dict) -> None:
     main_thread = not event.get("agent_id")
     reviewer = (event.get("agent_type") or "") == "code-reviewer"
     command = tool_input.get("command") if tool in SHELL_TOOLS else None
+    session = event.get("session_id") or ""
+    CTX["skills"] = loaded_skills(session, "") if main_thread else None
+    CTX["session"], CTX["transcript"] = session, event.get("transcript_path") or ""
 
     if main_thread:
         flag = marker(event.get("session_id") or "")
@@ -513,8 +608,15 @@ def handle(event: dict) -> None:
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
                 "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
                 + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
+        if main_thread:
+            remember_skill(session, name)
+        return
+    if main_thread and command and re.search(r"\bak(\.exe)?\s+skills\s+route\b", command):
+        remember_skill(session, "route")
     if tool in EDIT_TOOLS:
         target = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "").replace("\\", "/")
+        if target and not EXEMPT.search(target) and in_repo(target, cwd):
+            need_skill(f"editing `{target}`")
         if target.endswith("/" + REVIEW_FILE) or target == REVIEW_FILE:
             if not reviewer:
                 raise Block(f"pook-guard: only a `code-reviewer` writes `{REVIEW_FILE}`; the verdict has to come from the "
@@ -531,6 +633,8 @@ def handle(event: dict) -> None:
             raise Block(f"pook-guard: only a `code-reviewer` writes `{REVIEW_FILE}`; the verdict has to come from the "
                         "independent review, not from the session that made the change.")
         check_command(command, cwd, reviewer)
+        if main_thread and not is_recall(command) and shell_writes(command, cwd):
+            need_skill("writing files from the shell")
 
 
 def main() -> int:
