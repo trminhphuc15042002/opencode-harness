@@ -16,6 +16,8 @@ class PookGuardTest(unittest.TestCase):
         self.state = Path(self.tmp.name) / "state"
         self.work = Path(self.tmp.name) / "work"
         self.work.mkdir()
+        self.state.mkdir()
+        (self.state / "s1").touch()  # session s1 has recalled; recall-gate tests use their own sessions
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -43,10 +45,14 @@ class PookGuardTest(unittest.TestCase):
 
     # recall gate
     def test_skill_and_agent_blocked_before_recall_on_main_thread(self):
-        self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}), "recall Hindsight first")
-        self.assertBlocked(self.run_guard("Agent", {"subagent_type": "planner"}), "recall")
-        self.assertBlocked(self.run_guard("Edit", {"file_path": "a"}), "recall")
-        self.assertAllowed(self.run_guard("Read", {"file_path": "a"}))
+        self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}, session="new"), "recall Hindsight first")
+        self.assertBlocked(self.run_guard("Agent", {"subagent_type": "planner"}, session="new"), "recall")
+        self.assertBlocked(self.run_guard("Edit", {"file_path": "a"}, session="new"), "recall")
+        self.assertBlocked(self.bash("git status", session="new"), "recall")
+        self.assertBlocked(self.run_guard("PowerShell", {"command": "Get-ChildItem"}, session="new"), "recall")
+        self.assertAllowed(self.run_guard("Read", {"file_path": "a"}, session="new"))
+        self.assertAllowed(self.bash('python E:/config_harmess/tools/recall.py --repo "$(pwd)" --rules q', session="new"))
+        self.assertAllowed(self.bash("git status", session="new"))
 
     def test_recall_opens_the_gate_for_that_session_only(self):
         self.recalled("s1")
@@ -82,7 +88,21 @@ class PookGuardTest(unittest.TestCase):
                      self.work / ".claude/skills/team-rules/SKILL.md"):
             self.assertAllowed(self.run_guard("Edit", {"file_path": str(path)}))
 
+    def test_push_options_and_plus_refspecs(self):
+        self.assertBlocked(self.bash("git push origin +feat/x"), "force push")
+        self.assertBlocked(self.bash("git push origin +HEAD:feat/x"), "force push")
+        self.assertBlocked(self.bash("git push -o merge_request.merge_when_pipeline_succeeds origin feat/x"), "auto-merge")
+        self.assertBlocked(self.bash("git push --push-option=merge_request.auto_merge origin feat/x"), "auto-merge")
+        self.assertBlocked(self.bash('git push -o "merge_request.title=done by claude" origin feat/x'), "claude")
+        self.assertAllowed(self.bash("git push -o merge_request.create -o merge_request.target=main origin feat/x"))
+        repo = self.work / "r"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"], check=True)
+        self.assertBlocked(self.bash("git push -o ci.skip origin", cwd=repo), "main")
+
     def test_host_gate_runs_the_wrapped_command_through_the_rules(self):
+        self.assertBlocked(self.bash("ak host gate gh pr merge 1"), "merge")
+        self.assertBlocked(self.bash("ak host gate --max-wait 5m git push origin main"), "main")
         self.assertBlocked(self.bash("ak host gate -- gh pr merge 1"), "merge")
         self.assertBlocked(self.bash("ak host gate --max-wait 10m -- git push origin HEAD:main"), "main")
         self.assertAllowed(self.bash("ak host gate -- pnpm test"))
@@ -109,7 +129,7 @@ class PookGuardTest(unittest.TestCase):
     def test_mentioning_recall_does_not_open_the_gate(self):
         for fake in ("echo recall.py", "python -c \"print('tools/recall.py')\"", "# python tools/recall.py --repo x",
                      "cat E:/config_harmess/tools/recall.py", "python E:/config_harmess/tools/recall.py --help"):
-            self.assertAllowed(self.bash(fake, session="fake"))
+            self.assertBlocked(self.bash(fake, session="fake"), "recall Hindsight first")
             self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}, session="fake"), "recall Hindsight first")
         self.assertAllowed(self.bash("python -I E:\\config_harmess\\tools\\recall.py --repo x --rules q", session="real"))
         self.assertAllowed(self.run_guard("Skill", {"skill": "ak-cook"}, session="real"))

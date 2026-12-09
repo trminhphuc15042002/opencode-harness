@@ -6,7 +6,6 @@ author: Forge Harness
 license: MIT
 metadata:
   tags: [audit, guardrails, static-analysis, testing, agent-instructions, read-only]
-  related_skills: [boring-guardrail]
 ---
 
 # Codebase harden audit
@@ -22,7 +21,7 @@ Adapted from a community audit prompt: a layered frame (codebase and types, stat
 
 ## Boundaries (hard)
 
-- **Read-only.** Do not edit, format, install, migrate, commit or push. The only file you write is the report: `<repo>/.forge/harden-audit.md` (check `git check-ignore -q .forge/x`; if `.forge/` is not ignored, add it to the file printed by `git rev-parse --git-path info/exclude`).
+- **Read-only.** Do not edit, format, install, migrate, commit or push. The only file you write is the report: `<repo>/.forge/harden-audit.md`. One exception, so the report never shows up as a change: when `git check-ignore -q .forge/x` fails, append `.forge/` to the local, untracked file printed by `git rev-parse --git-path info/exclude`. Nothing else is written.
 - Stay inside the repo. Never read files under the home directory: `~/.agentkit/config.yaml` (may hold credentials), `~/.claude*`, `~/.config/*`, `~/.ssh`. Never read `.env` or secret files: inspect `.env.example`, or `ak secrets list` metadata only.
 - Vendor-managed, out of scope: `.agentkit/adapters/`, kit-managed `ak-*` skills and AgentKit agents (local or global), `node_modules/`, generated code. Do not audit them or propose edits to them.
 - Commands you may run: the project's own typecheck, lint and fast unit tests, read-only git. Run each heavy one through `ak host gate -- <cmd>` so it waits out a saturated disk. Never: e2e against shared or production environments, migrations, `install`, deploy, anything that writes outside the repo's build/cache dirs.
@@ -32,7 +31,7 @@ Adapted from a community audit prompt: a layered frame (codebase and types, stat
 1. **Recall.** `python E:/config_harmess/tools/recall.py --repo <repo> --rules "recurring bugs, review findings, fragile areas"`. Past lessons are evidence for area 8.
 2. **Shape.** Layout, languages, package manager, tool configs (tsconfig, eslint/biome, ruff/mypy, go vet...), CI workflows (`.github/workflows`, `.gitlab-ci.yml`), git hooks (husky, lefthook, pre-commit), and the project-owned agent config committed in the repo: `.agentkit/config.yaml` (assertions, hooks), root and subfolder `AGENTS.md` / `CLAUDE.md`, custom non-`ak-*` skills. For code shape and blast radius use codegraph (`codegraph_explore` with `projectPath`); when the repo has no `.codegraph/`, use rg/glob.
 3. **Measure.** Run the existing typecheck, lint and fast test commands as the repo defines them (package.json scripts, Makefile, CI steps). Record for each: exact command, wall time, exit code, number of error lines, and whether the output is concise enough for an agent to fix the problem from it. A command that needs a service you cannot start: record "not run" and why.
-4. **History.** Over the last 6 months (or the whole history if shorter):
+4. **History.** Over the last 6 months (or the whole history if shorter). Run these in Bash; the pipes need `sort`/`uniq`:
    - fix/revert/hotfix commits: `git log --since="6 months ago" --oneline -i -E --grep "fix|revert|hotfix|bug"`
    - high-churn files: `git log --since="6 months ago" --name-only --format= | sort | uniq -c | sort -rn | head -20`
    - files that appear in several fix commits.
