@@ -325,6 +325,12 @@ class PookGuardTest(unittest.TestCase):
         self.assertBlocked(self.spawn("Figma 305:30594", tool="Task"), "no `.forge/figma/` spec")
         self.assertAllowed(self.spawn("Figma review on 2026-12-09, sprint 305-30594 budget"))  # bare hyphen pair
 
+    def test_short_figma_ids_after_a_figma_word_are_covered(self):
+        for brief in ("Build it per Figma 12:45.", "Figma node 1:23", "figma frames I1:2 and 3:4",
+                      "Figma node-id: 7:8", "Figma frame #12:45"):
+            self.assertBlocked(self.spawn(brief), "no `.forge/figma/` spec")
+        self.assertAllowed(self.spawn("Sync about the Figma file at 12:45, then fix app.ts:42."))
+
     def test_figma_spec_path_forms(self):
         spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
         spaced.mkdir(parents=True)

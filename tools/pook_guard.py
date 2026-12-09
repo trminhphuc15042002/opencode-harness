@@ -580,10 +580,14 @@ def shell_writes(command: str, cwd: str) -> bool:
 
 # Agents that write UI code but cannot call Figwright; their Figma values come from files.
 NO_FIGWRIGHT_IMPLEMENTERS = {"fullstack-developer"}
-# A Figma node id, checked only when the brief says Figma: 305:30594, I320:67131, 305%3A30594, or a link's
-# node-id=305-30594. `file.ts:42`, `host:3000`, 19:48 and a bare 305-30594 (a date range, a number pair) do not match.
-FIGMA_NODE = re.compile(r"(?<![\w.:/%])I?\d{1,6}(?::|%3A)\d{3,8}(?![\d:])|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}",
-                        re.IGNORECASE)
+# A Figma node id, checked only when the brief says Figma: 305:30594, I320:67131, 305%3A30594, a link's
+# node-id=305-30594, or a short id (12:45, I1:2) right after "Figma", "node" or "frame" ("Figma node-id: 7:8").
+# `file.ts:42`, `host:3000`, "at 19:48" and a bare 305-30594 (a date range, a number pair) do not match.
+FIGMA_NODE = re.compile(
+    r"(?<![\w.:/%])I?\d{1,6}(?::|%3A)\d{3,8}(?![\d:])"
+    r"|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}"
+    r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*[:#=]?\s*I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
+    re.IGNORECASE)
 # A spec path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
 FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
 FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
