@@ -6,6 +6,7 @@ One ticket/PR maps to one persistent named Git worktree + branch.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,34 @@ def _default_git(*args: str, cwd: Path) -> str:
     except subprocess.CalledProcessError as exc:
         out = (exc.output or "").strip()
         raise TicketSessionError(out or str(exc)) from exc
+
+
+def copy_ignored_env_files(repo: Path, dest: Path, *, git_runner: Optional[GitRunner] = None) -> list[str]:
+    """Copy root `.env` / `.env.*` files from the base checkout that git ignores in the new worktree.
+
+    A new worktree has no untracked files, so the app cannot build or run there
+    until its env file is present. Only ignored files are copied (a file git
+    would track must not be duplicated silently), `.env.example` is skipped, an
+    existing file in the worktree is never overwritten, and contents are never
+    printed: only the names are returned.
+    """
+    git = git_runner or _default_git
+    copied: list[str] = []
+    for src in sorted(Path(repo).iterdir()):
+        name = src.name
+        if not src.is_file() or name == ".env.example" or not (name == ".env" or name.startswith(".env.")):
+            continue
+        # Ask the new worktree: its branch's .gitignore decides whether the copy could be staged there.
+        try:
+            git("check-ignore", "-q", name, cwd=dest)
+        except TicketSessionError:
+            continue
+        target = Path(dest) / name
+        if target.exists():
+            continue
+        shutil.copy2(src, target)
+        copied.append(name)
+    return copied
 
 
 def slug(title: str) -> str:
@@ -151,6 +180,7 @@ def create_ticket_session_worktree(
         "title": title,
         "dry_run": bool(dry_run),
         "created": False,
+        "env_copied": [],
     }
 
     if dry_run:
@@ -168,6 +198,7 @@ def create_ticket_session_worktree(
         base=base_name,
         git_runner=git,
     )
+    result["env_copied"] = copy_ignored_env_files(repo, dest, git_runner=git)
     result["session_cwd"] = str(dest.resolve())
     result["worktree"] = str(dest.resolve())
     result["created"] = True
@@ -185,6 +216,7 @@ def format_session_metadata(meta: Mapping[str, object]) -> str:
         f"TICKET={meta.get('ticket', '')}",
         f"DRY_RUN={'yes' if meta.get('dry_run') else 'no'}",
         f"CREATED={'yes' if meta.get('created') else 'no'}",
+        f"ENV_COPIED={','.join(meta.get('env_copied') or [])}",
     ]
     return "\n".join(lines)
 
