@@ -314,6 +314,59 @@ class PookGuardTest(unittest.TestCase):
         for cmd in ("git diff base..HEAD", "git log --oneline", "git show HEAD", "gh pr view 1", "git branch --show-current"):
             self.assertAllowed(self.bash(cmd, agent="code-reviewer"))
 
+    # Figma spec before UI code
+    def spawn(self, prompt, kind="fullstack-developer", tool="Agent", cwd=None):
+        return self.run_guard(tool, {"subagent_type": kind, "prompt": prompt}, cwd=cwd)
+
+    def test_figma_links_and_task_tool_are_covered(self):
+        for brief in ("See https://www.figma.com/design/abc/Ke-toan?node-id=305-30594&t=x",
+                      "Figma node 305%3A30594", "figma NODE-ID=I320-67131"):
+            self.assertBlocked(self.spawn(brief), "no `.forge/figma/` spec")
+        self.assertBlocked(self.spawn("Figma 305:30594", tool="Task"), "no `.forge/figma/` spec")
+        self.assertAllowed(self.spawn("Figma review on 2026-12-09, sprint 305-30594 budget"))  # bare hyphen pair
+
+    def test_short_figma_ids_after_a_figma_word_are_covered(self):
+        for brief in ("Build it per Figma 12:45.", "Figma node 1:23", "figma frames I1:2 and 3:4",
+                      "Figma node-id: 7:8", "Figma frame #12:45", "Figma 1%3A2"):
+            self.assertBlocked(self.spawn(brief), "no `.forge/figma/` spec")
+        self.assertAllowed(self.spawn("Sync about the Figma file at 12:45, then fix app.ts:42."))
+
+    def test_long_whitespace_after_a_figma_word_stays_fast(self):
+        import time
+        start = time.monotonic()
+        r = self.spawn("Figma" + "\n" * 50000 + "x " + "frame" + " " * 50000 + "y")
+        self.assertAllowed(r)
+        self.assertLess(time.monotonic() - start, 10)  # a quadratic regex needs minutes here (measured 143 s)
+
+    def test_figma_spec_path_forms(self):
+        spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
+        spaced.mkdir(parents=True)
+        (spaced / "index.md").write_text("x", encoding="utf-8")
+        for brief in (f'Figma 305:30594. Values in "{spaced}/".', f"Figma 305:30594. Values in `{spaced}`.",
+                      f"Figma 305:30594. Values in [spec]({spaced}/index.md)."):
+            self.assertAllowed(self.spawn(brief))
+        as_file = self.work / "x" / ".forge"
+        as_file.mkdir(parents=True)
+        (as_file / "figma").write_text("not a dir", encoding="utf-8")
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {as_file / 'figma'}"), "missing or empty")
+
+    def test_ui_brief_with_figma_ids_needs_a_spec_directory(self):
+        self.assertBlocked(self.spawn("Build the form per Figma 305:30594 and 305:31306."), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {spec}/"), "missing or empty")
+        spec.mkdir(parents=True)
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {spec}/"), "missing or empty")
+        (spec / "305-30594.json").write_text("{}", encoding="utf-8")
+        self.assertAllowed(self.spawn(f"Figma 305:30594. Values in {spec}/ only."))
+        self.assertAllowed(self.spawn(f"Figma I320:67131. Values in {str(spec).replace('/', chr(92))}"))
+        self.assertAllowed(self.spawn("Figma 305:30594. Values in .forge/figma/"))  # relative to cwd
+
+    def test_figma_spec_rule_leaves_other_briefs_alone(self):
+        self.assertAllowed(self.spawn("Fix sales-form.tsx:120 and the server on localhost:3000 by 19:48."))
+        self.assertAllowed(self.spawn("Match Figma closely; see src/app.tsx:1200."))
+        self.assertAllowed(self.spawn("Figma 305:30594", kind="general-purpose"))
+        self.assertAllowed(self.spawn("Figma 305:30594", kind="ui-qa"))
+
     def test_unreadable_payload_blocks(self):
         self.assertBlocked(self.run_guard("Bash", {}, raw="not json"), "internal error")
 

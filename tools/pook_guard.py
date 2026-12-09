@@ -34,6 +34,8 @@ Rules
     refused. `git push` and opening a PR/MR also need `ak-ship` or `ak-git` loaded. Subagents are not gated.
 10. Opening a PR/MR (`gh|gh-nexora pr create`, `glab mr create`) needs `.forge/review.md` at the worktree root with
     `Verdict: approve` and `SHA:` matching HEAD. Only a `code-reviewer` subagent may write that file.
+12. Figma spec before UI code: `fullstack-developer` has no Figwright tools, so a brief for it that names Figma node
+    ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file.
 
 Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
 whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
@@ -576,6 +578,43 @@ def shell_writes(command: str, cwd: str) -> bool:
     return False
 
 
+# Agents that write UI code but cannot call Figwright; their Figma values come from files.
+NO_FIGWRIGHT_IMPLEMENTERS = {"fullstack-developer"}
+# A Figma node id, checked only when the brief says Figma: 305:30594, I320:67131, 305%3A30594, a link's
+# node-id=305-30594, or a short id (12:45, I1:2) right after "Figma", "node" or "frame" ("Figma node-id: 7:8").
+# `file.ts:42`, `host:3000`, "at 19:48" and a bare 305-30594 (a date range, a number pair) do not match.
+FIGMA_NODE = re.compile(
+    r"(?<![\w.:/%])I?\d{1,6}(?::|%3A)\d{3,8}(?![\d:])"
+    r"|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}"
+    r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*(?:[:#=]\s*)?I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
+    re.IGNORECASE)
+# A spec path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
+FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
+FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
+
+
+def check_figma_spec(tool_input: dict, cwd: str) -> None:
+    if str(tool_input.get("subagent_type") or "") not in NO_FIGWRIGHT_IMPLEMENTERS:
+        return
+    brief = str(tool_input.get("prompt") or "")
+    if not (re.search(r"(?i)figma", brief) and FIGMA_NODE.search(brief)):
+        return
+    need = ("Export the frames first: spawn `general-purpose` (model sonnet, effort medium) to write Figwright's "
+            "get_design_context, token_map, component_map, icon_map and get_motion_context per block into "
+            "`<worktree>/.forge/figma/`, then name that directory in the brief.")
+    dirs = [m.group(0) for m in FIGMA_SPEC_DIR.finditer(brief)] + [m.group(1) for m in FIGMA_SPEC_QUOTED.finditer(brief)]
+    if not dirs:
+        raise Block("pook-guard: this brief names Figma frames, but `fullstack-developer` cannot call Figwright and the "
+                    "brief points to no `.forge/figma/` spec. " + need)
+    for d in dirs:
+        path = Path(d.replace("\\", "/"))
+        if not path.is_absolute():
+            path = Path(cwd) / path
+        if path.is_dir() and any(p.is_file() for p in path.rglob("*")):
+            return
+    raise Block(f"pook-guard: the Figma spec directory `{dirs[0]}` in this brief is missing or empty. " + need)
+
+
 def handle(event: dict) -> None:
     tool = event.get("tool_name") or ""
     tool_input = event.get("tool_input") or {}
@@ -611,6 +650,8 @@ def handle(event: dict) -> None:
         if main_thread:
             remember_skill(session, name)
         return
+    if tool in ("Agent", "Task"):
+        check_figma_spec(tool_input, cwd)
     if main_thread and command and re.search(r"\bak(\.exe)?\s+skills\s+route\b", command):
         remember_skill(session, "route")
     if tool in EDIT_TOOLS:
