@@ -34,7 +34,7 @@ const MEMORY_INSTRUCTIONS =
 
 const RULES_STATIC =
   "## Standing rules (Hindsight)\n" +
-  "Never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) or say an AI did/approved the work in MR/PR text, comments, commits or tickets; write results and evidence only. " +
+  "Never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, pook, kongming, AI) or say an AI did/approved the work in MR/PR text, comments, commits or tickets; write results and evidence only. " +
   "Before posting external text, recall the rules: `python E:/config_harmess/tools/recall.py --repo <repo> --rules \"<task>\"`.";
 
 let project = "";

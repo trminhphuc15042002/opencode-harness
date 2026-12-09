@@ -100,6 +100,44 @@ class PookGuardTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"], check=True)
         self.assertBlocked(self.bash("git push -o ci.skip origin", cwd=repo), "main")
 
+    def test_pr_needs_review_verdict_for_head(self):
+        repo = self.work / "rv"
+        subprocess.run(["git", "init", "-q", "-b", "feat/x", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"], check=True)
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        create = "gh pr create --title t --body b"
+        self.assertBlocked(self.bash(create, cwd=repo), "no independent review")
+        self.assertBlocked(self.bash("glab mr create --title t --description b", cwd=repo), "no independent review")
+        (repo / ".forge").mkdir()
+        verdict = repo / ".forge" / "review.md"
+        verdict.write_text("Verdict: approve\nSHA: 0000000aaaa\n", encoding="utf-8")
+        self.assertBlocked(self.bash(create, cwd=repo), "no independent review")
+        verdict.write_text("Verdict: request changes\nSHA: " + head + "\n", encoding="utf-8")
+        self.assertBlocked(self.bash(create, cwd=repo), "no independent review")
+        verdict.write_text("# Review\nVerdict: approve\nSHA: " + head[:12] + "\n", encoding="utf-8")
+        self.assertAllowed(self.bash(create, cwd=repo))
+        self.assertAllowed(self.bash("glab mr create --title t --description b", cwd=repo))
+        # the session sits elsewhere and cds into the worktree in the same command
+        self.assertAllowed(self.bash(f'cd "{repo.as_posix()}" && {create}'))
+        self.assertAllowed(self.run_guard("PowerShell", {"command": f'Set-Location "{repo}"; {create}'}))
+        self.assertAllowed(self.bash(f'W="{repo.as_posix()}"; cd "$W" && {create}'))
+        self.assertAllowed(self.run_guard("PowerShell", {"command": f'$W = "{repo}"; Set-Location $W; {create}'}))
+        self.assertBlocked(self.bash(f'cd "$UNKNOWN" && {create}', cwd=repo), "cannot tell which worktree")
+        other = self.work / "other"
+        subprocess.run(["git", "init", "-q", "-b", "feat/y", str(other)], check=True)
+        subprocess.run(["git", "-C", str(other), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"], check=True)
+        self.assertBlocked(self.bash(f'cd "{other.as_posix()}" && {create}', cwd=repo), "no independent review")
+
+    def test_only_code_reviewer_writes_the_verdict(self):
+        path = str(self.work / ".forge" / "review.md")
+        self.assertBlocked(self.run_guard("Write", {"file_path": path}), "only a `code-reviewer`")
+        self.assertBlocked(self.run_guard("Write", {"file_path": path}, agent="fullstack-developer"), "only a `code-reviewer`")
+        self.assertAllowed(self.run_guard("Write", {"file_path": path}, agent="code-reviewer"))
+        self.assertBlocked(self.run_guard("Write", {"file_path": str(self.work / "src.ts")}, agent="code-reviewer"), "only reads")
+        self.assertBlocked(self.bash("echo 'Verdict: approve' > .forge/review.md"), "only a `code-reviewer`")
+        self.assertAllowed(self.bash("cat .forge/review.md"))
+        self.assertAllowed(self.bash("cat > .forge/review.md <<'EOF'\nVerdict: approve\nSHA: abc1234\nEOF", agent="code-reviewer"))
+
     def test_host_gate_runs_the_wrapped_command_through_the_rules(self):
         self.assertBlocked(self.bash("ak host gate gh pr merge 1"), "merge")
         self.assertBlocked(self.bash("ak host gate --max-wait 5m git push origin main"), "main")

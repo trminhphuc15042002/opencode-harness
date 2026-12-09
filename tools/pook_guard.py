@@ -29,6 +29,8 @@ Rules
    `~/.agentkit/`, `~/.claude/hooks/`, and the AgentKit agents in `.claude/agents/`. Kit skills improve through
    `/ak-dogfood`'s personal-fork lane.
 9. `ak host gate [flags] -- <cmd>` is checked as `<cmd>`, so the gate is no way around rules 2-6.
+10. Opening a PR/MR (`gh|gh-nexora pr create`, `glab mr create`) needs `.forge/review.md` at the worktree root with
+    `Verdict: approve` and `SHA:` matching HEAD. Only a `code-reviewer` subagent may write that file.
 
 Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
 whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
@@ -47,7 +49,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b", re.IGNORECASE)
+AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|pook|kongming|\bagent\b|\bAI\b", re.IGNORECASE)
 PROTECTED = re.compile(r"^(?:main|master|develop|dev|staging|production|prod|release(?:[/-].*)?)$", re.IGNORECASE)
 GH = {"gh", "gh-nexora"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -193,7 +195,7 @@ def strip_heredocs(command: str) -> tuple[str, list[str]]:
 
 # Per-command context: what `-F -` reads (heredoc bodies, else the rest of the command) and whether the command
 # writes text other people read (then every heredoc body is scanned).
-CTX: dict = {"stdin": "", "text": False}
+CTX: dict = {"stdin": "", "text": False, "vars": {}, "cd_unknown": False}
 STDIN_PATHS = {"-", "/dev/stdin"}
 
 
@@ -333,6 +335,8 @@ def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool,
     group, verb = (words + ["", ""])[:2]
     if group == "pr" and verb == "merge":
         raise Block("pook-guard: merging is refused. Leave the PR ready for review; reviewers merge it.")
+    if group == "pr" and verb == "create" and not reviewer:
+        check_review_verdict(cwd)
     if group == "api":
         low = segment.lower()
         if re.search(r"/merges?\b|/merge(?:[\s\"'?]|$)", low) or "mergepullrequest" in low or "automerge" in low:
@@ -368,11 +372,38 @@ def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
         raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitLab. Return the verdict instead.")
     if (group in ("mr", "issue") and verb in ("create", "update", "note")) or group == "api":
         CTX["text"] = True
+    if group == "mr" and verb == "create" and not reviewer:
+        check_review_verdict(cwd)
     if group in ("mr", "issue") and verb in ("create", "update", "note"):
         scan(expand(option_values(args, {"-t", "--title", "-d", "--description", "-m", "--message"}), cwd), f"{group} {verb} text")
     if group == "api":
         fields = option_values(args, {"-f", "--raw-field", "-F", "--field"})
         scan(expand([v.split("=", 1)[1] for v in fields if re.match(r"(body|title|description|message)=", v)], cwd), "API text")
+
+
+REVIEW_FILE = ".forge/review.md"
+
+
+def check_review_verdict(cwd: str) -> None:
+    """Opening a PR/MR needs the independent review verdict for the current HEAD."""
+    if CTX.get("cd_unknown"):
+        raise Block("pook-guard: cannot tell which worktree this PR/MR command runs in (a `cd` to a path the hook cannot "
+                    "resolve). Write the path literally: `cd \"<worktree>\" && <command>`.")
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd or None, capture_output=True, text=True, timeout=10)
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cwd or None, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return
+    if top.returncode != 0 or head.returncode != 0:
+        return  # not a git worktree: nothing to compare against
+    text = read_file(str(Path(top.stdout.strip()) / REVIEW_FILE), "")
+    verdict = re.search(r"^Verdict:\s*(\S+)", text, re.M | re.I)
+    sha = re.search(r"^SHA:\s*([0-9a-f]{7,40})", text, re.M | re.I)
+    if not (verdict and verdict.group(1).lower() == "approve" and sha and head.stdout.strip().startswith(sha.group(1).lower())):
+        raise Block(
+            f"pook-guard: no independent review for this HEAD. Opening a PR/MR needs `{REVIEW_FILE}` written by a new "
+            "`code-reviewer` with `Verdict: approve` and `SHA: <git rev-parse HEAD>`. Run the review gate (step 6.4) on "
+            "the current HEAD first.")
 
 
 GATE_OPTS_WITH_VALUE = {"--max-wait", "--max-pause"}
@@ -388,11 +419,41 @@ def gated_command(args: list[str]) -> list[str]:
     return rest
 
 
+CD_PROGS = {"cd", "chdir", "pushd", "set-location", "sl", "push-location"}
+
+
+ASSIGN = re.compile(r"^\s*(?:export\s+|\$)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", re.S)
+
+
+def follow_cd(segment: str, cwd: str) -> str:
+    """`cd <dir> && gh pr create` runs in <dir>: later segments of the same command are checked there.
+    `W=<dir>; cd "$W"` (and PowerShell `$W = "<dir>"; Set-Location $W`) are followed too."""
+    flat = segment.replace("\\", "/")  # Windows paths: shlex would eat the backslashes
+    m = ASSIGN.match(flat)
+    if m and (flat.lstrip().startswith("$") or not tokens_of(flat)):  # a bare assignment, not `VAR=x cmd`
+        vals = tokens_of(m.group(2))
+        CTX["vars"][m.group(1)] = vals[0] if vals else ""
+        return cwd
+    toks = tokens_of(flat)
+    if not toks or prog_name(toks[0]) not in CD_PROGS:
+        return cwd
+    args = [a for a in toks[1:] if a.lower() not in ("-path", "-literalpath")]
+    target = next((a for a in args if not a.startswith("-")), "")
+    target = re.sub(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", lambda v: CTX["vars"].get(v.group(1), v.group(0)), target)
+    if not target or "$" in target:
+        CTX["cd_unknown"] = True
+        return cwd
+    p = Path(target).expanduser()
+    return str(p if p.is_absolute() else Path(cwd or ".") / p)
+
+
 def check_command(command: str, cwd: str, reviewer: bool) -> None:
     wrapper = team_wrapper(cwd) or team_wrapper(command)
     body_free, bodies = strip_heredocs(command)
     CTX["stdin"], CTX["text"] = ("\n".join(bodies) if bodies else command), False
+    CTX["vars"], CTX["cd_unknown"] = {}, False
     for segment in split_segments(body_free):
+        cwd = follow_cd(segment, cwd)
         toks = tokens_of(segment)
         if len(toks) > 2 and prog_name(toks[0]) == "ak" and toks[1:3] == ["host", "gate"]:
             toks = gated_command(toks[3:])  # check the command the gate runs
@@ -452,11 +513,23 @@ def handle(event: dict) -> None:
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
                 "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
                 + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
+    if tool in EDIT_TOOLS:
+        target = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "").replace("\\", "/")
+        if target.endswith("/" + REVIEW_FILE) or target == REVIEW_FILE:
+            if not reviewer:
+                raise Block(f"pook-guard: only a `code-reviewer` writes `{REVIEW_FILE}`; the verdict has to come from the "
+                            "independent review, not from the session that made the change.")
+            return
     if reviewer and tool in EDIT_TOOLS:
-        raise Block("pook-guard: code-reviewer only reads; it does not edit files.")
+        raise Block("pook-guard: code-reviewer only reads; it does not edit files except its verdict, "
+                    f"`{REVIEW_FILE}`.")
     if tool in EDIT_TOOLS:
         check_vendor_path(str(tool_input.get("file_path") or tool_input.get("notebook_path") or ""))
     if isinstance(command, str) and command.strip():
+        if not reviewer and "review.md" in command and re.search(
+                r">|\btee\b|Set-Content|Add-Content|Out-File|\bcp\b|\bmv\b|Copy-Item|Move-Item|sed\s+-i|WriteAllText", command):
+            raise Block(f"pook-guard: only a `code-reviewer` writes `{REVIEW_FILE}`; the verdict has to come from the "
+                        "independent review, not from the session that made the change.")
         check_command(command, cwd, reviewer)
 
 
