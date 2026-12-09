@@ -140,6 +140,43 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
                 dry_run=False,
             )
 
+    def test_create_copies_ignored_root_env_files(self) -> None:
+        (self.repo / ".gitignore").write_text(".env\n.env.local\n", encoding="utf-8")
+        _run(["git", "add", ".gitignore"], self.repo)
+        _run(["git", "commit", "-m", "ignore env"], self.repo)
+        (self.repo / ".env").write_text("DATABASE_URL=postgres://x\n", encoding="utf-8")
+        (self.repo / ".env.local").write_text("A=1\n", encoding="utf-8")
+        (self.repo / ".env.example").write_text("DATABASE_URL=\n", encoding="utf-8")
+        result = create_ticket_session_worktree(
+            repo=self.repo,
+            ticket="APP-14",
+            title="Env copy",
+            worktree_root=self.root,
+            dry_run=False,
+            allow_dirty=True,
+        )
+        wt = Path(result["worktree"])
+        self.assertEqual(result["env_copied"], [".env", ".env.local"])
+        self.assertEqual((wt / ".env").read_bytes(), (self.repo / ".env").read_bytes())
+        self.assertEqual((wt / ".env.local").read_bytes(), (self.repo / ".env.local").read_bytes())
+        self.assertFalse((wt / ".env.example").exists())
+        self.assertIn("ENV_COPIED=.env,.env.local", format_session_metadata(result))
+        self.assertNotIn("postgres://", format_session_metadata(result))
+
+    def test_create_skips_env_file_that_git_does_not_ignore(self) -> None:
+        (self.repo / ".env").write_text("SECRET=1\n", encoding="utf-8")
+        result = create_ticket_session_worktree(
+            repo=self.repo,
+            ticket="APP-15",
+            title="Env not ignored",
+            worktree_root=self.root,
+            dry_run=False,
+            allow_dirty=True,
+        )
+        self.assertEqual(result["env_copied"], [])
+        self.assertFalse((Path(result["worktree"]) / ".env").exists())
+
+
 class CliSmokeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
