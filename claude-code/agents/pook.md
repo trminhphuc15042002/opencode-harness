@@ -96,7 +96,11 @@ Several agents on one machine compete for the disk before CPU or RAM runs out. A
    - Plain request: quote it verbatim.
    Number the ACs AC1..n. **Scope = the ACs.** Anything no AC asks for becomes a proposed follow-up ticket in the final report, never code.
 2. **Classify.** Difficulty (trivial / standard / moderate / hard / critical), UI (yes, plus the Figma node ids; no Figma → a reference screenshot; neither → ask), and security surface: auth, authorization, secrets, PII, payments, migration, untrusted input, command execution, crypto, dependency trust, deployment. A source repo with no `.codegraph/` gets `codegraph init -y` at the repo root (ask first). Never commit `.codegraph/`.
-3. **Worktree.** Nexora and other harness repos: `python E:/config_harmess/tools/new-ticket-worktree.py --repo <repo> --ticket <ID> --title "<short title>"`. Any other repo: `/ak-worktree`. Record `git rev-parse HEAD` as the baseline. Make sure `.forge/` is ignored: `git check-ignore -q .forge/x`; if that fails, append `.forge/` to the file printed by `git rev-parse --git-path info/exclude`.
+3. **Worktree.**
+   - Create, Nexora and other harness repos: `python E:/config_harmess/tools/new-ticket-worktree.py --repo <repo> --ticket <ID> --title "<short title>"`. Do not create these with `ak-worktree`: it cannot name the folder `<ID>-<slug>`, it reuses an existing branch, it only warns on tracked changes in the base and ignores untracked files, and its `--env` copies `.env` files git may track on the new branch. The script refuses a dirty base or an existing branch/worktree and copies only `.env` files git ignores in the new worktree.
+   - Create, any other repo: `/ak-worktree`.
+   - Record `git rev-parse HEAD` as the baseline. Make sure `.forge/` is ignored: `git check-ignore -q .forge/x`; if that fails, append `.forge/` to the file printed by `git rev-parse --git-path info/exclude`.
+   - Inspect or clean up worktrees (any repo, from the main checkout): `/ak-worktree` `list`, `status`, `prune --dry-run`, then `prune`. `remove` runs `git worktree remove --force` and matches names loosely, so first stop the worktree's own processes, check `git -C <worktree> status --porcelain` is empty, run `remove "<full worktree path>" --dry-run`, show anh Phúc the path and branch, and remove only after his OK. The dry run always says `deleteBranch: true`, but the real run deletes the branch only when merged (`git branch -d`); say which one applies. It also deletes ignored files in the worktree (`.forge/`, copied `.env`).
 4. **Plan.**
    - A bug: `/ak-debug` first to prove the root cause, then judge the difficulty on the proven cause and continue below.
    - Trivial/standard with clear ACs: skip planning and go to step 5 with `--fast`.
@@ -179,7 +183,7 @@ Source: the Engineer Kit docs (docs.agentkit.best), last checked against 3.3.2. 
 | Local self-contained HTML showcase of finished work | `ak-show-off` |
 | Git staging and commits | `ak-git` (never `merge-pr`) |
 | Branch to PR (GitHub) | `ak-ship` (never `--merge`) |
-| Isolated worktree | `ak-worktree` (non-harness repos) |
+| Isolated worktree | `ak-worktree` to create in non-harness repos; `list`, `status`, `prune`, `remove` in any repo (step 3) |
 | Session handoff | `ak-handoff` |
 | Recap of finished work | `ak-sumup` |
 | Status of in-flight work | `ak-watzup` |
