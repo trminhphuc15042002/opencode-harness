@@ -602,9 +602,9 @@ CODE_SKILLS = {"ak-cook", "ak-fix"}
 PLAN_MD = re.compile(TOKEN_START + r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+?\.md\b""")
 PLAN_MD_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.md)\b""")
 # A plan directory (`plans/<dir>`), which ak-cook also takes as its plan path.
-PLAN_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?plans[\\/][^\s"'`<>|()\[\]]*)""",
+PLAN_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?(?<![^\\/\s"'`(])plans[\\/][^\s"'`<>|()\[\]]*)""",
                       re.IGNORECASE)
-PLAN_DIR_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?plans[\\/][^"'`()\n]*)""", re.IGNORECASE)
+PLAN_DIR_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?(?<![^\\/"'`(])plans[\\/][^"'`()\n]*)""", re.IGNORECASE)
 
 
 def is_plan_file(written: Path) -> bool:
@@ -620,14 +620,14 @@ def plan_text(args: str, cwd: str) -> str:
     names = [m.group(0) for m in PLAN_MD.finditer(args)] + [m.group(1) for m in PLAN_MD_QUOTED.finditer(args)]
     names += [m.group(1) for m in PLAN_DIR.finditer(args)] + [m.group(1) for m in PLAN_DIR_QUOTED.finditer(args)]
     files: list[Path] = []
-    for name in names:
+    for name in dict.fromkeys(names):
         written = Path(os.path.expanduser(name.strip().replace("\\", "/")))
         path = written if written.is_absolute() else Path(cwd or ".") / written
         if path.is_dir():
             files += sorted(path.glob("*.md"))
         elif path.suffix.lower() == ".md" and is_plan_file(written):
             files.append(path)
-            if path.name.lower() == "plan.md" and path.parent.is_dir():
+            if path.name.lower() == "plan.md" and path.is_file():
                 files += sorted(path.parent.glob("*.md"))
     return "\n".join(read_file(str(f), cwd) for f in dict.fromkeys(files))
 

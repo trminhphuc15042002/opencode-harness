@@ -404,6 +404,13 @@ class PookGuardTest(unittest.TestCase):
         r = self.run_guard("Skill", {"skill": "ak-fix", "args": '"Fix typo in README.md"'}, cwd=repo)
         self.assertAllowed(r)
 
+    def test_a_missing_plan_md_does_not_read_its_neighbours(self):
+        (self.work / "README.md").write_text("Figma 305:30594 needs .forge/figma/\n", encoding="utf-8")
+        (self.work / "floorplans" / "x").mkdir(parents=True)
+        (self.work / "floorplans" / "x" / "notes.md").write_text("Figma 305:30594\n", encoding="utf-8")
+        self.assertAllowed(self.cook('"Fix the wording in plan.md template docs" --auto', skill="ak-fix"))
+        self.assertAllowed(self.cook('"Tidy floorplans/x" --auto', skill="ak-fix"))
+
     def test_cook_check_stays_fast_on_long_tokens(self):
         import time
         plan_dir = self.work / "plans" / "p3"
