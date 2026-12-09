@@ -1,14 +1,136 @@
 # Forge Harness
 
-Bộ cấu hình agent cho OpenCode và Claude Code, dùng để làm việc full-stack theo ticket. Một agent điều phối là **forge** nhận yêu cầu, chia việc cho **14 subagent** chuyên trách, rồi chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý.
+Bộ cấu hình agent cho OpenCode và Claude Code, dùng để làm việc full-stack theo ticket. Có **hai agent điều phối**, mỗi ticket chỉ giao cho một trong hai:
+
+| Agent | Chạy ở đâu | Làm việc bằng | Khi nào dùng |
+|---|---|---|---|
+| **Pook** (ưu tiên) | Claude Code (terminal, T3 Code) | Skill và agent của **AgentKit** (`ak-*`), thêm 4 gate riêng: recall, UI, bảo mật, review độc lập | Mặc định cho ticket mới |
+| **forge** | OpenCode | 14 subagent riêng của harness | Ticket anh đã giao cho forge thì forge làm tới cùng |
+
+Cả hai dùng chung bộ nhớ dài hạn Hindsight (bank `pookchill`), các MCP (hindsight, codegraph, figwright, miro, skillspector) và cùng bộ quy tắc cứng trong [`rules/global-AGENTS.md`](rules/global-AGENTS.md). Cả hai chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý. Không bao giờ merge; người review mới merge.
 
 Repo này chỉ chứa rule, workflow, template và tool. Không chứa code sản phẩm, không chứa secret.
+
+- [Pook trên AgentKit](#pook-trên-agentkit)
+- [Forge và 14 subagent](#forge-là-gì)
+
+---
+
+## Pook trên AgentKit
+
+[AgentKit](https://agentkit.best) (lệnh `ak`, bản stable 3.3.2) là bộ skill và agent cài vào Claude Code. Pook là agent chính của Claude Code (`claude --agent pook`), điều phối ticket qua skill và agent của AgentKit thay vì tự viết quy trình. Định nghĩa nằm ở [`claude-code/agents/pook.md`](claude-code/agents/pook.md); hook bảo vệ ở [`tools/pook_guard.py`](tools/pook_guard.py).
+
+### Cách mở
+
+| Cách | Lệnh |
+|---|---|
+| Terminal | `pook` (launcher nới ngân sách hiển thị skill để mọi skill đều có mô tả) |
+| T3 Code | Provider `Pook`, launch args `--agent pook --settings E:/config_harmess/claude-code/pook-settings.json`; chọn model Opus 5.5, effort Medium |
+
+Rồi gõ "làm ticket NEX-123". Pook không chạy trong OpenChamber, vì agent và hook của AgentKit chỉ có bên Claude Code.
+
+### Luồng ticket
+
+```mermaid
+flowchart TB
+    A([Ticket]) --> R["0. Recall Hindsight<br/>(chưa recall: hook chặn mọi thao tác)"]
+    R --> I["1. Đọc ticket, đánh số AC<br/>Huly / Jira / GitHub"]
+    I --> C["2. Phân loại<br/>độ khó · UI/Figma · bề mặt bảo mật"]
+    C --> W["3. Worktree riêng"]
+    W --> P{"4. Plan"}
+    P -->|nhỏ| K
+    P -->|vừa trở lên: ak-plan| AP{{"Anh duyệt plan"}}
+    AP --> K["5. Code<br/>ak-cook / ak-fix"]
+    K --> G["6. Gate trên đúng HEAD<br/>checks · ui-qa · ak-security · code-reviewer"]
+    G -->|request changes, tối đa 3 vòng| K
+    G -->|approve| S["7. Ship: mở PR/MR<br/>(không merge)"]
+    S --> E([8. Lưu bài học + báo cáo])
+
+    classDef human fill:#fff3cd,stroke:#d4a106,stroke-width:2px,color:#000
+    class AP human
+```
+
+Phạm vi chỉ gồm các AC của ticket; việc ngoài AC thành ticket follow-up, không code. Bug thì `ak-debug` chứng minh nguyên nhân trước khi sửa. Ticket rủi ro cao (auth, thanh toán, migration, public API) chạy thêm `ak-plan red-team` và `validate`. UI có Figma thì `ui-qa` đo bằng số theo Figma, không đánh giá bằng mắt.
+
+### Yêu cầu ngoài luồng ticket (lane)
+
+| Anh nhờ | Pook dùng |
+|---|---|
+| Gõ thẳng `/ak-...` | Chạy đúng skill đó (skill tự chạy pipeline riêng thì từ chối) |
+| Hỏi kỹ thuật, giải thích, tra cứu | `ak-ask`, `ak-explain`, `ak-research`, `ak-debug` |
+| Ý tưởng chưa có AC | Skill theo lĩnh vực (`ak-databases`, `ak-web-testing`, `ak-xia`...) hoặc `ak-brainstorm` → `ak-advise` |
+| Chỉ lên plan | `ak-scout` → `ak-plan` |
+| Review PR/MR của người khác | `ak-review-pr`, `ak-code-review` (chỉ đọc) |
+| Rà bảo mật | `ak-security` (không `--fix`) |
+| Bọc giáp codebase | [`codebase-harden-audit`](skills/codebase-harden-audit/SKILL.md) (chỉ đọc) |
+| Review UX/AX | `ak-enhance-ux-ax` (chế độ báo cáo) |
+| Dự án mới, port tính năng | `ak-research` → `ak-brainstorm` → `ak-cook`; `ak-xia` |
+| Tài liệu, tình hình, bàn giao | `ak-docs`; `ak-watzup`, `ak-sowat`, `ak-retro`; `ak-handoff` |
+| Skill chạy sai | `ak-dogfood` (chạy thử, anh duyệt mới áp dụng) |
+| Máy lag, đầy đĩa | `ak host status`; chỉ liệt kê cache, anh duyệt mới xoá |
+
+### Skill, agent và model
+
+- **Skill được phép:** mọi `ak-*` (trừ `ak-vibe`, `ak-atoz`, `ak-orchestrate`, `ak-team`, `ak-loop`, `ak-bootstrap` vì chúng tự chạy pipeline riêng), `anthropic-skills:*`, và 14 skill của harness (`huly`, `ui-qa-browser-use`, `diagram-design`, `miro-*`, `impeccable`, `humanizer-vi`, `grammar-checker-vi`, `insecure-defaults`, `semgrep`, `differential-review`, `codebase-harden-audit`, `artifact-design`). Skill quy trình của forge và superpowers bị chặn.
+- **Agent:** Pook chỉ gọi agent của AgentKit cộng `ui-qa`, `Explore` và `general-purpose`. Agent của forge (`worker-*`, `arbiter`, `sentinel`, `agentgit`...) bị chặn.
+
+| Agent | Vai trò | Model · effort |
+|---|---|---|
+| `pook` | Điều phối | Opus 5.5 · medium |
+| `planner`, `debugger`, `brainstormer`, `ui-ux-designer` | Plan, tìm nguyên nhân gốc, bàn phương án, thiết kế UI | Opus · medium |
+| `code-reviewer`, `ui-qa` | Gate review độc lập, gate UI | Opus · medium |
+| `fullstack-developer` | Viết code | Sonnet · high |
+| `researcher`, `code-simplifier` | Tra cứu, làm gọn code | Sonnet · medium / low |
+| `tester`, `explore`, `docs-manager` | Chạy test, quét code, tài liệu | Haiku · medium / high / high |
+| `git-manager`, `project-manager`, `journal-writer` | Commit, tiến độ plan, nhật ký sự cố | Haiku · low |
+| `advisor`, `kongming` | Cố vấn (chỉ khi dùng `--advice`) | Fable · medium |
+
+Model của mỗi agent đặt trong file agent đó, không phụ thuộc model của Pook. Model đổi bằng `ak agents model set`; effort ghi bằng [`tools/ak_agent_effort.py`](tools/ak_agent_effort.py).
+
+### Hook bảo vệ (`tools/pook_guard.py`)
+
+Hook chạy trước mỗi lệnh và chặn cứng, kể cả với subagent:
+
+- Chưa recall Hindsight thì chặn mọi lệnh shell, skill, agent và sửa file.
+- Không merge ở đâu hết (`gh pr merge`, `glab mr merge`, auto-merge, push option bật auto-merge). Không push lên `main/master/develop/dev/staging/production/release*`, không force push (kể cả refspec `+`).
+- Mở PR/MR cần `.forge/review.md` do `code-reviewer` ghi, có `Verdict: approve` và `SHA` trùng HEAD.
+- Repo Nexora: `gh` trần bị chặn, phải dùng `gh-nexora`.
+- Nội dung commit, PR/MR, comment và tên branch được quét tên agent theo quy tắc cứng số 1 (cả trong heredoc, `-F -` và push option).
+- Không sửa trực tiếp file do AgentKit quản lý (`.claude/skills/ak-*`, agent của kit, `~/.agentkit`), vì sửa kiểu đó làm `ak update` bỏ qua file ấy mãi mãi.
+- Lệnh bọc trong `ak host gate` vẫn bị kiểm như lệnh gốc.
+
+### Thư mục `.forge/` (bằng chứng của mỗi worktree)
+
+Thư mục này nằm ở gốc worktree, đã ignore nên không bao giờ vào commit hay PR. Mỗi gate ghi kết quả vào đây để hook và Pook kiểm bằng file, không tin lời agent.
+
+| File | Ai ghi | Nội dung |
+|---|---|---|
+| `ui-qa.md` | `ui-qa` | `Verdict: pass/fail/blocked`, `SHA`, số đo theo Figma từng viewport |
+| `review.md` | `code-reviewer` | `Verdict`, `SHA`, kết quả từng AC kèm `file:dòng` |
+| `checks.md`, `split.md` | `tools/verify.py` | Kết quả test, lint, build; gợi ý tách diff quá lớn (repo harness) |
+| `harden-audit.md` | `codebase-harden-audit` | Báo cáo bọc giáp codebase, 8 đến 12 mục kèm bằng chứng |
+
+`arbiter.md` và `sentinel.md` là của forge; Pook không dùng.
+
+### Tải máy (Host Watch của AgentKit)
+
+Nhiều agent cùng lúc tranh nhau ổ đĩa trước khi hết CPU hay RAM. Trước khi chạy song song Pook kiểm `ak host status` (`go`: chạy; `throttle`: tối đa 2 việc nặng; `hold`/`clean`/`unknown`: từng việc một). Lệnh nặng (install, test đầy đủ, build) chạy qua `ak host gate -- <lệnh>`. Pook không tự dọn cache; chỉ liệt kê, anh duyệt mới xoá.
+
+### Cập nhật AgentKit
+
+Nói "update AK" với Pook. Pook chạy `python tools/ak_agent_effort.py update --dry-run`, rồi `update` (gỡ dòng effort, chạy `ak update`, ghi lại effort), rồi kiểm `ak agents model list` báo `in-sync`. Làm như vậy để 16 file agent vẫn nhận được bản cập nhật mới mà vẫn giữ effort đã chọn. `ak skills self-improve` đang bật ở chế độ chỉ ghi nhận; sửa skill của kit đi qua `/ak-dogfood`, không sửa tay.
+
+### Kiểm tra Pook
+
+- Sau khi sửa `pook.md` hay hook: `python tools/sync_claude_code.py`, rồi `python tools/sync_claude_code.py --check` phải báo `ok: 16 agents`.
+- Test của hook: `python -m unittest tests.test_pook_guard`.
+- Repo test có sẵn trên GitHub: `pook-sandbox` (private, ticket giả → PR thật → merge phải bị chặn; test xong đóng PR).
 
 ---
 
 ## Forge là gì?
 
-Forge là agent chính (primary). Anh giao việc cho forge, forge làm năm bước:
+Forge là agent chính (primary) bên OpenCode. Anh giao việc cho forge, forge làm năm bước:
 
 1. **Nhận yêu cầu:** đọc yêu cầu, tra memory, làm rõ chỗ mơ hồ trước khi giao việc.
 2. **Phân loại:** đánh giá độ khó và rủi ro (trivial, standard, moderate, hard; có chạm bảo mật hay UI không).
@@ -207,20 +329,22 @@ Lesson chỉ được tạo sau khi có review thật (không tạo khi push) v�
 | [`workflows/`](workflows/routing.md) | Quy trình: routing, ticket → worktree, review, learning, UI QA, continuity. |
 | [`rules/`](rules/core.md) | Rule cốt lõi, bảo mật, bằng chứng; `global-AGENTS.md` là nguồn duy nhất; `~/.config/opencode/AGENTS.md` là symlink tới nó và `~/.claude/CLAUDE.md` import nó. |
 | [`templates/`](templates/task-brief.md) | Task brief, handoff, verdict, UI evidence matrix. |
-| [`skills/`](skills/forge-fullstack/SKILL.md) | Skill dùng lại được. |
-| [`tools/`](tools/validate-harness.py) | Script validate, worktree, dựng brief, cổng trước khi push, recall Hindsight, đồng bộ sang Claude Code. |
+| [`claude-code/`](claude-code/agents/pook.md) | Phần chỉ có bên Claude Code: agent Pook (`agents/pook.md`) và `pook-settings.json`. OpenCode không đọc thư mục này. |
+| [`skills/`](skills/forge-fullstack/SKILL.md) | Skill dùng lại được, gồm skill của harness mà Pook được phép dùng (ví dụ `codebase-harden-audit`). |
+| [`tools/`](tools/validate-harness.py) | Script validate, worktree, dựng brief, cổng trước khi push, recall Hindsight, đồng bộ sang Claude Code; `pook_guard.py` (hook của Pook) và `ak_agent_effort.py` (cập nhật AgentKit giữ effort). |
 | [`memory/`](memory/README.md) | Handoff theo ticket và đề xuất sửa skill; bài học nằm trong Hindsight. |
 | [`mcp/`](mcp/README.md) | Policy và nguồn gốc các MCP server. |
 | [`tests/`](tests) | Test cho tool và contract của tài liệu. |
 
-Forge là agent chính duy nhất; mọi agent còn lại là subagent của forge.
+Bên OpenCode, forge là agent chính duy nhất; mọi agent còn lại là subagent của forge. Bên Claude Code, Pook là agent chính và gọi agent của AgentKit.
 
 ## Bắt đầu
 
 - Vận hành chi tiết: [`OPERATING-GUIDE.md`](OPERATING-GUIDE.md)
 - Cài lại máy: [`REINSTALL-SETUP.md`](REINSTALL-SETUP.md)
 - Cài đặt OpenCode và Claude Code: [`OPENCODE-SETUP.md`](OPENCODE-SETUP.md)
-- Routing đầy đủ: [`workflows/routing.md`](workflows/routing.md)
+- Routing đầy đủ của forge: [`workflows/routing.md`](workflows/routing.md)
+- Tài liệu AgentKit: <https://docs.agentkit.best/vi/stable/kits/engineer/skills>
 - Sau khi sửa repo:
 
 ```bash
