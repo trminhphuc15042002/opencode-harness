@@ -10,7 +10,8 @@ Exit 0 allows the call; exit 2 blocks it and stderr goes back to the model.
 
 Rules
 1. Recall first (main thread only, a call without `agent_id`): until a shell command that runs
-   `tools/recall.py` has been seen in this session, Agent, Task, Skill and the edit tools are refused.
+   `python tools/recall.py --repo ...` has been seen in this session, Agent, Task, Skill and the edit tools are
+   refused. A command that only mentions recall.py (echo, a comment, `python -c`) does not count.
 2. No merge, anywhere: `gh|gh-nexora pr merge`, `glab mr merge` or an MR auto-merge flag, a `gh api` /
    `glab api` call on a merge endpoint, or a merge/auto-merge GraphQL mutation.
 3. No push to a protected branch (main, master, develop, dev, staging, production, release*), no
@@ -29,6 +30,10 @@ Rules
    `/ak-dogfood`'s personal-fork lane.
 9. `ak host gate [flags] -- <cmd>` is checked as `<cmd>`, so the gate is no way around rules 2-6.
 
+Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
+whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
+here-document bodies are scanned as text when the command writes text (commit, PR/MR/issue, API); `-F -` reads them.
+
 Any unreadable payload or internal error blocks the call (exit 2) with the reason.
 """
 from __future__ import annotations
@@ -44,7 +49,6 @@ from pathlib import Path
 
 AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b", re.IGNORECASE)
 PROTECTED = re.compile(r"^(?:main|master|develop|dev|staging|production|prod|release(?:[/-].*)?)$", re.IGNORECASE)
-SPLIT = re.compile(r"&&|\|\||;|\||\r?\n")
 GH = {"gh", "gh-nexora"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 GATED_TOOLS = {"Agent", "Task", "Skill", "Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -125,9 +129,91 @@ def option_values(args: list[str], names: set[str]) -> list[str]:
     return out
 
 
+def split_segments(command: str) -> list[str]:
+    """Split on unquoted `;`, `|`, `&&`, `||` and newlines. Quotes and PowerShell here-strings (@'...'@, @"..."@)
+    stay inside their segment, so `-m "fix; done"` keeps its whole message."""
+    segments, buf, quote, i, n = [], [], None, 0, len(command)
+    while i < n:
+        c = command[i]
+        if quote:
+            if quote in ("@'", '@"'):
+                if command.startswith(quote[1] + "@", i) and (i == 0 or command[i - 1] in "\r\n"):
+                    buf.append(command[i:i + 2])
+                    quote, i = None, i + 2
+                    continue
+            elif c == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i:i + 2])
+                i += 2
+                continue
+            elif c == quote:
+                quote = None
+            buf.append(c)
+            i += 1
+            continue
+        if command.startswith(("@'", '@"'), i):
+            quote = command[i:i + 2]
+            buf.append(quote)
+            i += 2
+            continue
+        if c in "'\"":
+            quote = c
+        elif command.startswith(("&&", "||"), i):
+            segments.append("".join(buf))
+            buf, i = [], i + 2
+            continue
+        elif c in ";|\n":
+            segments.append("".join(buf))
+            buf, i = [], i + 1
+            continue
+        buf.append(c)
+        i += 1
+    segments.append("".join(buf))
+    return [s for s in (s.strip() for s in segments) if s]
+
+
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def strip_heredocs(command: str) -> tuple[str, list[str]]:
+    """Remove here-document bodies from the command and return them, so they are scanned as text, not run as commands."""
+    lines, out, bodies, i = command.split("\n"), [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        for _, delim in HEREDOC.findall(line):
+            body = []
+            while i < len(lines) and lines[i].strip() != delim:
+                body.append(lines[i])
+                i += 1
+            i += 1  # the terminator line
+            bodies.append("\n".join(body))
+    return "\n".join(out), bodies
+
+
+# Per-command context: what `-F -` reads (heredoc bodies, else the rest of the command) and whether the command
+# writes text other people read (then every heredoc body is scanned).
+CTX: dict = {"stdin": "", "text": False}
+STDIN_PATHS = {"-", "/dev/stdin"}
+
+
+def is_recall(command: str) -> bool:
+    """True only for a real run of tools/recall.py, not for a command that merely mentions it."""
+    for segment in split_segments(command):
+        toks = tokens_of(segment.replace("\\", "/"))  # Windows paths: shlex would eat the backslashes
+        if not toks or prog_name(toks[0]) not in ("python", "python3", "py"):
+            continue
+        args = toks[1:]
+        while args and args[0].startswith("-"):
+            args = args[1:]
+        if args and args[0].replace("\\", "/").endswith("tools/recall.py") and "--repo" in toks:
+            return True
+    return False
+
+
 def read_file(path: str, cwd: str) -> str:
-    if path == "-":
-        return ""
+    if path in STDIN_PATHS:
+        return CTX["stdin"]
     p = Path(path)
     if not p.is_absolute():
         p = Path(cwd or ".") / p
@@ -158,26 +244,37 @@ def scan(texts: list[str], what: str) -> None:
                 "and the evidence, then run the command again.")
 
 
-def current_branch(cwd: str, args: list[str]) -> str:
-    where = cwd or "."
-    if "-C" in args:
-        i = args.index("-C")
-        if i + 1 < len(args):
-            where = args[i + 1] if Path(args[i + 1]).is_absolute() else str(Path(where) / args[i + 1])
+GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
+                       "--super-prefix", "--list-cmds", "--attr-source"}
+
+
+def git_globals(args: list[str]) -> tuple[list[str], list[str]]:
+    """Split `git <global options> <subcommand> ...` into the global options and the rest."""
+    rest, globs = list(args), []
+    while rest and rest[0].startswith("-"):
+        take = 2 if rest[0] in GIT_OPTS_WITH_VALUE else 1
+        globs += rest[:take]
+        rest = rest[take:]
+    return globs, rest
+
+
+def current_branch(cwd: str, globs: list[str]) -> str:
+    keep = [g for g in globs if g not in ("--no-pager", "-p", "--paginate", "-P")]
     try:
-        r = subprocess.run(["git", "-C", where, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, timeout=10)
+        r = subprocess.run(["git", *keep, "rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd or None,
+                           capture_output=True, text=True, timeout=10)
         return r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
 
 
 def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
-    rest = list(args)
-    while rest and rest[0] in ("-C", "-c"):
-        rest = rest[2:]
+    globs, rest = git_globals(args)
     if not rest:
         return
     sub, sub_args = rest[0], rest[1:]
+    if sub == "commit":
+        CTX["text"] = True
     if reviewer and sub in REVIEWER_GIT_WRITE and not (sub == "branch" and all(a.startswith("-") and a in ("-a", "-r", "--list", "-v", "-vv", "--show-current") for a in sub_args)) \
             and not (sub == "worktree" and sub_args[:1] == ["list"]) and not (sub == "stash" and sub_args[:1] == ["list"]):
         raise Block(f"pook-guard: code-reviewer only reads; `git {sub}` changes the repository. Report the finding instead.")
@@ -201,11 +298,11 @@ def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
         for spec in refspecs:
             dst = spec.split(":")[-1].lstrip("+")
             dst = re.sub(r"^refs/heads/", "", dst)
-            if PROTECTED.match(dst) or (":" not in spec and dst.upper() == "HEAD" and PROTECTED.match(current_branch(cwd, args))):
+            if PROTECTED.match(dst) or (":" not in spec and dst.upper() == "HEAD" and PROTECTED.match(current_branch(cwd, globs))):
                 raise Block(f"pook-guard: pushing to `{dst}` is refused. Push the ticket branch and open a PR; reviewers merge it.")
             scan([dst], "branch name")
         if not refspecs:
-            branch = current_branch(cwd, args)
+            branch = current_branch(cwd, globs)
             if branch and PROTECTED.match(branch):
                 raise Block(f"pook-guard: the current branch is `{branch}`; pushing it is refused. Work on a ticket branch.")
             if branch:
@@ -225,6 +322,8 @@ def check_gh(prog: str, args: list[str], segment: str, cwd: str, reviewer: bool,
             raise Block("pook-guard: a merge through `gh api` is refused; reviewers merge the PR.")
     if reviewer and (verb in GH_WRITE_VERBS or (group == "api" and re.search(r"-X\s*(POST|PATCH|PUT|DELETE)|(^|\s)-(f|F)\s|--field|--raw-field", segment, re.I))):
         raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitHub. Return the verdict instead.")
+    if (group in ("pr", "issue") and verb in ("create", "edit", "comment", "review")) or group == "api":
+        CTX["text"] = True
     if group in ("pr", "issue") and verb in ("create", "edit", "comment", "review"):
         scan(expand(option_values(args, {"-t", "--title", "-b", "--body"}), cwd), f"{group} {verb} text")
         for f in option_values(args, {"-F", "--body-file"}):
@@ -250,6 +349,8 @@ def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
         raise Block("pook-guard: a merge through `glab api` is refused; reviewers merge the MR.")
     if reviewer and (verb in GLAB_WRITE_VERBS or (group == "api" and re.search(r"-X\s*(POST|PATCH|PUT|DELETE)|--method\s+(POST|PATCH|PUT|DELETE)|(^|\s)-(f|F)\s|--field|--raw-field", segment, re.I))):
         raise Block("pook-guard: code-reviewer only reads; it does not post, edit or merge on GitLab. Return the verdict instead.")
+    if (group in ("mr", "issue") and verb in ("create", "update", "note")) or group == "api":
+        CTX["text"] = True
     if group in ("mr", "issue") and verb in ("create", "update", "note"):
         scan(expand(option_values(args, {"-t", "--title", "-d", "--description", "-m", "--message"}), cwd), f"{group} {verb} text")
     if group == "api":
@@ -259,8 +360,10 @@ def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
 
 def check_command(command: str, cwd: str, reviewer: bool) -> None:
     wrapper = team_wrapper(cwd) or team_wrapper(command)
-    for segment in SPLIT.split(command):
-        toks = tokens_of(segment.strip())
+    body_free, bodies = strip_heredocs(command)
+    CTX["stdin"], CTX["text"] = ("\n".join(bodies) if bodies else command), False
+    for segment in split_segments(body_free):
+        toks = tokens_of(segment)
         if len(toks) > 2 and prog_name(toks[0]) == "ak" and toks[1:3] == ["host", "gate"]:
             toks = toks[toks.index("--") + 1:] if "--" in toks else []  # check the command the gate runs
         if not toks:
@@ -272,6 +375,8 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
             check_gh(prog, toks[1:], segment, cwd, reviewer, wrapper)
         elif prog == "glab":
             check_glab(toks[1:], segment, cwd, reviewer)
+    if CTX["text"] and bodies:  # e.g. -m "$(cat <<'EOF' ... EOF)" or -F - <<EOF
+        scan(bodies, "here-document text")
 
 
 def check_vendor_path(path: str) -> None:
@@ -298,7 +403,7 @@ def handle(event: dict) -> None:
 
     if main_thread:
         flag = marker(event.get("session_id") or "")
-        if command and "recall.py" in command:
+        if command and is_recall(command):
             flag.parent.mkdir(parents=True, exist_ok=True)
             flag.touch()
         elif tool in GATED_TOOLS and not flag.exists():
