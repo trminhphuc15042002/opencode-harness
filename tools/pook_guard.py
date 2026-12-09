@@ -601,25 +601,34 @@ FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
 CODE_SKILLS = {"ak-cook", "ak-fix"}
 PLAN_MD = re.compile(TOKEN_START + r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+?\.md\b""")
 PLAN_MD_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.md)\b""")
+# A plan directory (`plans/<dir>`), which ak-cook also takes as its plan path.
+PLAN_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?plans[\\/][^\s"'`<>|()\[\]]*)""",
+                      re.IGNORECASE)
+PLAN_DIR_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?plans[\\/][^"'`()\n]*)""", re.IGNORECASE)
 
 
-def is_plan_file(path: Path) -> bool:
-    """Plan and phase files only: a README or a doc named in the args is not the work's plan."""
-    return path.name == "plan.md" or path.name.startswith("phase") or "plans" in path.parts
+def is_plan_file(written: Path) -> bool:
+    """Plan and phase files only, judged on the path as written in the args (not on where the worktree sits):
+    a README or a doc named in the args is not the work's plan."""
+    name = written.name.lower()
+    return name == "plan.md" or name.startswith("phase") or "plans" in (part.lower() for part in written.parts)
 
 
 def plan_text(args: str, cwd: str) -> str:
-    """The plan files named in a cook/fix call; a plan.md brings its sibling files, where Figma ids usually sit."""
+    """The plan files named in a cook/fix call: a plan directory brings its .md files, and so does a plan.md, since
+    the Figma ids usually sit in the phase files beside it."""
     names = [m.group(0) for m in PLAN_MD.finditer(args)] + [m.group(1) for m in PLAN_MD_QUOTED.finditer(args)]
+    names += [m.group(1) for m in PLAN_DIR.finditer(args)] + [m.group(1) for m in PLAN_DIR_QUOTED.finditer(args)]
     files: list[Path] = []
     for name in names:
-        path = Path(os.path.expanduser(name.strip().replace("\\", "/")))
-        path = path if path.is_absolute() else Path(cwd or ".") / path
-        if not is_plan_file(path):
-            continue
-        files.append(path)
-        if path.name == "plan.md" and path.parent.is_dir():
-            files += sorted(p for p in path.parent.glob("*.md") if p != path)
+        written = Path(os.path.expanduser(name.strip().replace("\\", "/")))
+        path = written if written.is_absolute() else Path(cwd or ".") / written
+        if path.is_dir():
+            files += sorted(path.glob("*.md"))
+        elif path.suffix.lower() == ".md" and is_plan_file(written):
+            files.append(path)
+            if path.name.lower() == "plan.md" and path.parent.is_dir():
+                files += sorted(path.parent.glob("*.md"))
     return "\n".join(read_file(str(f), cwd) for f in dict.fromkeys(files))
 
 

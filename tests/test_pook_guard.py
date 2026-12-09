@@ -389,6 +389,21 @@ class PookGuardTest(unittest.TestCase):
                                 "USERPROFILE": str(home_plan.parents[1])})
         self.assertBlocked(r, "no `.forge/figma/` spec")
 
+    def test_cook_reads_a_plan_directory_and_any_case(self):
+        plan_dir = self.work / "plans" / "p4"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "Plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "Phase-01-ui.md").write_text("Figma node-id=305-30594\n", encoding="utf-8")
+        for args in ("plans/p4 --auto", "plans/p4/ --auto", f'"{plan_dir}" --auto', "plans/p4/Plan.md --auto"):
+            self.assertBlocked(self.cook(args), "no `.forge/figma/` spec")
+
+    def test_plans_above_the_worktree_do_not_make_every_md_a_plan(self):
+        repo = Path(self.tmp.name) / "plans" / "repo"
+        repo.mkdir(parents=True)
+        (repo / "README.md").write_text("Figma 305:30594 example\n", encoding="utf-8")
+        r = self.run_guard("Skill", {"skill": "ak-fix", "args": '"Fix typo in README.md"'}, cwd=repo)
+        self.assertAllowed(r)
+
     def test_cook_check_stays_fast_on_long_tokens(self):
         import time
         plan_dir = self.work / "plans" / "p3"
