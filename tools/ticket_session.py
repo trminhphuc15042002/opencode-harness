@@ -35,7 +35,7 @@ def _default_git(*args: str, cwd: Path) -> str:
 
 
 def copy_ignored_env_files(repo: Path, dest: Path, *, git_runner: Optional[GitRunner] = None) -> list[str]:
-    """Copy root `.env` / `.env.*` files that git ignores from the base checkout.
+    """Copy root `.env` / `.env.*` files from the base checkout that git ignores in the new worktree.
 
     A new worktree has no untracked files, so the app cannot build or run there
     until its env file is present. Only ignored files are copied (a file git
@@ -49,8 +49,9 @@ def copy_ignored_env_files(repo: Path, dest: Path, *, git_runner: Optional[GitRu
         name = src.name
         if not src.is_file() or name == ".env.example" or not (name == ".env" or name.startswith(".env.")):
             continue
+        # Ask the new worktree: its branch's .gitignore decides whether the copy could be staged there.
         try:
-            git("check-ignore", "-q", name, cwd=repo)
+            git("check-ignore", "-q", name, cwd=dest)
         except TicketSessionError:
             continue
         target = Path(dest) / name

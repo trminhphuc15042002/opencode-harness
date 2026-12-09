@@ -176,6 +176,25 @@ class CreateTicketSessionWorktreeTests(unittest.TestCase):
         self.assertEqual(result["env_copied"], [])
         self.assertFalse((Path(result["worktree"]) / ".env").exists())
 
+    def test_create_skips_env_file_when_worktree_branch_does_not_ignore_it(self) -> None:
+        _run(["git", "branch", "no-ignore"], self.repo)
+        (self.repo / ".gitignore").write_text(".env\n", encoding="utf-8")
+        _run(["git", "add", ".gitignore"], self.repo)
+        _run(["git", "commit", "-m", "ignore env"], self.repo)
+        (self.repo / ".env").write_text("SECRET=1\n", encoding="utf-8")
+        result = create_ticket_session_worktree(
+            repo=self.repo,
+            ticket="APP-16",
+            title="Env other branch",
+            worktree_root=self.root,
+            base="no-ignore",
+            dry_run=False,
+        )
+        wt = Path(result["worktree"])
+        self.assertEqual(result["env_copied"], [])
+        self.assertFalse((wt / ".env").exists())
+        self.assertEqual(_run(["git", "status", "--porcelain"], wt), "")
+
 
 class CliSmokeTests(unittest.TestCase):
     def setUp(self) -> None:
