@@ -24,6 +24,10 @@ Rules
    comments (`--title`, `--body`, `--body-file`, `gh api -f body=`), and new branch names are scanned with
    the global rule-1 pattern.
 6. `code-reviewer` subagents only read: git and gh commands that change anything are refused.
+8. AgentKit-owned files are not edited in place (Edit/Write tools): `.claude/skills/ak-*`, `.agentkit/adapters/`,
+   `~/.agentkit/`, `~/.claude/hooks/`, and the AgentKit agents in `.claude/agents/`. Kit skills improve through
+   `/ak-dogfood`'s personal-fork lane.
+9. `ak host gate [flags] -- <cmd>` is checked as `<cmd>`, so the gate is no way around rules 2-6.
 
 Any unreadable payload or internal error blocks the call (exit 2) with the reason.
 """
@@ -54,7 +58,13 @@ SKILLS_ALLOWED = {
     "huly", "ui-qa-browser-use", "diagram-design", "miro-code-explain-on-board", "miro-code-review", "miro-code-spec",
     "impeccable", "humanizer-vi", "grammar-checker-vi", "insecure-defaults", "semgrep", "differential-review",
     "artifact-design",  # built-in: publishes a shareable claude.ai artifact page
+    "codebase-harden-audit",
 }
+# AgentKit-owned files: an in-place edit drifts them from the kit, so `ak update` skips them from then on.
+AK_AGENTS = {"planner", "fullstack-developer", "debugger", "tester", "code-reviewer", "code-simplifier", "researcher",
+             "explore", "brainstormer", "advisor", "kongming", "docs-manager", "project-manager", "journal-writer",
+             "git-manager", "ui-ux-designer"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 REVIEWER_GIT_WRITE = {"commit", "push", "merge", "rebase", "reset", "cherry-pick", "am", "apply", "stash",
                       "checkout", "switch", "restore", "clean", "tag", "branch", "worktree"}
 GH_WRITE_VERBS = {"create", "edit", "comment", "review", "merge", "close", "reopen", "ready", "delete", "lock"}
@@ -251,6 +261,8 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
     wrapper = team_wrapper(cwd) or team_wrapper(command)
     for segment in SPLIT.split(command):
         toks = tokens_of(segment.strip())
+        if len(toks) > 2 and prog_name(toks[0]) == "ak" and toks[1:3] == ["host", "gate"]:
+            toks = toks[toks.index("--") + 1:] if "--" in toks else []  # check the command the gate runs
         if not toks:
             continue
         prog = prog_name(toks[0])
@@ -260,6 +272,20 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
             check_gh(prog, toks[1:], segment, cwd, reviewer, wrapper)
         elif prog == "glab":
             check_glab(toks[1:], segment, cwd, reviewer)
+
+
+def check_vendor_path(path: str) -> None:
+    if not path:
+        return
+    p = path.replace("\\", "/").lower()
+    home = str(Path.home()).replace("\\", "/").lower().rstrip("/")
+    agent = re.search(r"/\.claude/agents/([^/]+)\.md$", p)
+    if ("/.claude/skills/ak-" in p or "/.agentkit/adapters/" in p or p.startswith(home + "/.agentkit/")
+            or p.startswith(home + "/.claude/hooks/") or (agent and agent.group(1) in AK_AGENTS)):
+        raise Block(
+            "pook-guard: this file belongs to AgentKit; an in-place edit drifts it and `ak update` stops refreshing it. "
+            "Improve a kit skill through `/ak-dogfood` (its personal-fork lane), change an agent's model with "
+            "`ak agents model set`, and its effort with `python E:/config_harmess/tools/ak_agent_effort.py`.")
 
 
 def handle(event: dict) -> None:
@@ -291,8 +317,10 @@ def handle(event: dict) -> None:
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
                 "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
                 + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
-    if reviewer and tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+    if reviewer and tool in EDIT_TOOLS:
         raise Block("pook-guard: code-reviewer only reads; it does not edit files.")
+    if tool in EDIT_TOOLS:
+        check_vendor_path(str(tool_input.get("file_path") or tool_input.get("notebook_path") or ""))
     if isinstance(command, str) and command.strip():
         check_command(command, cwd, reviewer)
 
