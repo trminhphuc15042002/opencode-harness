@@ -18,6 +18,7 @@ from ticket_session import (  # noqa: E402
     create_ticket_session_worktree,
     ensure_local_forge_ignore,
     format_session_metadata,
+    slug,
 )
 
 
@@ -38,6 +39,18 @@ def _init_repo(path: Path) -> None:
         _run(["git", "branch", "-M", "main"], path)
     except subprocess.CalledProcessError:
         pass
+
+
+class SlugTests(unittest.TestCase):
+    def test_vietnamese_title_keeps_letters_without_diacritics(self) -> None:
+        self.assertEqual(slug("Ô đối tác thành cuộn"), "o-doi-tac-thanh-cuon")
+        self.assertEqual(slug("ĐỒNG BỘ Hóa đơn"), "dong-bo-hoa-don")
+
+    def test_ascii_title_unchanged(self) -> None:
+        self.assertEqual(slug("Worktree cleanup via ak-worktree"), "worktree-cleanup-via-ak-worktree")
+
+    def test_title_without_letters_falls_back(self) -> None:
+        self.assertEqual(slug("!!! ???"), "task")
 
 
 class EnsureForgeIgnoreTests(unittest.TestCase):

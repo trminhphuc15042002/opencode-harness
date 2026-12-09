@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Callable, Mapping, MutableMapping, Optional, Sequence
 
@@ -63,7 +64,10 @@ def copy_ignored_env_files(repo: Path, dest: Path, *, git_runner: Optional[GitRu
 
 
 def slug(title: str) -> str:
-    return (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "task")[:64]
+    # Drop diacritics first so Vietnamese titles keep their letters ("đối" -> "doi").
+    ascii_title = unicodedata.normalize("NFKD", title.lower().replace("đ", "d"))
+    ascii_title = "".join(ch for ch in ascii_title if not unicodedata.combining(ch))
+    return (re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-") or "task")[:64]
 
 
 def ensure_local_forge_ignore(
