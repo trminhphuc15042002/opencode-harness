@@ -89,6 +89,40 @@ class PookGuardTest(unittest.TestCase):
         self.assertAllowed(self.bash("ak host gate --pause-on-hold -- go test ./..."))
         self.assertAllowed(self.bash("ak host status --json"))
 
+    # bypasses found by the codebase audit
+    def test_separators_inside_quotes_do_not_split_the_message(self):
+        self.assertBlocked(self.bash('git commit -m "fix; done by claude"'), "claude")
+        self.assertBlocked(self.bash('git commit -m "fix | reviewed by AI"'), "AI")
+        self.assertBlocked(self.run_guard("PowerShell", {"command": "git commit -m @'\nfix footer\ndone by claude\n'@"}), "claude")
+        self.assertAllowed(self.bash('git commit -m "fix; tidy footer | spacing"'))
+        self.assertAllowed(self.bash("git status; git log --oneline -3 | head -1"))
+        self.assertBlocked(self.bash('echo "a;b" && gh pr merge 1'), "merg")
+
+    def test_here_documents_and_stdin_are_scanned(self):
+        self.assertBlocked(self.bash("git commit -F - <<'EOF'\nfix footer\ndone by claude\nEOF"), "claude")
+        self.assertBlocked(self.bash("git commit -m \"$(cat <<'EOF'\nfix footer\n\nCo-authored by an agent\nEOF\n)\""), "agent")
+        self.assertBlocked(self.bash('echo "made by claude" | git commit -F -'), "claude")
+        self.assertBlocked(self.bash("gh pr create --title t --body-file - <<EOF\nwritten by claude\nEOF"), "claude")
+        self.assertAllowed(self.bash("git commit -F - <<'EOF'\nfix: footer spacing\nEOF"))
+        self.assertAllowed(self.bash("cat <<'EOF' > notes.txt\nclaude worker forge\nEOF"))
+
+    def test_mentioning_recall_does_not_open_the_gate(self):
+        for fake in ("echo recall.py", "python -c \"print('tools/recall.py')\"", "# python tools/recall.py --repo x",
+                     "cat E:/config_harmess/tools/recall.py", "python E:/config_harmess/tools/recall.py --help"):
+            self.assertAllowed(self.bash(fake, session="fake"))
+            self.assertBlocked(self.run_guard("Skill", {"skill": "ak-cook"}, session="fake"), "recall Hindsight first")
+        self.assertAllowed(self.bash("python -I E:\\config_harmess\\tools\\recall.py --repo x --rules q", session="real"))
+        self.assertAllowed(self.run_guard("Skill", {"skill": "ak-cook"}, session="real"))
+
+    def test_git_global_options_do_not_hide_the_push(self):
+        for cmd in ("git --no-pager push origin main", "git --git-dir=.git push origin main",
+                    "git --git-dir .git --work-tree . push origin HEAD:master", "git -c a.b=c --no-pager push -f origin feat/x",
+                    "git -P push --all origin"):
+            self.assertBlocked(self.bash(cmd), "pook-guard")
+        self.assertAllowed(self.bash("git --no-pager push origin feat/T-1-footer"))
+        self.assertBlocked(self.bash('git --no-pager commit -m "by claude"'), "claude")
+        self.assertBlocked(self.bash("git --no-pager commit -m x", agent="code-reviewer"), "only reads")
+
     # merge
     def test_merge_is_refused_everywhere(self):
         for cmd in ("gh pr merge 12 --squash", "gh-nexora pr merge 3 --auto",
