@@ -35,7 +35,9 @@ Rules
 10. Opening a PR/MR (`gh|gh-nexora pr create`, `glab mr create`) needs `.forge/review.md` at the worktree root with
     `Verdict: approve` and `SHA:` matching HEAD. Only a `code-reviewer` subagent may write that file.
 12. Figma spec before UI code: `fullstack-developer` has no Figwright tools, so a brief for it that names Figma node
-    ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file.
+    ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file. The same holds
+    for an `ak-cook` or `ak-fix` call, read from its args and the plan files it names, since that code is written
+    in the main thread.
 
 Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
 whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
@@ -593,10 +595,38 @@ FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge
 FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
 
 
+# Skills that write code in the main thread; their args (and the plan they are given) need the same spec.
+CODE_SKILLS = {"ak-cook", "ak-fix"}
+PLAN_MD = re.compile(r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+\.md\b""")
+
+
+def plan_text(args: str, cwd: str) -> str:
+    """The .md files named in a cook/fix call; a plan.md brings its sibling phase files, where Figma ids usually sit."""
+    texts: list[str] = []
+    for m in PLAN_MD.finditer(args):
+        path = Path(m.group(0).replace("\\", "/"))
+        path = path if path.is_absolute() else Path(cwd or ".") / path
+        files = [path]
+        if path.name == "plan.md" and path.parent.is_dir():
+            files += sorted(p for p in path.parent.glob("*.md") if p != path)[:50]
+        texts += [read_file(str(f), cwd)[:500_000] for f in files]
+    return "\n".join(texts)
+
+
 def check_figma_spec(tool_input: dict, cwd: str) -> None:
-    if str(tool_input.get("subagent_type") or "") not in NO_FIGWRIGHT_IMPLEMENTERS:
-        return
-    brief = str(tool_input.get("prompt") or "")
+    if str(tool_input.get("subagent_type") or "") in NO_FIGWRIGHT_IMPLEMENTERS:
+        need_figma_spec(str(tool_input.get("prompt") or ""), cwd,
+                        "`fullstack-developer` cannot call Figwright and the brief points to")
+
+
+def check_skill_figma_spec(name: str, tool_input: dict, cwd: str) -> None:
+    if name in CODE_SKILLS:
+        args = str(tool_input.get("args") or "")
+        need_figma_spec(args + "\n" + plan_text(args, cwd), cwd,
+                        f"`{name}` writes the UI code here and its args and plan point to")
+
+
+def need_figma_spec(brief: str, cwd: str, who: str) -> None:
     if not (re.search(r"(?i)figma", brief) and FIGMA_NODE.search(brief)):
         return
     need = ("Export the frames first: spawn `general-purpose` (model sonnet, effort medium) to write Figwright's "
@@ -604,8 +634,7 @@ def check_figma_spec(tool_input: dict, cwd: str) -> None:
             "`<worktree>/.forge/figma/`, then name that directory in the brief.")
     dirs = [m.group(0) for m in FIGMA_SPEC_DIR.finditer(brief)] + [m.group(1) for m in FIGMA_SPEC_QUOTED.finditer(brief)]
     if not dirs:
-        raise Block("pook-guard: this brief names Figma frames, but `fullstack-developer` cannot call Figwright and the "
-                    "brief points to no `.forge/figma/` spec. " + need)
+        raise Block(f"pook-guard: this names Figma frames, but {who} no `.forge/figma/` spec. " + need)
     for d in dirs:
         path = Path(d.replace("\\", "/"))
         if not path.is_absolute():
@@ -647,6 +676,7 @@ def handle(event: dict) -> None:
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
                 "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
                 + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
+        check_skill_figma_spec(name, tool_input, cwd)
         if main_thread:
             remember_skill(session, name)
         return

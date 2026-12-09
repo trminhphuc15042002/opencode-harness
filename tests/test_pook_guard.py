@@ -338,6 +338,33 @@ class PookGuardTest(unittest.TestCase):
         self.assertAllowed(r)
         self.assertLess(time.monotonic() - start, 10)  # a quadratic regex needs minutes here (measured 143 s)
 
+    def cook(self, args, skill="ak-cook"):
+        return self.run_guard("Skill", {"skill": skill, "args": args})
+
+    def test_cook_and_fix_with_figma_ids_need_a_spec_directory(self):
+        for skill in ("ak-cook", "ak-fix"):
+            self.assertBlocked(self.cook('"Build the form per Figma 305:30594" --fast', skill), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        spec.mkdir(parents=True)
+        self.assertBlocked(self.cook(f'"Figma 305:30594, values in {spec}/" --fast'), "missing or empty")
+        (spec / "index.md").write_text("x", encoding="utf-8")
+        self.assertAllowed(self.cook(f'"Figma 305:30594, values in {spec}/" --fast'))
+        self.assertAllowed(self.cook('"Fix the total on app.ts:42" --fast'))
+        self.assertAllowed(self.cook('"Figma 305:30594"', skill="ak-plan"))  # planning reads Figma itself
+
+    def test_cook_reads_figma_ids_from_the_plan_it_is_given(self):
+        plan_dir = self.work / "plans" / "p1"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\nPhases: phase-01-ui.md\n", encoding="utf-8")
+        (plan_dir / "phase-01-ui.md").write_text("Build per Figma node-id=305-30594\n", encoding="utf-8")
+        self.assertBlocked(self.cook(f"{plan_dir / 'plan.md'} --auto"), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        spec.mkdir(parents=True)
+        (spec / "305-30594.json").write_text("{}", encoding="utf-8")
+        self.assertAllowed(self.cook(f"{plan_dir / 'plan.md'} --auto. Figma values in {spec}/"))
+        (plan_dir / "phase-01-ui.md").write_text(f"Build per Figma 305:30594 from {spec}/\n", encoding="utf-8")
+        self.assertAllowed(self.cook(f"{plan_dir / 'plan.md'} --auto"))  # the plan itself names the spec
+
     def test_figma_spec_path_forms(self):
         spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
         spaced.mkdir(parents=True)
