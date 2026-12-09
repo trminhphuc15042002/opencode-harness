@@ -59,13 +59,35 @@ class PookGuardTest(unittest.TestCase):
     # skills
     def test_skill_set(self):
         self.recalled()
-        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "artifact-design", "ui-qa-browser-use", "diagram-design"):
+        for name in ("ak-cook", "/ak-plan", "anthropic-skills:docx", "huly", "artifact-design", "ui-qa-browser-use", "diagram-design",
+                     "codebase-harden-audit", "ak-dogfood"):
             self.assertAllowed(self.run_guard("Skill", {"skill": name}))
         for name in ("forge-fullstack", "worker-dispatch", "writing-plans", "executing-plans", "ticket-worktree", ""):
             self.assertBlocked(self.run_guard("Skill", {"skill": name}), "outside Pook's set")
         self.assertBlocked(self.run_guard("Skill", {"skill": "writing-plans"}, agent="planner"), "outside")
         for name in ("ak-vibe", "ak-atoz", "ak-orchestrate", "ak-team", "ak-loop", "/ak-bootstrap"):
             self.assertBlocked(self.run_guard("Skill", {"skill": name}), "own end-to-end pipeline")
+
+    # AgentKit-owned files
+    def test_agentkit_files_are_not_edited_in_place(self):
+        self.recalled()
+        home = Path.home()
+        for path in (home / ".claude/skills/ak-cook/SKILL.md", self.work / ".claude/skills/ak-plan/SKILL.md",
+                     home / ".claude/agents/code-reviewer.md", home / ".claude/hooks/host-pressure-reminder.cjs",
+                     home / ".agentkit/config.yaml", self.work / ".agentkit/adapters/x.json"):
+            self.assertBlocked(self.run_guard("Edit", {"file_path": str(path)}), "belongs to AgentKit")
+        self.assertBlocked(self.run_guard("Write", {"file_path": str(home / ".claude/skills/ak-test/x.md")},
+                                          agent="fullstack-developer"), "ak-dogfood")
+        for path in (self.work / "src/app.ts", self.work / ".agentkit/config.yaml", home / ".claude/agents/ui-qa.md",
+                     self.work / ".claude/skills/team-rules/SKILL.md"):
+            self.assertAllowed(self.run_guard("Edit", {"file_path": str(path)}))
+
+    def test_host_gate_runs_the_wrapped_command_through_the_rules(self):
+        self.assertBlocked(self.bash("ak host gate -- gh pr merge 1"), "merge")
+        self.assertBlocked(self.bash("ak host gate --max-wait 10m -- git push origin HEAD:main"), "main")
+        self.assertAllowed(self.bash("ak host gate -- pnpm test"))
+        self.assertAllowed(self.bash("ak host gate --pause-on-hold -- go test ./..."))
+        self.assertAllowed(self.bash("ak host status --json"))
 
     # merge
     def test_merge_is_refused_everywhere(self):
