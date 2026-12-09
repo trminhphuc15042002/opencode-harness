@@ -365,6 +365,40 @@ class PookGuardTest(unittest.TestCase):
         (plan_dir / "phase-01-ui.md").write_text(f"Build per Figma 305:30594 from {spec}/\n", encoding="utf-8")
         self.assertAllowed(self.cook(f"{plan_dir / 'plan.md'} --auto"))  # the plan itself names the spec
 
+    def test_cook_reads_only_plan_files(self):
+        readme = self.work / "README.md"
+        readme.write_text("Rule example: Figma 305:30594 needs .forge/figma/\n", encoding="utf-8")
+        self.assertAllowed(self.cook(f'"Fix a typo in {readme}" --fast', skill="ak-fix"))
+        self.assertAllowed(self.cook('"Fix a typo in README.md" --fast', skill="ak-fix"))
+
+    def test_cook_plan_path_with_spaces_or_home(self):
+        plan_dir = Path(self.tmp.name) / "my wt" / "plans" / "p1"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "phase-01-ui.md").write_text("Figma node-id=305-30594\n", encoding="utf-8")
+        for args in (f'"{plan_dir / "plan.md"}" --auto', f"`{plan_dir / 'plan.md'}` --auto",
+                     f"[plan]({plan_dir / 'plan.md'}) --auto"):
+            self.assertBlocked(self.cook(args), "no `.forge/figma/` spec")
+        home_plan = Path(self.tmp.name) / "home" / "plans" / "p2"
+        home_plan.mkdir(parents=True)
+        (home_plan / "plan.md").write_text("Figma 305:30594\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, str(GUARD)], capture_output=True, text=True, encoding="utf-8",
+                           input=json.dumps({"session_id": "s1", "tool_name": "Skill", "cwd": str(self.work),
+                                             "tool_input": {"skill": "ak-cook", "args": "~/plans/p2/plan.md --auto"}}),
+                           env={**os.environ, "POOK_GUARD_STATE": str(self.state), "HOME": str(home_plan.parents[1]),
+                                "USERPROFILE": str(home_plan.parents[1])})
+        self.assertBlocked(r, "no `.forge/figma/` spec")
+
+    def test_cook_check_stays_fast_on_long_tokens(self):
+        import time
+        plan_dir = self.work / "plans" / "p3"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "phase-01.md").write_text("Figma 305:30594\n" + "A" * 200_000 + "\n", encoding="utf-8")
+        start = time.monotonic()
+        self.assertBlocked(self.cook(f"{plan_dir / 'plan.md'} --auto " + "B" * 50_000), "no `.forge/figma/` spec")
+        self.assertLess(time.monotonic() - start, 10)
+
     def test_figma_spec_path_forms(self):
         spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
         spaced.mkdir(parents=True)

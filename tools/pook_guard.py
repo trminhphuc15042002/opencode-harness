@@ -590,27 +590,37 @@ FIGMA_NODE = re.compile(
     r"|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}"
     r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*(?:[:#=]\s*)?I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
     re.IGNORECASE)
-# A spec path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
-FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
+# A path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
+# A bare path is matched only from the start of a token; without that anchor a long token costs quadratic time.
+TOKEN_START = r"""(?<![^\s"'`<>|()\[\]])"""
+FIGMA_SPEC_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
 FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
 
 
 # Skills that write code in the main thread; their args (and the plan they are given) need the same spec.
 CODE_SKILLS = {"ak-cook", "ak-fix"}
-PLAN_MD = re.compile(r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+\.md\b""")
+PLAN_MD = re.compile(TOKEN_START + r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+?\.md\b""")
+PLAN_MD_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.md)\b""")
+
+
+def is_plan_file(path: Path) -> bool:
+    """Plan and phase files only: a README or a doc named in the args is not the work's plan."""
+    return path.name == "plan.md" or path.name.startswith("phase") or "plans" in path.parts
 
 
 def plan_text(args: str, cwd: str) -> str:
-    """The .md files named in a cook/fix call; a plan.md brings its sibling phase files, where Figma ids usually sit."""
-    texts: list[str] = []
-    for m in PLAN_MD.finditer(args):
-        path = Path(m.group(0).replace("\\", "/"))
+    """The plan files named in a cook/fix call; a plan.md brings its sibling files, where Figma ids usually sit."""
+    names = [m.group(0) for m in PLAN_MD.finditer(args)] + [m.group(1) for m in PLAN_MD_QUOTED.finditer(args)]
+    files: list[Path] = []
+    for name in names:
+        path = Path(os.path.expanduser(name.strip().replace("\\", "/")))
         path = path if path.is_absolute() else Path(cwd or ".") / path
-        files = [path]
+        if not is_plan_file(path):
+            continue
+        files.append(path)
         if path.name == "plan.md" and path.parent.is_dir():
-            files += sorted(p for p in path.parent.glob("*.md") if p != path)[:50]
-        texts += [read_file(str(f), cwd)[:500_000] for f in files]
-    return "\n".join(texts)
+            files += sorted(p for p in path.parent.glob("*.md") if p != path)
+    return "\n".join(read_file(str(f), cwd) for f in dict.fromkeys(files))
 
 
 def check_figma_spec(tool_input: dict, cwd: str) -> None:
