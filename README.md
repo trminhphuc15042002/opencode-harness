@@ -98,7 +98,7 @@ Hook chạy trước mỗi lệnh và chặn cứng, kể cả với subagent:
 - Nội dung commit, PR/MR, comment và tên branch được quét tên agent theo quy tắc cứng số 1 (cả trong heredoc, `-F -` và push option).
 - Không sửa trực tiếp file do AgentKit quản lý (`.claude/skills/ak-*`, agent của kit, `~/.agentkit`), vì sửa kiểu đó làm `ak update` bỏ qua file ấy mãi mãi.
 - Lệnh bọc trong `ak host gate` vẫn bị kiểm như lệnh gốc.
-- Brief giao cho `fullstack-developer` mà có node id Figma (`305:30594`, `node-id=305-30594`, hoặc id ngắn như `12:45` ngay sau chữ Figma, node, frame) phải trỏ tới thư mục `.forge/figma/` đã có file, vì agent này không gọi được Figwright.
+- Brief giao cho `fullstack-developer`, hoặc tham số của `ak-cook`, `ak-fix` (kể cả file plan được truyền vào), mà có node id Figma (`305:30594`, `node-id=305-30594`, hoặc id ngắn như `12:45` ngay sau chữ Figma, node, frame) phải trỏ tới thư mục `.forge/figma/` đã có file. Lý do: agent code của AgentKit không gọi được Figwright, còn cook và fix thì code ngay trong luồng chính.
 
 ### Thư mục `.forge/` (bằng chứng của mỗi worktree)
 

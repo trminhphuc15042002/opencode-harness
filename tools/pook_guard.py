@@ -35,7 +35,9 @@ Rules
 10. Opening a PR/MR (`gh|gh-nexora pr create`, `glab mr create`) needs `.forge/review.md` at the worktree root with
     `Verdict: approve` and `SHA:` matching HEAD. Only a `code-reviewer` subagent may write that file.
 12. Figma spec before UI code: `fullstack-developer` has no Figwright tools, so a brief for it that names Figma node
-    ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file.
+    ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file. The same holds
+    for an `ak-cook` or `ak-fix` call, read from its args and the plan files it names, since that code is written
+    in the main thread.
 
 Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
 whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
@@ -588,15 +590,62 @@ FIGMA_NODE = re.compile(
     r"|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}"
     r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*(?:[:#=]\s*)?I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
     re.IGNORECASE)
-# A spec path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
-FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
+# A path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
+# A bare path is matched only from the start of a token; without that anchor a long token costs quadratic time.
+TOKEN_START = r"""(?<![^\s"'`<>|()\[\]])"""
+FIGMA_SPEC_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
 FIGMA_SPEC_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.forge[\\/]figma)\b""")
 
 
+# Skills that write code in the main thread; their args (and the plan they are given) need the same spec.
+CODE_SKILLS = {"ak-cook", "ak-fix"}
+PLAN_MD = re.compile(TOKEN_START + r"""(?:[A-Za-z]:)?[^\s"'`<>|()\[\]]+?\.md\b""")
+PLAN_MD_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?\.md)\b""")
+# A plan directory (`plans/<dir>`), which ak-cook also takes as its plan path.
+PLAN_DIR = re.compile(TOKEN_START + r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?(?<![^\\/\s"'`(])plans[\\/][^\s"'`<>|()\[\]]*)""",
+                      re.IGNORECASE)
+PLAN_DIR_QUOTED = re.compile(r"""["'`(]([^"'`()\n]*?(?<![^\\/"'`(])plans[\\/][^"'`()\n]*)""", re.IGNORECASE)
+
+
+def is_plan_file(written: Path) -> bool:
+    """Plan and phase files only, judged on the path as written in the args (not on where the worktree sits):
+    a README or a doc named in the args is not the work's plan."""
+    name = written.name.lower()
+    return name == "plan.md" or name.startswith("phase") or "plans" in (part.lower() for part in written.parts)
+
+
+def plan_text(args: str, cwd: str) -> str:
+    """The plan files named in a cook/fix call: a plan directory brings its .md files, and so does a plan.md, since
+    the Figma ids usually sit in the phase files beside it."""
+    names = [m.group(0) for m in PLAN_MD.finditer(args)] + [m.group(1) for m in PLAN_MD_QUOTED.finditer(args)]
+    names += [m.group(1) for m in PLAN_DIR.finditer(args)] + [m.group(1) for m in PLAN_DIR_QUOTED.finditer(args)]
+    files: list[Path] = []
+    for name in dict.fromkeys(names):
+        written = Path(os.path.expanduser(name.strip().replace("\\", "/")))
+        path = written if written.is_absolute() else Path(cwd or ".") / written
+        if path.is_dir():
+            files += sorted(path.glob("*.md"))
+        elif path.suffix.lower() == ".md" and is_plan_file(written):
+            files.append(path)
+            if path.name.lower() == "plan.md" and path.is_file():
+                files += sorted(path.parent.glob("*.md"))
+    return "\n".join(read_file(str(f), cwd) for f in dict.fromkeys(files))
+
+
 def check_figma_spec(tool_input: dict, cwd: str) -> None:
-    if str(tool_input.get("subagent_type") or "") not in NO_FIGWRIGHT_IMPLEMENTERS:
-        return
-    brief = str(tool_input.get("prompt") or "")
+    if str(tool_input.get("subagent_type") or "") in NO_FIGWRIGHT_IMPLEMENTERS:
+        need_figma_spec(str(tool_input.get("prompt") or ""), cwd,
+                        "`fullstack-developer` cannot call Figwright and the brief points to")
+
+
+def check_skill_figma_spec(name: str, tool_input: dict, cwd: str) -> None:
+    if name in CODE_SKILLS:
+        args = str(tool_input.get("args") or "")
+        need_figma_spec(args + "\n" + plan_text(args, cwd), cwd,
+                        f"`{name}` writes the UI code here and its args and plan point to")
+
+
+def need_figma_spec(brief: str, cwd: str, who: str) -> None:
     if not (re.search(r"(?i)figma", brief) and FIGMA_NODE.search(brief)):
         return
     need = ("Export the frames first: spawn `general-purpose` (model sonnet, effort medium) to write Figwright's "
@@ -604,8 +653,7 @@ def check_figma_spec(tool_input: dict, cwd: str) -> None:
             "`<worktree>/.forge/figma/`, then name that directory in the brief.")
     dirs = [m.group(0) for m in FIGMA_SPEC_DIR.finditer(brief)] + [m.group(1) for m in FIGMA_SPEC_QUOTED.finditer(brief)]
     if not dirs:
-        raise Block("pook-guard: this brief names Figma frames, but `fullstack-developer` cannot call Figwright and the "
-                    "brief points to no `.forge/figma/` spec. " + need)
+        raise Block(f"pook-guard: this names Figma frames, but {who} no `.forge/figma/` spec. " + need)
     for d in dirs:
         path = Path(d.replace("\\", "/"))
         if not path.is_absolute():
@@ -647,6 +695,7 @@ def handle(event: dict) -> None:
                 f"pook-guard: skill `{name}` is outside Pook's set. Use the AgentKit equivalent (`ak skills route "
                 "\"<task>\"` names one). Allowed: every `ak-*` and `anthropic-skills:*` skill, plus "
                 + ", ".join(sorted(SKILLS_ALLOWED)) + ".")
+        check_skill_figma_spec(name, tool_input, cwd)
         if main_thread:
             remember_skill(session, name)
         return

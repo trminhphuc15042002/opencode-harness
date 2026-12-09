@@ -338,6 +338,89 @@ class PookGuardTest(unittest.TestCase):
         self.assertAllowed(r)
         self.assertLess(time.monotonic() - start, 10)  # a quadratic regex needs minutes here (measured 143 s)
 
+    def cook(self, args, skill="ak-cook"):
+        return self.run_guard("Skill", {"skill": skill, "args": args})
+
+    def test_cook_and_fix_with_figma_ids_need_a_spec_directory(self):
+        for skill in ("ak-cook", "ak-fix"):
+            self.assertBlocked(self.cook('"Build the form per Figma 305:30594" --fast', skill), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        spec.mkdir(parents=True)
+        self.assertBlocked(self.cook(f'"Figma 305:30594, values in {spec}/" --fast'), "missing or empty")
+        (spec / "index.md").write_text("x", encoding="utf-8")
+        self.assertAllowed(self.cook(f'"Figma 305:30594, values in {spec}/" --fast'))
+        self.assertAllowed(self.cook('"Fix the total on app.ts:42" --fast'))
+        self.assertAllowed(self.cook('"Figma 305:30594"', skill="ak-plan"))  # planning reads Figma itself
+
+    def test_cook_reads_figma_ids_from_the_plan_it_is_given(self):
+        plan_dir = self.work / "plans" / "p1"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\nPhases: phase-01-ui.md\n", encoding="utf-8")
+        (plan_dir / "phase-01-ui.md").write_text("Build per Figma node-id=305-30594\n", encoding="utf-8")
+        self.assertBlocked(self.cook(f"{plan_dir / 'plan.md'} --auto"), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        spec.mkdir(parents=True)
+        (spec / "305-30594.json").write_text("{}", encoding="utf-8")
+        self.assertAllowed(self.cook(f"{plan_dir / 'plan.md'} --auto. Figma values in {spec}/"))
+        (plan_dir / "phase-01-ui.md").write_text(f"Build per Figma 305:30594 from {spec}/\n", encoding="utf-8")
+        self.assertAllowed(self.cook(f"{plan_dir / 'plan.md'} --auto"))  # the plan itself names the spec
+
+    def test_cook_reads_only_plan_files(self):
+        readme = self.work / "README.md"
+        readme.write_text("Rule example: Figma 305:30594 needs .forge/figma/\n", encoding="utf-8")
+        self.assertAllowed(self.cook(f'"Fix a typo in {readme}" --fast', skill="ak-fix"))
+        self.assertAllowed(self.cook('"Fix a typo in README.md" --fast', skill="ak-fix"))
+
+    def test_cook_plan_path_with_spaces_or_home(self):
+        plan_dir = Path(self.tmp.name) / "my wt" / "plans" / "p1"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "phase-01-ui.md").write_text("Figma node-id=305-30594\n", encoding="utf-8")
+        for args in (f'"{plan_dir / "plan.md"}" --auto', f"`{plan_dir / 'plan.md'}` --auto",
+                     f"[plan]({plan_dir / 'plan.md'}) --auto"):
+            self.assertBlocked(self.cook(args), "no `.forge/figma/` spec")
+        home_plan = Path(self.tmp.name) / "home" / "plans" / "p2"
+        home_plan.mkdir(parents=True)
+        (home_plan / "plan.md").write_text("Figma 305:30594\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, str(GUARD)], capture_output=True, text=True, encoding="utf-8",
+                           input=json.dumps({"session_id": "s1", "tool_name": "Skill", "cwd": str(self.work),
+                                             "tool_input": {"skill": "ak-cook", "args": "~/plans/p2/plan.md --auto"}}),
+                           env={**os.environ, "POOK_GUARD_STATE": str(self.state), "HOME": str(home_plan.parents[1]),
+                                "USERPROFILE": str(home_plan.parents[1])})
+        self.assertBlocked(r, "no `.forge/figma/` spec")
+
+    def test_cook_reads_a_plan_directory_and_any_case(self):
+        plan_dir = self.work / "plans" / "p4"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "Plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "Phase-01-ui.md").write_text("Figma node-id=305-30594\n", encoding="utf-8")
+        for args in ("plans/p4 --auto", "plans/p4/ --auto", f'"{plan_dir}" --auto', "plans/p4/Plan.md --auto"):
+            self.assertBlocked(self.cook(args), "no `.forge/figma/` spec")
+
+    def test_plans_above_the_worktree_do_not_make_every_md_a_plan(self):
+        repo = Path(self.tmp.name) / "plans" / "repo"
+        repo.mkdir(parents=True)
+        (repo / "README.md").write_text("Figma 305:30594 example\n", encoding="utf-8")
+        r = self.run_guard("Skill", {"skill": "ak-fix", "args": '"Fix typo in README.md"'}, cwd=repo)
+        self.assertAllowed(r)
+
+    def test_a_missing_plan_md_does_not_read_its_neighbours(self):
+        (self.work / "README.md").write_text("Figma 305:30594 needs .forge/figma/\n", encoding="utf-8")
+        (self.work / "floorplans" / "x").mkdir(parents=True)
+        (self.work / "floorplans" / "x" / "notes.md").write_text("Figma 305:30594\n", encoding="utf-8")
+        self.assertAllowed(self.cook('"Fix the wording in plan.md template docs" --auto', skill="ak-fix"))
+        self.assertAllowed(self.cook('"Tidy floorplans/x" --auto', skill="ak-fix"))
+
+    def test_cook_check_stays_fast_on_long_tokens(self):
+        import time
+        plan_dir = self.work / "plans" / "p3"
+        plan_dir.mkdir(parents=True)
+        (plan_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        (plan_dir / "phase-01.md").write_text("Figma 305:30594\n" + "A" * 200_000 + "\n", encoding="utf-8")
+        start = time.monotonic()
+        self.assertBlocked(self.cook(f"{plan_dir / 'plan.md'} --auto " + "B" * 50_000), "no `.forge/figma/` spec")
+        self.assertLess(time.monotonic() - start, 10)
+
     def test_figma_spec_path_forms(self):
         spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"
         spaced.mkdir(parents=True)
