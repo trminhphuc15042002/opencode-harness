@@ -314,6 +314,27 @@ class PookGuardTest(unittest.TestCase):
         for cmd in ("git diff base..HEAD", "git log --oneline", "git show HEAD", "gh pr view 1", "git branch --show-current"):
             self.assertAllowed(self.bash(cmd, agent="code-reviewer"))
 
+    # Figma spec before UI code
+    def spawn(self, prompt, kind="fullstack-developer"):
+        return self.run_guard("Agent", {"subagent_type": kind, "prompt": prompt})
+
+    def test_ui_brief_with_figma_ids_needs_a_spec_directory(self):
+        self.assertBlocked(self.spawn("Build the form per Figma 305:30594 and 305:31306."), "no `.forge/figma/` spec")
+        spec = self.work / ".forge" / "figma"
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {spec}/"), "missing or empty")
+        spec.mkdir(parents=True)
+        self.assertBlocked(self.spawn(f"Figma 305:30594. Values in {spec}/"), "missing or empty")
+        (spec / "305-30594.json").write_text("{}", encoding="utf-8")
+        self.assertAllowed(self.spawn(f"Figma 305:30594. Values in {spec}/ only."))
+        self.assertAllowed(self.spawn(f"Figma I320:67131. Values in {str(spec).replace('/', chr(92))}"))
+        self.assertAllowed(self.spawn("Figma 305:30594. Values in .forge/figma/"))  # relative to cwd
+
+    def test_figma_spec_rule_leaves_other_briefs_alone(self):
+        self.assertAllowed(self.spawn("Fix sales-form.tsx:120 and the server on localhost:3000 by 19:48."))
+        self.assertAllowed(self.spawn("Match Figma closely; see src/app.tsx:1200."))
+        self.assertAllowed(self.spawn("Figma 305:30594", kind="general-purpose"))
+        self.assertAllowed(self.spawn("Figma 305:30594", kind="ui-qa"))
+
     def test_unreadable_payload_blocks(self):
         self.assertBlocked(self.run_guard("Bash", {}, raw="not json"), "internal error")
 
