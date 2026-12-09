@@ -10,8 +10,8 @@ Exit 0 allows the call; exit 2 blocks it and stderr goes back to the model.
 
 Rules
 1. Recall first (main thread only, a call without `agent_id`): until a shell command that runs
-   `python tools/recall.py --repo ...` has been seen in this session, Agent, Task, Skill and the edit tools are
-   refused. A command that only mentions recall.py (echo, a comment, `python -c`) does not count.
+   `python tools/recall.py --repo ...` has been seen in this session, Agent, Task, Skill, the edit tools and every
+   other shell command are refused (hard rule 3: recall is the first tool call). A command that only mentions recall.py (echo, a comment, `python -c`) does not count.
 2. No merge, anywhere: `gh|gh-nexora pr merge`, `glab mr merge` or an MR auto-merge flag, a `gh api` /
    `glab api` call on a merge endpoint, or a merge/auto-merge GraphQL mutation.
 3. No push to a protected branch (main, master, develop, dev, staging, production, release*), no
@@ -248,6 +248,9 @@ GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "-
                        "--super-prefix", "--list-cmds", "--attr-source"}
 
 
+PUSH_OPTS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
 def git_globals(args: list[str]) -> tuple[list[str], list[str]]:
     """Split `git <global options> <subcommand> ...` into the global options and the rest."""
     rest, globs = list(args), []
@@ -288,14 +291,28 @@ def check_git(args: list[str], cwd: str, reviewer: bool) -> None:
             names += [a for a in sub_args if not a.startswith("-")][:1]
         scan(names, "branch name")
     if sub == "push":
+        push_opts = option_values(sub_args, {"-o", "--push-option"})
+        if any(re.match(r"merge_request\.(merge_when_pipeline_succeeds|auto_merge)", o, re.I) for o in push_opts):
+            raise Block("pook-guard: a push option that turns on auto-merge is refused; reviewers merge the MR.")
+        scan([o.split("=", 1)[1] for o in push_opts if re.match(r"merge_request\.(title|description)=", o, re.I)],
+             "MR text in a push option")
         flags = [a for a in sub_args if a.startswith("-")]
         if any(f in ("--force", "-f") or (f.startswith("-") and not f.startswith("--") and "f" in f[1:]) for f in flags):
             raise Block("pook-guard: force push is refused. Use `--force-with-lease` on your own feature branch, or ask anh Phúc.")
         if any(f in ("--mirror", "--all") for f in flags):
             raise Block("pook-guard: `git push --mirror/--all` is refused; push only the ticket branch.")
-        positional = [a for a in sub_args if not a.startswith("-")]
+        positional, skip = [], False
+        for a in sub_args:  # option values (-o ci.skip) are not the remote or a refspec
+            if skip:
+                skip = False
+            elif a in PUSH_OPTS_WITH_VALUE:
+                skip = True
+            elif not a.startswith("-"):
+                positional.append(a)
         refspecs = positional[1:]
         for spec in refspecs:
+            if spec.startswith("+"):
+                raise Block("pook-guard: a `+` refspec is a force push. Use `--force-with-lease` on your own feature branch.")
             dst = spec.split(":")[-1].lstrip("+")
             dst = re.sub(r"^refs/heads/", "", dst)
             if PROTECTED.match(dst) or (":" not in spec and dst.upper() == "HEAD" and PROTECTED.match(current_branch(cwd, globs))):
@@ -358,6 +375,19 @@ def check_glab(args: list[str], segment: str, cwd: str, reviewer: bool) -> None:
         scan(expand([v.split("=", 1)[1] for v in fields if re.match(r"(body|title|description|message)=", v)], cwd), "API text")
 
 
+GATE_OPTS_WITH_VALUE = {"--max-wait", "--max-pause"}
+
+
+def gated_command(args: list[str]) -> list[str]:
+    """The command `ak host gate [flags] [--] <cmd>` runs; the `--` is optional."""
+    if "--" in args:
+        return args[args.index("--") + 1:]
+    rest = list(args)
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in GATE_OPTS_WITH_VALUE else rest[1:]
+    return rest
+
+
 def check_command(command: str, cwd: str, reviewer: bool) -> None:
     wrapper = team_wrapper(cwd) or team_wrapper(command)
     body_free, bodies = strip_heredocs(command)
@@ -365,7 +395,7 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
     for segment in split_segments(body_free):
         toks = tokens_of(segment)
         if len(toks) > 2 and prog_name(toks[0]) == "ak" and toks[1:3] == ["host", "gate"]:
-            toks = toks[toks.index("--") + 1:] if "--" in toks else []  # check the command the gate runs
+            toks = gated_command(toks[3:])  # check the command the gate runs
         if not toks:
             continue
         prog = prog_name(toks[0])
@@ -406,7 +436,7 @@ def handle(event: dict) -> None:
         if command and is_recall(command):
             flag.parent.mkdir(parents=True, exist_ok=True)
             flag.touch()
-        elif tool in GATED_TOOLS and not flag.exists():
+        elif (tool in GATED_TOOLS or tool in SHELL_TOOLS) and not flag.exists():
             raise Block(
                 "pook-guard: recall Hindsight first. Run `python E:/config_harmess/tools/recall.py --repo <repo or "
                 "worktree> --rules \"<what the ticket is about>\"` as your first action (exit 3 = Hindsight down: say so "
