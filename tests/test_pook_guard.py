@@ -327,9 +327,16 @@ class PookGuardTest(unittest.TestCase):
 
     def test_short_figma_ids_after_a_figma_word_are_covered(self):
         for brief in ("Build it per Figma 12:45.", "Figma node 1:23", "figma frames I1:2 and 3:4",
-                      "Figma node-id: 7:8", "Figma frame #12:45"):
+                      "Figma node-id: 7:8", "Figma frame #12:45", "Figma 1%3A2"):
             self.assertBlocked(self.spawn(brief), "no `.forge/figma/` spec")
         self.assertAllowed(self.spawn("Sync about the Figma file at 12:45, then fix app.ts:42."))
+
+    def test_long_whitespace_after_a_figma_word_stays_fast(self):
+        import time
+        start = time.monotonic()
+        r = self.spawn("Figma" + "\n" * 50000 + "x " + "frame" + " " * 50000 + "y")
+        self.assertAllowed(r)
+        self.assertLess(time.monotonic() - start, 10)  # a quadratic regex needs minutes here (measured 143 s)
 
     def test_figma_spec_path_forms(self):
         spaced = Path(self.tmp.name) / "my wt" / ".forge" / "figma"

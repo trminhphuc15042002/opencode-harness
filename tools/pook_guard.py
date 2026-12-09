@@ -586,7 +586,7 @@ NO_FIGWRIGHT_IMPLEMENTERS = {"fullstack-developer"}
 FIGMA_NODE = re.compile(
     r"(?<![\w.:/%])I?\d{1,6}(?::|%3A)\d{3,8}(?![\d:])"
     r"|node-id=I?\d{1,6}(?:-|:|%3A)\d{1,8}"
-    r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*[:#=]?\s*I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
+    r"|\b(?:figma|nodes?|frames?)(?:[\s-]*(?:node|frame)s?)?(?:[\s-]*ids?)?\s*(?:[:#=]\s*)?I?\d{1,6}(?::|%3A)\d{1,8}(?![\d:])",
     re.IGNORECASE)
 # A spec path: a bare token, or text inside quotes, backticks or a markdown link target, so a path with spaces counts.
 FIGMA_SPEC_DIR = re.compile(r"""((?:[A-Za-z]:)?[^\s"'`<>|()\[\]]*?)[\\/]?\.forge[\\/]figma\b""")
