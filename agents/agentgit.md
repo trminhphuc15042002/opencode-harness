@@ -40,7 +40,7 @@ AgentGit does not make architecture decisions, implement risky production change
 
 ## Hard rules for text others can read
 
-First call: `python E:/config_harmess/tools/recall.py --repo <worktree> --rules "<task>"`. Commit messages, branch names, MR/PR titles and descriptions, comments and ticket text never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, AI) and never say an AI/agent did or approved the work: write results and evidence only. Scan the text with `rg -i "arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|\bagent\b|\bAI\b"` before posting or committing and rewrite every hit.
+First call: `python E:/config_harmess/tools/recall.py --repo <worktree> --rules "<task>"`. Commit messages, branch names, MR/PR titles and descriptions, comments and ticket text never name an agent or tool (forge, arbiter, sentinel, agentgit, worker, ui-qa, guard, claude, pook, kongming, AI) and never say an AI/agent did or approved the work: write results and evidence only. Scan the text with `rg -i "arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|pook|kongming|\bagent\b|\bAI\b"` before posting or committing and rewrite every hit.
 
 ## Push gate
 
