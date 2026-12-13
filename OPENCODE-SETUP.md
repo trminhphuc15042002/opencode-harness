@@ -199,7 +199,7 @@ Prevention: regression test/CI > rule/config > reusable skill > bài học trong
 
 | File/Dir | Vai trò |
 |---|---|
-| `opencode.json` | MCP servers (codegraph, skillspector, hindsight, figwright, miro), plugins, default model (agent Claude qua plugin claude-code; không khai báo `provider` riêng, không khai báo `default_agent`: chọn `forge` trong OpenChamber; khối `agent` JSON đã xoá) |
+| `opencode.json` | MCP servers (codegraph, hindsight, figwright, miro), plugins, default model (agent Claude qua plugin claude-code; không khai báo `provider` riêng, không khai báo `default_agent`: chọn `forge` trong OpenChamber; khối `agent` JSON đã xoá) |
 | `AGENTS.md` | Global instructions: Hindsight memory, forge routing, coding discipline, skill loading, GitHub routing |
 | `agent/*.md` (15, junction) | Định nghĩa agent loadable (frontmatter model/mode) |
 | `commands/*.md` (10) | Slash commands: routing, task-lifecycle, ticket-to-worktree, learning, cross-pr-review, context-continuity, continuous-learning-usage, ui-ux-evidence, recall, remember |
@@ -236,7 +236,7 @@ Danh sách dưới đây phải khớp thư mục có `SKILL.md` ngay dưới `s
 Ngoài danh sách trên còn `skills/volt/` (bộ skill bên thứ ba, xem dưới) và các file ghi nguồn `skills/*.upstream.json`.
 
 ### Skill vendored: nguồn, bản ghim, giấy phép
-Skill bên thứ ba được chép vào repo (không clone ngoài repo, không `.gitignore`). Mỗi nguồn có một file ghi lại repo gốc, bản ghim (commit SHA hoặc tag), kết quả quét skillspector, thay đổi cục bộ và phần bỏ qua:
+Skill bên thứ ba được chép vào repo (không clone ngoài repo, không `.gitignore`). Mỗi nguồn có một file ghi lại repo gốc, bản ghim (commit SHA hoặc tag), kết quả quét (skillspector trước 13/12/2026, sau đó `ak skills audit`), thay đổi cục bộ và phần bỏ qua:
 
 | File ghi nguồn | Skill |
 |---|---|

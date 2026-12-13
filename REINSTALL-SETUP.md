@@ -50,7 +50,7 @@ graph TD
 | `C:\Users\trmin\.hindsight\` + `~/.pg0` | Hindsight daemon + DB (bank: backup qua `hermes/sync_backup.py`) | ⚠️ data | ❌ |
 | `E:\backups\retired-2026-10-17\` | Lưu trữ đồ đã gỡ: vault `ObsidianMind` (git local, không remote), zip `obsidian-skills`, `open-code-review`, `.opencodereview`, `open-design-projects` | ⚠️ | ❌ |
 | `C:\Users\trmin\.claude\` | Claude Code (marketplaces, mcp; `~/.claude/skills/<tên>` là link do `tools/sync_claude_code.py` tạo, còn `~/.claude/skills/synced/` là skill đồng bộ theo tài khoản Claude, không do lệnh đó tạo, quay lại khi đăng nhập Claude) | ⚠️ | một phần |
-| `C:\Users\trmin\.local\bin\` | Binary (skillspector, …) | cài lại | ❌ |
+| `C:\Users\trmin\.local\bin\` | Binary (…) | cài lại | ❌ |
 | `E:\tools\` | Repo tham chiếu không được quét: `awesome-design-md`, `vietnamese-humanizer` | clone lại | ❌ |
 | `C:\Users\trmin\E:\worktrees\<repo>\<TICKET>-<slug>` | Ticket worktree bền | n/a | n/a |
 
@@ -204,7 +204,7 @@ E:\config_harmess\
 ├── rules\             # core.md, security.md, working-principles.md
 ├── skills\            # skill vendored và skill harness (mỗi thư mục có SKILL.md), volt\ (bộ bên thứ ba), *.upstream.json (nguồn, bản ghim, giấy phép), external-skills.json (superpowers: OpenCode cài, Claude Code link tới cùng bản)
 ├── templates\         # task-brief, worker-dispatch, reviewer-verdict, cross-pr-review-verdict, session-handoff, ui-evidence-matrix, AGENTS
-├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, skillspector-clean, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
+├── tools\             # validate-harness.py, new-ticket-worktree.py, capture/promote/retrieve-review-lesson.py, verify_cross_review_profile.py, ticket_session.py, start-ui-qa-chrome (retired), OPENCODE-MIGRATION.md
 ├── mcp\               # README, codegraph.md, browser-use.md (retired), huly-jira.md
 ├── testing\           # README (verification ladder)
 ├── tests\             # contract tests (unittest)

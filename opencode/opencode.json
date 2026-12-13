@@ -28,14 +28,6 @@
         "type": "remote",
         "url": "http://127.0.0.1:9177/mcp/pookchill/",
         "disabled": false
-      },
-      "skillspector": {
-        "type": "local",
-        "command": [
-          "C:\\Users\\trmin\\.local\\bin\\skillspector.exe",
-          "mcp"
-        ],
-        "disabled": false
       }
     }
   },

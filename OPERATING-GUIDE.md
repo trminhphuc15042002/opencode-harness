@@ -111,7 +111,7 @@ Sau HARNESS-5, runtime chuyển sang OpenCode/OpenChamber (2026-10-20). Không t
 | [`skills/`](skills/forge-fullstack/SKILL.md) | Quy trình tái sử dụng, có YAML frontmatter. Live skills dir là junction tới đây. | Data dự án/ticket cụ thể. |
 | [`opencode/`](OPENCODE-SETUP.md) | Bản sao versioned của `opencode.json` và config liên quan (sync bằng `tools/sync-opencode-config.ps1`). | `service.json` (chứa password local). |
 | [`mcp/`](mcp/README.md) | Policy, source/provenance và boundary của MCP. | Token/URL credential. |
-| [`tools/`](tools/validate-harness.py) | Script validation/worktree/review learning/SkillSpector wrapper. | Package runtime hoặc output debug lớn. |
+| [`tools/`](tools/validate-harness.py) | Script validation/worktree/review learning. | Package runtime hoặc output debug lớn. |
 | [`memory/`](memory/README.md) | Candidate/accepted lesson và ticket handoff; xem [architecture](memory/ARCHITECTURE.md). | Full transcript, credential, raw review. |
 | [`knowledge/README.md`](knowledge/README.md) | Publication boundary cho OpenChamber Notes. | Nội dung note thật hoặc automation claim. |
 | [`plans/`](plans) | Blueprint, ticket brief, implementation plan versioned. | Infinite execution log. |
@@ -145,7 +145,7 @@ Chi tiết đầy đủ: [OPENCODE-SETUP](OPENCODE-SETUP.md). Tóm tắt guardra
 | Default/primary agent | `forge` | Forge là primary agent duy nhất; mọi agent khác là subagent. |
 | Concurrency | Tuần tự mặc định, tối đa 3 subagent song song, không 2 subagent cùng vai trò trong 1 lượt | Giữ provider error rate thấp, tránh race session của OpenChamber. |
 | Quyền | `forge`, `arbiter`, `sentinel`, `cross-review`, `brainstorm*`, `context-explorer` có `edit: deny` | Reviewer/coordinator không tự sửa code. |
-| MCP | `codegraph`, `hindsight`, `skillspector`, `miro` | Xem phần 7. |
+| MCP | `codegraph`, `hindsight`, `miro` | Xem phần 7. |
 
 > Khi cần đổi config: sửa `C:\Users\trmin\.config\opencode\opencode.json` (hoặc file agent trong `E:\config_harmess\agents`), chạy `tools/sync-opencode-config.ps1`, rồi khởi động lại OpenChamber. Không đưa secret vào file harness.
 
@@ -187,7 +187,7 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 
 > Đã gỡ (2026-10-20): `testbench-evidence` (đã nghỉ), `arbiter-review` (trùng `agents/arbiter.md`), `luna-ops` (trùng `agents/agentgit.md`), `superpowers-adapter` (không agent nào dùng). Bản cũ nằm trong lịch sử git và `backups/retired-skills-20261020/` (local).
 
-**Quy tắc:** skill load theo nhu cầu, tối đa 1-2 skill mỗi lượt chạy (xem `rules/global-AGENTS.md`). Không import skill bên thứ ba trước khi pin source/license, scan bằng `skillspector`, review network/subprocess/env access và có human approval.
+**Quy tắc:** skill load theo nhu cầu, tối đa 1-2 skill mỗi lượt chạy (xem `rules/global-AGENTS.md`). Không import skill bên thứ ba trước khi pin source/license, scan bằng `ak skills audit <dir> --no-semantic` (chế độ `guarded`), review network/subprocess/env access và có human approval.
 
 ---
 
@@ -199,7 +199,7 @@ Xem role source: [Forge](agents/forge.md), [AgentGit](agents/agentgit.md), [Arbi
 |---|---|---|---|
 | CodeGraph MCP | **RUNTIME: enabled** trong `opencode.json`. | Symbol/call graph, impact và affected-test discovery cho codebase lạ/cross-module. | Mỗi repo/worktree cần index; enabled không có nghĩa repo hiện tại đã index. |
 | hindsight MCP | **RUNTIME: enabled**. | Recall/save lesson theo project hoặc global. | Không lưu secret, raw transcript. |
-| SkillSpector MCP | **RUNTIME: enabled**. | Scan skill/MCP bên thứ ba trước khi cài. | Chỉ đọc. |
+| `ak skills audit` (CLI, thay SkillSpector MCP từ 13/12/2026) | Chế độ lưu: `guarded`. | Scan skill bên thứ ba trước khi cài. | Chỉ đọc; `trust add` và đổi policy do người dùng quyết. |
 | Miro MCP | **RUNTIME: enabled** (remote). | Board/diagram khi user yêu cầu. | Thay đổi board là outward-facing, cần xác nhận. |
 | Browser Use local MCP | **RETIRED (2026-08-18)** — thay bằng OpenChamber web browser (`openchamber_web`); record tại [mcp/browser-use.md](mcp/browser-use.md). | — | Không re-activate. |
 | Huly/Jira MCP | **DEFERRED**; Huly dùng qua skill `huly`. | Mục tiêu chỉ read-only ticket retrieval. | Không status/comment/assign tự động. |
@@ -230,7 +230,6 @@ codegraph init
 | `tools/validate-harness.py` | MAIN | Validate structure/frontmatter/reference và secret-pattern scan. |
 | `tools/new-ticket-worktree.py` | MAIN | Tạo persistent ticket worktree. |
 | `tools/sync-opencode-config.ps1` | MAIN | Copy config live vào `opencode/` trước khi commit. |
-| `tools/skillspector-clean` | MAIN | Wrapper scan skill/MCP source, loại xung đột `PYTHONPATH`. |
 
 ---
 
@@ -498,7 +497,7 @@ git status --short
 
 ```bash
 # Scan source canonical; giữ raw error output nếu scan lỗi.
-E:/config_harmess/tools/skillspector-clean scan E:/config_harmess/skills --recursive --no-llm
+ak skills audit E:/config_harmess/skills/<skill> --no-semantic
 
 # CodeGraph only after owner approves local index creation.
 cd /e/path/to/product-repo

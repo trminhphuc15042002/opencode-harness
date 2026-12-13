@@ -91,7 +91,7 @@ if ($unresolved.Count -gt 0) { "note    volt packs with no pinned source (never 
 
 Manual steps left:
   1. Log in to Claude CLI:  claude   (then /login). Agents use provider claude-code via plugin @openchamber/opencode-claude.
-  2. Check paths in opencode.json MCP section (E:\opendesign\node24\..., C:\Users\trmin\.local\bin\skillspector.exe) exist on this machine.
+  2. Check paths in opencode.json MCP section (E:\opendesign\node24\...) exist on this machine.
   3. Claude Code (optional): python $repo\tools\sync_claude_code.py   (links each skill one by one into ~/.claude/skills; volt packs are not linked)
   4. Restart OpenCode / OpenChamber, then:  opencode run --agent worker-low "Reply OK"
 "@
