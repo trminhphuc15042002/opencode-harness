@@ -289,6 +289,14 @@ class PookGuardTest(unittest.TestCase):
         self.assertBlocked(self.bash("gh api repos/o/r/issues/1/comments -f body='forge says hi'", agent="git-manager"), "forge")
         self.assertBlocked(self.bash("git checkout -b agent/login", agent="git-manager"), "branch name")
         self.assertAllowed(self.bash('gh pr create --title "feat: login" --body "AC1 pass"', agent="git-manager"))
+        body.write_text("## Ủy thác subagent\nNot listed", encoding="utf-8")
+        self.assertBlocked(self.bash(f"gh pr create -t ok -F {body.as_posix()}", agent="git-manager"), "subagent")
+
+    def test_skill_security_decisions_stay_with_the_user(self):
+        self.assertBlocked(self.bash("ak skills security trust add ./skills/x --reason ok"), "anh Phúc")
+        self.assertBlocked(self.bash("ak skills security policy advisory"), "anh Phúc")
+        self.assertAllowed(self.bash("ak skills security policy --json"))
+        self.assertAllowed(self.bash("ak skills audit ./skills/x --json"))
 
     # GitLab
     def test_gitlab_merge_text_and_reviewer(self):
