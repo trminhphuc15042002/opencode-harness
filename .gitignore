@@ -6,7 +6,6 @@
 secrets/
 backups/
 state-snapshots/
-sources/skillspector-*-report.md
 memory/sessions/**/transcript/
 .codegraph/
 node_modules/

@@ -7,7 +7,7 @@ Bộ cấu hình agent cho OpenCode và Claude Code, dùng để làm việc ful
 | **Pook** (ưu tiên) | Claude Code (terminal, T3 Code) | Skill và agent của **AgentKit** (`ak-*`), thêm 4 gate riêng: recall, UI, bảo mật, review độc lập | Mặc định cho ticket mới |
 | **forge** | OpenCode | 14 subagent riêng của harness | Ticket anh đã giao cho forge thì forge làm tới cùng |
 
-Cả hai dùng chung bộ nhớ dài hạn Hindsight (bank `pookchill`), các MCP (hindsight, codegraph, figwright, miro, skillspector) và cùng bộ quy tắc cứng trong [`rules/global-AGENTS.md`](rules/global-AGENTS.md). Cả hai chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý. Không bao giờ merge; người review mới merge.
+Cả hai dùng chung bộ nhớ dài hạn Hindsight (bank `pookchill`), các MCP (hindsight, codegraph, figwright, miro), quét skill bên thứ ba bằng `ak skills audit` và cùng bộ quy tắc cứng trong [`rules/global-AGENTS.md`](rules/global-AGENTS.md). Cả hai chỉ báo xong khi có bằng chứng (test, lint, build) và có một reviewer độc lập đồng ý. Không bao giờ merge; người review mới merge.
 
 Repo này chỉ chứa rule, workflow, template và tool. Không chứa code sản phẩm, không chứa secret.
 

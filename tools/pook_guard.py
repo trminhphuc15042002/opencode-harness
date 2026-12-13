@@ -38,6 +38,8 @@ Rules
     ids (`305:30594`) must point to a `.forge/figma/` directory that already holds at least one file. The same holds
     for an `ak-cook` or `ak-fix` call, read from its args and the plan files it names, since that code is written
     in the main thread.
+13. Skill security decisions stay with anh Phúc: `ak skills security trust add|remove|revoke` and setting a mode with
+    `ak skills security policy <mode>` are refused (reading the policy or trust list is fine).
 
 Commands are split on unquoted `;`, `|`, `&&`, `||` and newlines only (quotes and PowerShell here-strings stay
 whole), git's global options (`--no-pager`, `--git-dir=...`, `-C`, `-c`...) are skipped before the subcommand, and
@@ -56,7 +58,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|pook|kongming|\bagent\b|\bAI\b", re.IGNORECASE)
+AGENT_NAMES = re.compile(r"arbiter|sentinel|agentgit|worker|forge|ui-qa|guard|claude|pook|kongming|\bagent\b|\bsubagents?\b|\bAI\b", re.IGNORECASE)
 PROTECTED = re.compile(r"^(?:main|master|develop|dev|staging|production|prod|release(?:[/-].*)?)$", re.IGNORECASE)
 GH = {"gh", "gh-nexora"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -472,6 +474,11 @@ def check_command(command: str, cwd: str, reviewer: bool) -> None:
         if not toks:
             continue
         prog = prog_name(toks[0])
+        if prog == "ak" and toks[1:3] == ["skills", "security"] and len(toks) > 3 and (
+                toks[3] == "trust" and len(toks) > 4 and toks[4] in ("add", "remove", "revoke")
+                or toks[3] == "policy" and any(t in ("advisory", "guarded", "strict") for t in toks[4:])):
+            raise Block("pook-guard: trusting a skill digest or changing the skill security policy is anh Phúc's call. "
+                        "Show him the `ak skills audit` findings and the exact command; he runs it.")
         if prog == "git":
             check_git(toks[1:], cwd, reviewer)
         elif prog in GH:

@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Some agent runtimes inject PYTHONPATH for their own venv; clear it before SkillSpector.
-unset PYTHONPATH
-exec skillspector "$@"
