@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from ticket_session import (  # noqa: E402
     TicketSessionError,
+    branch_name,
     create_ticket_session_worktree,
     ensure_local_forge_ignore,
     format_session_metadata,
@@ -51,6 +52,22 @@ class SlugTests(unittest.TestCase):
 
     def test_title_without_letters_falls_back(self) -> None:
         self.assertEqual(slug("!!! ???"), "task")
+
+
+class BranchNameTests(unittest.TestCase):
+    def test_nacc_branch_has_type_and_uppercase_ticket(self) -> None:
+        for kind in ("feat", "fix", "docs", "chore"):
+            self.assertEqual(branch_name("nacc-123", "Đặt tên ngắn", kind), f"{kind}/NACC-123-dat-ten-ngan")
+
+    def test_nacc_without_valid_type_is_refused(self) -> None:
+        for kind in (None, "ticket", "feature"):
+            with self.assertRaisesRegex(TicketSessionError, "--type feat"):
+                branch_name("NACC-123", "Đặt tên ngắn", kind)
+
+    def test_other_project_keeps_ticket_prefix(self) -> None:
+        self.assertEqual(branch_name("APP-10", "Bind project"), "ticket/app-10-bind-project")
+        with self.assertRaises(TicketSessionError):
+            branch_name("APP-10", "Bind project", "feat")
 
 
 class EnsureForgeIgnoreTests(unittest.TestCase):

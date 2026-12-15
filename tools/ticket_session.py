@@ -17,6 +17,10 @@ GitRunner = Callable[..., str]
 
 TICKET_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]*-\d+$")
 
+# Ticket prefix -> branch types, for projects whose branches are `<type>/<TICKET>-<slug>`
+# (NACC: nexora-accounting, docs/conventions.md). Other projects keep `ticket/<ticket>-<slug>`.
+BRANCH_TYPES = {"NACC": ("feat", "fix", "docs", "chore")}
+
 
 class TicketSessionError(Exception):
     """User-facing / CLI-facing error for ticket session worktree flow."""
@@ -68,6 +72,20 @@ def slug(title: str) -> str:
     ascii_title = unicodedata.normalize("NFKD", title.lower().replace("đ", "d"))
     ascii_title = "".join(ch for ch in ascii_title if not unicodedata.combining(ch))
     return (re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-") or "task")[:64]
+
+
+def branch_name(ticket: str, title: str, branch_type: Optional[str] = None) -> str:
+    prefix = ticket.split("-", 1)[0].upper()
+    types = BRANCH_TYPES.get(prefix)
+    if types is None:
+        if branch_type:
+            raise TicketSessionError(f"--type is not used for {prefix} tickets")
+        return f"ticket/{ticket.lower()}-{slug(title)}"
+    if branch_type not in types:
+        raise TicketSessionError(
+            f"{prefix} branches are named <type>/{ticket.upper()}-<slug>; pass --type {'|'.join(types)}"
+        )
+    return f"{branch_type}/{ticket.upper()}-{slug(title)}"
 
 
 def ensure_local_forge_ignore(
@@ -155,6 +173,7 @@ def create_ticket_session_worktree(
     allow_dirty: bool = False,
     dry_run: bool = False,
     git_runner: Optional[GitRunner] = None,
+    branch_type: Optional[str] = None,
 ) -> MutableMapping[str, object]:
     """Create a persistent ticket worktree."""
     git = git_runner or _default_git
@@ -163,12 +182,12 @@ def create_ticket_session_worktree(
         raise TicketSessionError(f"not git repo: {repo}")
     if not TICKET_RE.fullmatch(ticket):
         raise TicketSessionError("ticket must look like APP-123")
+    branch = branch_name(ticket, title, branch_type)
     porcelain = git("status", "--porcelain", cwd=repo)
     if porcelain and not allow_dirty:
         raise TicketSessionError("base checkout dirty; commit/stash or use --allow-dirty")
 
     base_name = infer_base(repo, git_runner=git, base=base)
-    branch = f"ticket/{ticket.lower()}-{slug(title)}"
     dest = Path(worktree_root) / repo.name / f"{ticket}-{slug(title)}"
     existing = git("worktree", "list", "--porcelain", cwd=repo)
     if dest.exists() or f"branch refs/heads/{branch}" in existing:
@@ -236,6 +255,7 @@ def build_arg_parser():
     p.add_argument("--repo", required=True)
     p.add_argument("--ticket", required=True)
     p.add_argument("--title", required=True)
+    p.add_argument("--type", help="branch type, required for NACC tickets: feat, fix, docs or chore")
     p.add_argument("--base")
     p.add_argument("--root", default=r"E:\worktrees")
     p.add_argument("--allow-dirty", action="store_true")
@@ -255,6 +275,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             base=a.base,
             allow_dirty=a.allow_dirty,
             dry_run=a.dry_run,
+            branch_type=a.type,
         )
     except TicketSessionError as exc:
         print(str(exc), file=sys.stderr)
