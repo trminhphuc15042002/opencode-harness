@@ -26,6 +26,10 @@ These come from repeated past mistakes and hold even if Hindsight recall is empt
 - Skills: load one only at the step that uses it, at most 1-2 per session; delegate other phases to subagents. Read large files in slices (grep/codegraph first). This policy wins over the using-superpowers "1% chance" rule.
 - Diagrams in artifacts and slide decks: a flow, architecture or chart is drawn with `diagram-design` (under forge, `doc-writer` draws it) as an HTML/SVG file; the page builder pastes that SVG inline and adds the font `<link>` from `skills/diagram-design/references/style-guide.md` § Typography. Never a Mermaid block; Mermaid stays for documents in git, and a Dashboard-type artifact keeps its own charts.
 
+# Branch names
+
+- `nexora-accounting` (tickets `NACC-*`): `<type>/NACC-<number>-<short-slug>`, type `feat`, `fix`, `docs` or `chore`, ticket ID in upper case, slug in lower case without diacritics. Right: `feat/NACC-123-ten-ngan`. Wrong: `ticket/nacc-123-...`, `feature/...`, `nacc-123` in lower case. Source: `docs/conventions.md` of that repo. Create the branch with `new-ticket-worktree.py --type <type>`, and check `git branch --show-current` against this rule before the first push: GitLab cannot change the source branch of an open MR.
+
 # GitHub account routing
 
 Never change these repos' local `user.name`, `user.email` or SSH remote, and never use `gh auth switch` (global state).
