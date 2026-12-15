@@ -29,6 +29,7 @@ These come from repeated past mistakes and hold even if Hindsight recall is empt
 # Branch names
 
 - `nexora-accounting` (tickets `NACC-*`): `<type>/NACC-<number>-<short-slug>`, type `feat`, `fix`, `docs` or `chore`, ticket ID in upper case, slug in lower case without diacritics. Right: `feat/NACC-123-ten-ngan`. Wrong: `ticket/nacc-123-...`, `feature/...`, `nacc-123` in lower case. Source: `docs/conventions.md` of that repo. Create the branch with `new-ticket-worktree.py --type <type>`, and check `git branch --show-current` against this rule before the first push: GitLab cannot change the source branch of an open MR.
+- `nexora-accounting`, anh Phúc's ticket branches: update from `main` with `git fetch origin`, then `git rebase origin/main`, rerun test, typecheck and lint, then `git push --force-with-lease`. Never merge `main` into the branch, unless someone else also pushes to it. When unsure how to resolve a conflict, run `git rebase --abort` and ask.
 
 # GitHub account routing
 
