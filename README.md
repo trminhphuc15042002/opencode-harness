@@ -25,7 +25,7 @@ Repo này chỉ chứa rule, workflow, template và tool. Không chứa code s�
 | Cách | Lệnh |
 |---|---|
 | Terminal | `pook` (launcher nới ngân sách hiển thị skill để mọi skill đều có mô tả) |
-| T3 Code | Provider `Pook`, launch args `--agent pook --settings E:/config_harmess/claude-code/pook-settings.json`; chọn model Opus 5.5, effort Medium |
+| T3 Code | Provider `Pook`, launch args `--agent pook --settings E:/config_harmess/claude-code/pook-settings.json`; chọn model Opus 5.6, effort Medium |
 
 Rồi gõ "làm ticket NEX-123". Pook không chạy trong OpenChamber, vì agent và hook của AgentKit chỉ có bên Claude Code.
 
@@ -76,7 +76,7 @@ Phạm vi chỉ gồm các AC của ticket; việc ngoài AC thành ticket follo
 
 | Agent | Vai trò | Model · effort |
 |---|---|---|
-| `pook` | Điều phối | Opus 5.5 · medium |
+| `pook` | Điều phối | Opus 5.6 · medium |
 | `planner`, `debugger`, `brainstormer`, `ui-ux-designer` | Plan, tìm nguyên nhân gốc, bàn phương án, thiết kế UI | Opus · medium |
 | `code-reviewer`, `ui-qa` | Gate review độc lập, gate UI | Opus · medium |
 | `fullstack-developer` | Viết code | Sonnet · high |
@@ -120,7 +120,7 @@ Nhiều agent cùng lúc tranh nhau ổ đĩa trước khi hết CPU hay RAM. Tr
 
 ### Cập nhật AgentKit
 
-Nói "update AK" với Pook. Pook chạy `python tools/ak_agent_effort.py update --dry-run`, rồi `update` (gỡ dòng effort, chạy `ak update`, ghi lại effort), rồi kiểm `ak agents model list` báo `in-sync`. Làm như vậy để 16 file agent vẫn nhận được bản cập nhật mới mà vẫn giữ effort đã chọn. `ak skills self-improve` đang bật ở chế độ chỉ ghi nhận; sửa skill của kit đi qua `/ak-dogfood`, không sửa tay.
+Nói "update AK" với Pook. Pook chạy `ak self-update --check` trước (`ak update` chỉ cập nhật kit, không cập nhật binary `ak`; có bản mới thì Pook báo changelog, chờ anh đồng ý rồi mới chạy `ak self-update --yes`), rồi `python tools/ak_agent_effort.py update --dry-run`, rồi `update` (gỡ dòng effort, chạy `ak update`, ghi lại effort), rồi kiểm `ak agents model list` báo `in-sync`. Làm như vậy để 16 file agent vẫn nhận được bản cập nhật mới mà vẫn giữ effort đã chọn. `ak skills self-improve` đang bật ở chế độ chỉ ghi nhận; sửa skill của kit đi qua `/ak-dogfood`, không sửa tay.
 
 ### Kiểm tra Pook
 

@@ -1,5 +1,6 @@
 {
   "env": {
-    "SLASH_COMMAND_TOOL_CHAR_BUDGET": "80000"
+    "SLASH_COMMAND_TOOL_CHAR_BUDGET": "80000",
+    "MCP_TIMEOUT": "90000"
   }
 }
