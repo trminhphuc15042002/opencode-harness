@@ -43,7 +43,7 @@ class TranslateTest(unittest.TestCase):
         fm, body = sync.split_frontmatter(READ_ONLY)
         fm_out, body_out = parse_out(sync.translate("arbiter", fm, body))
         self.assertEqual(fm_out["name"], "arbiter")
-        self.assertEqual(fm_out["model"], "claude-opus-5-5")
+        self.assertEqual(fm_out["model"], "claude-opus-5-6")
         self.assertEqual(fm_out["effort"], "medium")
         self.assertEqual(
             fm_out["disallowedTools"], "Edit, Write, NotebookEdit, Bash, PowerShell, Monitor, Agent"
