@@ -120,7 +120,7 @@ Nhiều agent cùng lúc tranh nhau ổ đĩa trước khi hết CPU hay RAM. Tr
 
 ### Cập nhật AgentKit
 
-Nói "update AK" với Pook. Pook chạy `ak self-update --check` trước (`ak update` chỉ cập nhật kit, không cập nhật binary `ak`; có bản mới thì Pook báo changelog và chờ anh đồng ý), rồi `python tools/ak_agent_effort.py update --dry-run`, rồi `update` (gỡ dòng effort, chạy `ak update`, ghi lại effort), rồi kiểm `ak agents model list` báo `in-sync`. Làm như vậy để 16 file agent vẫn nhận được bản cập nhật mới mà vẫn giữ effort đã chọn. `ak skills self-improve` đang bật ở chế độ chỉ ghi nhận; sửa skill của kit đi qua `/ak-dogfood`, không sửa tay.
+Nói "update AK" với Pook. Pook chạy `ak self-update --check` trước (`ak update` chỉ cập nhật kit, không cập nhật binary `ak`; có bản mới thì Pook báo changelog, chờ anh đồng ý rồi mới chạy `ak self-update --yes`), rồi `python tools/ak_agent_effort.py update --dry-run`, rồi `update` (gỡ dòng effort, chạy `ak update`, ghi lại effort), rồi kiểm `ak agents model list` báo `in-sync`. Làm như vậy để 16 file agent vẫn nhận được bản cập nhật mới mà vẫn giữ effort đã chọn. `ak skills self-improve` đang bật ở chế độ chỉ ghi nhận; sửa skill của kit đi qua `/ak-dogfood`, không sửa tay.
 
 ### Kiểm tra Pook
 
