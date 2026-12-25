@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import importlib.util
 import io
 import subprocess
@@ -194,8 +195,19 @@ class LintTests(unittest.TestCase):
         self.assertIn("missing-section", rules(GOOD.replace("## Goal\nThêm ô TK chi phí.", "```\n## Goal\nx\n```")))
 
 
+class LastLegacyDay(datetime.date):
+    """The last day a brief without a Gate line is accepted; the tests must not depend on the real clock."""
+
+    @classmethod
+    def today(cls):
+        return cls(2026, 12, 10)
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
+        clock = mock.patch.object(brief.gate.datetime, "date", LastLegacyDay)
+        clock.start()
+        self.addCleanup(clock.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name, "r")
