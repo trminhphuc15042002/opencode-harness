@@ -1,6 +1,6 @@
 ---
 name: apple-hig-ios
-description: Use ONLY when designing, reviewing or improving the UI/UX of an iOS or iPadOS mobile app (iPhone/iPad; SwiftUI, UIKit, Flutter or React Native targeting iOS) against Apple's Human Interface Guidelines: accessibility, navigation, components, dark mode, Liquid Glass, icons, onboarding, forms. Do NOT use for web, Android-only, desktop (macOS, Electron, Tauri) or non-UI tasks; for web motion use the apple-design skill instead.
+description: Use when designing, reviewing or improving the UI/UX of an iOS or iPadOS mobile app (iPhone/iPad; SwiftUI, UIKit, Flutter or React Native targeting iOS) against Apple's Human Interface Guidelines: accessibility, navigation, components, dark mode, Liquid Glass, icons, onboarding, forms. Do NOT use for web, Android-only, desktop (macOS, Electron, Tauri) or non-UI tasks; for web motion use the apple-design skill instead.
 ---
 
 > **Scope (local rule):** this skill applies only to iOS/iPadOS app work. Skip the macOS, menu-bar,

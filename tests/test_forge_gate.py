@@ -30,8 +30,19 @@ TASK = """# T-1 — demo
 """
 
 
+class LastLegacyDay(datetime.date):
+    """The last day a brief without a Gate line is accepted; the tests must not depend on the real clock."""
+
+    @classmethod
+    def today(cls):
+        return cls(2026, 12, 10)
+
+
 class ForgeGateTests(unittest.TestCase):
     def setUp(self):
+        clock = mock.patch.object(gate.datetime, "date", LastLegacyDay)
+        clock.start()
+        self.addCleanup(clock.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = self.tmp.name
         for args in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"],
