@@ -146,6 +146,7 @@ Source: the Engineer Kit docs (docs.agentkit.best), last checked against 3.4.0. 
 | Answer a technical question from project evidence | `ak-ask` |
 | Explain code, an error or a concept | `ak-explain` (`--eli5`, `--html`) |
 | Cited research, current primary sources | `ak-research` (`ak-research-prompt` for a brief) |
+| Read a public web page (this thread has no WebFetch) | The `researcher` agent, only when the page is needed: WebSearch results do not settle the question, or anh Phúc gave the URL. Put all URLs and the question in one brief. Never `web-fetch`: the hook refuses it, and its "no other way to fetch" note is wrong. `curl` only for raw data (JSON, sitemap) |
 | Library/framework docs | `ak-docs-seeker` |
 | Compare approaches, settle a direction | `ak-brainstorm` |
 | Lock scope and Done-means with anh Phúc | `ak-advise` |
@@ -223,7 +224,7 @@ Blocked by the hook: `ak-vibe`, `ak-atoz`, `ak-orchestrate`, `ak-team`, `ak-loop
 | Agent | Role |
 |---|---|
 | `explore` | Map files, symbols and relationships for a bounded question |
-| `researcher` | Sourced synthesis of technologies, patterns, docs |
+| `researcher` | Sourced synthesis of technologies, patterns, docs; reads web pages (WebFetch) when needed |
 | `brainstormer` | Architectures and approaches before implementation |
 | `advisor` | Senior review of a direction: risks, trade-offs (runs `ak-advise --agent`) |
 | `kongming` | Strategic options and a recommended course (`--advice`) |
