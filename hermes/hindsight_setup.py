@@ -3,6 +3,7 @@
 
     python E:/config_harmess/hermes/hindsight_setup.py apply            # install + configure all profiles
     python E:/config_harmess/hermes/hindsight_setup.py apply --only forge worker-low
+    python E:/config_harmess/hermes/hindsight_setup.py configure        # only shared config + daemon profile (no Hermes)
     python E:/config_harmess/hermes/hindsight_setup.py start            # start/reuse the local daemon
     python E:/config_harmess/hermes/hindsight_setup.py status
     python E:/config_harmess/hermes/hindsight_setup.py ui               # start web UI (:19177)
@@ -23,8 +24,8 @@ Design (see hermes/hindsight/config.json, the single source of truth, no secrets
     no Hindsight tools inside a Forge chat; Forge recalls and passes lessons in `context`.
     The same profiles DO use Hindsight when run as kanban cards or opened directly.
 
-Stdlib only at top level; the commands that talk to the daemon re-exec under the Hermes plugin
-venv (the one that has hindsight_client / hindsight_embed).
+Stdlib only at top level; the commands that talk to the daemon re-exec under the daemon install
+~/.hindsight/runtime (hindsight/install-watchdog.ps1 builds it), else under a Hermes plugin venv.
 """
 
 from __future__ import annotations
@@ -50,6 +51,8 @@ DAEMON_EXTRA = HERMES_DIR / "hindsight" / "daemon.env"     # embedding/reranker 
 HERMES_ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "hermes"
 PROFILES_DIR = HERMES_ROOT / "profiles"
 SHARED_CONFIG = Path.home() / ".hindsight" / "config.json"
+RUNTIME_PYTHON = Path.home() / ".hindsight" / "runtime" / "Scripts" / "python.exe"
+RUNTIME_SITE = Path.home() / ".hindsight" / "runtime" / "Lib" / "site-packages"
 KEY_SOURCES = ("HINDSIGHT_LLM_API_KEY", "DEEPSEEK_API_KEY")
 DAEMON_CMDS = {"start", "stop", "status", "export", "import", "ui"}
 
@@ -159,8 +162,8 @@ def apply_profile(name: str, key: str, install: bool) -> str:
     return f"   {name}: {', '.join(notes) or 'ok'}"
 
 
-def cmd_apply(a) -> int:
-    cfg = load_cfg()
+def write_daemon_config(cfg: dict) -> str:
+    """Shared config + daemon profile: all the daemon needs to start. Returns the LLM key used."""
     SHARED_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     SHARED_CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     say(f"-> shared config -> {SHARED_CONFIG} (bank={cfg['bank_id']}, mode={cfg['mode']}, daemon profile={cfg.get('profile')})")
@@ -168,12 +171,27 @@ def cmd_apply(a) -> int:
     key = llm_key("claude-code" if cc else "")
     if not key and not cc:
         say("!! no DEEPSEEK_API_KEY / HINDSIGHT_LLM_API_KEY in the default profile .env — memory extraction "
-            "will fail until you add one, then rerun `hindsight_setup.py apply`")
+            "will fail until you add one, then rerun this command")
     if key or cc:
-        wanted = {**read_env(DAEMON_EXTRA), **daemon_env(cfg, key)}
-        if upsert_env(daemon_env_path(cfg), wanted):
-            say(f"-> daemon env -> {daemon_env_path(cfg)} (daemon stopped; it restarts with the new env on next use)")
-            subprocess.call([sys.executable, str(Path(__file__).resolve()), "stop"])
+        # 900 s, the budget watchdog.ps1 waits for: the first start downloads the models (default 300 s is too short)
+        wanted = {"HINDSIGHT_API_MODEL_INIT_TIMEOUT": "900", **read_env(DAEMON_EXTRA), **daemon_env(cfg, key)}
+        path = daemon_env_path(cfg)
+        first = not path.exists()
+        if upsert_env(path, wanted):
+            say(f"-> daemon env -> {path}")
+            if not first:  # nothing can run from a profile that did not exist; "stop" would hit another daemon on the port
+                say("   daemon stopped; it restarts with the new env on next use")
+                subprocess.call([sys.executable, str(Path(__file__).resolve()), "stop"])
+    return key
+
+
+def cmd_configure(a) -> int:
+    write_daemon_config(load_cfg())
+    return 0
+
+
+def cmd_apply(a) -> int:
+    key = write_daemon_config(load_cfg())
     targets = a.only or (["default"] + harness_profiles())
     for name in targets:
         say(apply_profile(name, key, install=not a.no_install))
@@ -183,6 +201,9 @@ def cmd_apply(a) -> int:
 
 # --------------------------------------------------------------------------- daemon side
 def plugin_python() -> str | None:
+    # both packages, like ensure_plugin_python: with only one of them the re-exec would never end
+    if all((RUNTIME_SITE / name).is_dir() for name in ("hindsight_client", "hindsight_embed")):
+        return str(RUNTIME_PYTHON)
     pats = str(HERMES_ROOT / "installs" / "*" / "environments" / "*" / "venv")
     cands = [Path(p) for p in glob.glob(pats)
              if (Path(p) / "Lib" / "site-packages" / "hindsight_embed").is_dir()
@@ -203,12 +224,14 @@ def ensure_plugin_python() -> None:
         pass
     py = plugin_python()
     if not py:
-        sys.exit("hindsight_client not found — run `hindsight_setup.py apply` first (installs the plugin)")
+        sys.exit("hindsight_client not found — run hermes/hindsight/install-watchdog.ps1 first (builds ~/.hindsight/runtime)")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
     sys.exit(subprocess.call([py, str(Path(__file__).resolve()), *sys.argv[1:]], env=env))
 
 
 def client():
+    # hindsight_embed reads this on import; its 180 s default kills a slow first start (same value as watchdog.ps1)
+    os.environ.setdefault("HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT", "900")
     from hindsight_client import Hindsight
     from hindsight_embed import get_embed_manager
 
@@ -218,6 +241,8 @@ def client():
     key = "" if cc else read_env(daemon_env_path(cfg)).get("HINDSIGHT_API_LLM_API_KEY") or llm_key()
     for k in ("PYTHONPATH", "PYTHONHOME"):
         os.environ.pop(k, None)
+    if Path(sys.prefix) == RUNTIME_SITE.parent.parent:  # the daemon's text2date child only finds its packages this way
+        os.environ["PYTHONPATH"] = str(RUNTIME_SITE)
     mgr = get_embed_manager()
     if not mgr.is_running(profile):
         say(f"-> starting Hindsight daemon (profile {profile}; first start downloads the server, can take minutes)")
@@ -344,8 +369,11 @@ def cmd_status(a) -> int:
 
 
 def cmd_export(a) -> int:
+    out = Path(a.out)
+    if out.is_dir() and any(out.iterdir()) and not (out / "banks.json").is_file():
+        sys.exit(f"{out} holds something other than an earlier export and would be erased. Give a new or dedicated folder.")
     c, cfg = client()
-    bank, out = cfg["bank_id"], Path(a.out)
+    bank = cfg["bank_id"]
     if not bank_exists(c, bank):
         say(f"bank {bank} does not exist yet — nothing to export")
         return 0
@@ -404,6 +432,7 @@ def main() -> int:
     p = sub.add_parser("apply")
     p.add_argument("--only", nargs="*", help="profile names ('default' = the default profile)")
     p.add_argument("--no-install", action="store_true", help="configure only, do not install the plugin")
+    sub.add_parser("configure")
     sub.add_parser("start")
     sub.add_parser("stop")
     sub.add_parser("status")
@@ -418,7 +447,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd in DAEMON_CMDS:
         ensure_plugin_python()
-    return {"apply": cmd_apply, "start": cmd_start, "stop": cmd_stop, "status": cmd_status, "export": cmd_export,
+    return {"apply": cmd_apply, "configure": cmd_configure, "start": cmd_start, "stop": cmd_stop, "status": cmd_status, "export": cmd_export,
             "import": cmd_import, "ui": cmd_ui}[a.cmd](a)
 
 
