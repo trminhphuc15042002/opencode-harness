@@ -23,8 +23,8 @@ Design (see hermes/hindsight/config.json, the single source of truth, no secrets
     no Hindsight tools inside a Forge chat; Forge recalls and passes lessons in `context`.
     The same profiles DO use Hindsight when run as kanban cards or opened directly.
 
-Stdlib only at top level; the commands that talk to the daemon re-exec under the Hermes plugin
-venv (the one that has hindsight_client / hindsight_embed).
+Stdlib only at top level; the commands that talk to the daemon re-exec under the daemon install
+~/.hindsight/runtime (hindsight/install-watchdog.ps1 builds it), else under a Hermes plugin venv.
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ DAEMON_EXTRA = HERMES_DIR / "hindsight" / "daemon.env"     # embedding/reranker 
 HERMES_ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "hermes"
 PROFILES_DIR = HERMES_ROOT / "profiles"
 SHARED_CONFIG = Path.home() / ".hindsight" / "config.json"
+RUNTIME_PYTHON = Path.home() / ".hindsight" / "runtime" / "Scripts" / "python.exe"
 KEY_SOURCES = ("HINDSIGHT_LLM_API_KEY", "DEEPSEEK_API_KEY")
 DAEMON_CMDS = {"start", "stop", "status", "export", "import", "ui"}
 
@@ -183,6 +184,8 @@ def cmd_apply(a) -> int:
 
 # --------------------------------------------------------------------------- daemon side
 def plugin_python() -> str | None:
+    if (RUNTIME_PYTHON.parent.parent / "Lib" / "site-packages" / "hindsight_client").is_dir():
+        return str(RUNTIME_PYTHON)
     pats = str(HERMES_ROOT / "installs" / "*" / "environments" / "*" / "venv")
     cands = [Path(p) for p in glob.glob(pats)
              if (Path(p) / "Lib" / "site-packages" / "hindsight_embed").is_dir()
@@ -203,7 +206,7 @@ def ensure_plugin_python() -> None:
         pass
     py = plugin_python()
     if not py:
-        sys.exit("hindsight_client not found — run `hindsight_setup.py apply` first (installs the plugin)")
+        sys.exit("hindsight_client not found — run hermes/hindsight/install-watchdog.ps1 first (builds ~/.hindsight/runtime)")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
     sys.exit(subprocess.call([py, str(Path(__file__).resolve()), *sys.argv[1:]], env=env))
 
