@@ -105,7 +105,7 @@ flowchart LR
 #  - C:\Users\trmin\.opencode\           (agents + commands + skills: 6 skill không có trong repo)
 #  - C:\Users\trmin\.local\share\opencode\auth.json   (OAuth/API keys)
 #  - C:\Users\trmin\.config\openchamber\
-#  - C:\Users\trmin\.hindsight\ (xuất bank: python hermes/hindsight_setup.py export --out <thư mục>; chưa có tác vụ nào tự chạy)
+#  - C:\Users\trmin\.hindsight\ (xuất bank: python hermes/hindsight_setup.py export --out <thư mục riêng>; chưa có tác vụ nào tự chạy)
 #  - C:\Users\trmin\.claude\             (nếu dùng)
 #  - ~/.ssh/* (github-nexora config)  + git config --global
 # Trong .config/opencode: opencode.json, agent/ và skills/ (junction, chỉ cần repo), commands/ (10), plugins/*.js, docs/**, AGENTS.md, package.json
@@ -119,7 +119,7 @@ flowchart LR
 1. Windows + Git (Git-Bash) + Node.js LTS + Python (cho tools python).
 2. `npm i -g opencode` (bản dùng với `@opencode-ai/plugin` 1.14.x).
 3. OpenChamber Desktop (`C:\Users\trmin\.config\openchamber`), VS Code extension `fedaykindev.openchamber-1.14.0`.
-4. Hindsight: chạy `powershell -ExecutionPolicy Bypass -File E:\config_harmess\hermes\hindsight\install-watchdog.ps1` (cài bản cố định `~/.hindsight/runtime` và tác vụ `HindsightWatchdog`). Khi `:9177/health` báo healthy thì phục hồi bank từ thư mục đã xuất bằng `hindsight_setup.py export` (hoặc thư mục `hindsight/` trong repo `hermes-state`): `python E:/config_harmess/hermes/hindsight_setup.py import --src <thư mục đó>`.
+4. Hindsight: cài uv (`winget install astral-sh.uv`) và đăng nhập Claude CLI (mục 5) trước, rồi chạy `powershell -ExecutionPolicy Bypass -File E:\config_harmess\hermes\hindsight\install-watchdog.ps1` (cài bản cố định `~/.hindsight/runtime`, profile của daemon và tác vụ `HindsightWatchdog`). Khi `:9177/health` báo healthy thì phục hồi bank từ thư mục đã xuất bằng `hindsight_setup.py export` (hoặc thư mục `hindsight/` trong repo `hermes-state`): `python E:/config_harmess/hermes/hindsight_setup.py import --src <thư mục đó>`.
 5. Claude CLI đã login (`claude`) — bắt buộc: mọi agent Claude (forge, subagents, worker*, agentgit) chạy qua provider `claude-code`.
 6. Claude Code (`~/.claude`). `E:\opendesign\node24` là runtime Node dùng chung cho codegraph (app Open Design đã gỡ 2026-10-17; tên thư mục giữ nguyên vì nhiều đường dẫn trỏ vào).
 
